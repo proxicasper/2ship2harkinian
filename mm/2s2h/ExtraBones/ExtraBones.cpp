@@ -1,5 +1,6 @@
 #include "ExtraBones.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <memory>
@@ -45,14 +46,23 @@ struct ExtraAnimation {
 struct DrawState {
     void** skeleton;
     std::shared_ptr<ExtraSkeleton> extras;
-    std::shared_ptr<ExtraAnimation> animation;
-    f32 frame;
+    std::vector<Vec3s> rotations;
     Mtx* matrices;
+};
+
+// The new bones' rotations that go with one of the game's frame tables (a SkelAnime's joint or
+// morph table, or a blend buffer). Every load, copy and blend the game applies to a frame table
+// is applied here too, so new bones follow the same morphs, walk/run blends and upper-body
+// copies as the body. Without data (an animation with no _extra) the bones are at rest.
+struct FrameTable {
+    bool hasData = false;
+    std::vector<Vec3s> rotations;
 };
 
 std::unordered_map<std::string, std::shared_ptr<ExtraSkeleton>> sSkeletons;
 std::unordered_map<std::string, std::shared_ptr<ExtraAnimation>> sAnimations;
 std::vector<DrawState> sDraws;
+std::unordered_map<const Vec3s*, FrameTable> sTables;
 
 std::string StripOtr(const std::string& path) {
     static const std::string sOtr = "__OTR__";
@@ -168,60 +178,70 @@ std::shared_ptr<ExtraAnimation> LoadAnimation(const std::string& animationPath, 
         }
         found = sAnimations.emplace(animationPath, result).first;
     }
-    // Animation data made for a different set of extra bones is ignored.
-    if (found->second != nullptr && found->second->boneCount != boneCount) {
+    // Animation data made for a different set of extra bones is ignored (0 = any).
+    if (found->second != nullptr && boneCount != 0 && found->second->boneCount != boneCount) {
         return nullptr;
     }
     return found->second;
 }
 
-// The skeleton's animation player drawn for `actor`: the one whose SkelAnime lives
-// inside the actor (the lowest address, so Player's main body rather than its upper body).
-const SOH::SkeletonPatchInfo* FindSkelAnime(void** skeleton, Actor* actor) {
-    const SOH::SkeletonPatchInfo* best = nullptr;
+// The skeleton's animation players inside `actor`, lowest address first (Player: the main
+// body, then the upper body).
+std::vector<SkelAnime*> FindSkelAnimes(void** skeleton, Actor* actor, std::string* path) {
+    std::vector<SkelAnime*> found;
     for (const auto& info : SOH::SkeletonPatcher::skeletons) {
-        if (info.skelAnime == nullptr || info.skelAnime->skeleton != skeleton) {
+        if (info.skelAnime == nullptr || info.skelAnime->skeleton != skeleton || actor == nullptr) {
             continue;
         }
         uintptr_t address = (uintptr_t)info.skelAnime;
-        bool inside = actor != nullptr && address >= (uintptr_t)actor && address < (uintptr_t)actor + 0x4000;
-        if (!inside) {
+        if (address < (uintptr_t)actor || address >= (uintptr_t)actor + 0x4000) {
             continue;
         }
-        if (best == nullptr || address < (uintptr_t)best->skelAnime) {
-            best = &info;
+        if (found.empty() || address < (uintptr_t)found.front()) {
+            *path = info.vanillaSkeletonPath;
         }
+        found.push_back(info.skelAnime);
     }
-    return best;
+    std::sort(found.begin(), found.end());
+    return found;
 }
 
 s16 LerpAngle(s16 from, s16 to, f32 weight) {
     return (s16)(from + (s16)(to - from) * weight);
 }
 
-Vec3s BoneRotation(const DrawState& state, size_t bone) {
-    const ExtraBone& extra = state.extras->bones[bone];
-    if (state.animation == nullptr) {
-        return extra.rest;
+// The new bones of the skeleton a frame table belongs to (via its SkelAnime), if known.
+std::shared_ptr<ExtraSkeleton> TableSkeleton(const Vec3s* table) {
+    for (const auto& info : SOH::SkeletonPatcher::skeletons) {
+        if (info.skelAnime != nullptr &&
+            (info.skelAnime->jointTable == table || info.skelAnime->morphTable == table)) {
+            return LoadSkeleton(info.vanillaSkeletonPath);
+        }
     }
-    const ExtraAnimation& animation = *state.animation;
-    f32 frame = std::fmax(0.0f, state.frame);
-    s32 first = (s32)frame;
-    f32 weight = frame - first;
-    if (first >= animation.frameCount) {
-        first = animation.frameCount - 1;
-        weight = 0.0f;
+    return nullptr;
+}
+
+// A bone's resting rotation (zero when the skeleton is unknown).
+Vec3s Rest(const std::shared_ptr<ExtraSkeleton>& extras, size_t bone) {
+    if (extras == nullptr || bone >= extras->bones.size()) {
+        return Vec3s{ 0, 0, 0 };
     }
-    s32 second = first + 1 < animation.frameCount ? first + 1 : first;
-    const s16* a = &animation.rotations[((size_t)first * animation.boneCount + bone) * 3];
-    const s16* b = &animation.rotations[((size_t)second * animation.boneCount + bone) * 3];
-    return { LerpAngle(a[0], b[0], weight), LerpAngle(a[1], b[1], weight), LerpAngle(a[2], b[2], weight) };
+    return extras->bones[bone].rest;
+}
+
+// The game limb an extra bone ultimately hangs from.
+s32 GameAncestor(const ExtraSkeleton& extras, size_t bone) {
+    s16 parent = extras.bones[bone].parent;
+    while (parent < 0) {
+        parent = extras.bones[-(parent + 1)].parent;
+    }
+    return parent;
 }
 
 void DrawBone(PlayState* play, const DrawState& state, size_t bone) {
     const ExtraBone& extra = state.extras->bones[bone];
     Vec3f pos = { (f32)extra.pos.x, (f32)extra.pos.y, (f32)extra.pos.z };
-    Vec3s rot = BoneRotation(state, bone);
+    Vec3s rot = state.rotations[bone];
 
     // Called from inside the skeleton's own OPEN_DISPS, so write to the list directly.
     Gfx*& opa = play->state.gfxCtx->polyOpa.p;
@@ -245,18 +265,116 @@ void DrawBone(PlayState* play, const DrawState& state, size_t bone) {
 } // namespace
 
 extern "C" s32 ExtraBones_Begin(void** skeleton, Actor* actor) {
-    DrawState state = { skeleton, nullptr, nullptr, 0.0f, nullptr };
-    const SOH::SkeletonPatchInfo* info = FindSkelAnime(skeleton, actor);
-    if (info != nullptr) {
-        state.extras = LoadSkeleton(info->vanillaSkeletonPath);
-        void* animation = info->skelAnime->animation;
-        if (state.extras != nullptr && animation != nullptr && ResourceMgr_OTRSigCheck((char*)animation)) {
-            state.animation = LoadAnimation(StripOtr((const char*)animation), state.extras->bones.size());
-            state.frame = info->skelAnime->curFrame;
+    DrawState state = { skeleton, nullptr, {}, nullptr };
+    std::string path;
+    std::vector<SkelAnime*> players = FindSkelAnimes(skeleton, actor, &path);
+    if (!players.empty()) {
+        state.extras = LoadSkeleton(path);
+    }
+    if (state.extras != nullptr) {
+        size_t count = state.extras->bones.size();
+        state.rotations.resize(count);
+        auto table = sTables.find(players.front()->jointTable);
+        bool hasData = table != sTables.end() && table->second.hasData;
+        for (size_t bone = 0; bone < count; bone++) {
+            state.rotations[bone] = hasData && bone < table->second.rotations.size()
+                                        ? table->second.rotations[bone]
+                                        : state.extras->bones[bone].rest;
         }
     }
     sDraws.push_back(state);
     return state.extras != nullptr ? (s32)state.extras->bones.size() : 0;
+}
+
+extern "C" void ExtraBones_OnLoadFrame(const char* animationPath, s32 frame, Vec3s* table) {
+    FrameTable& target = sTables[table];
+    std::shared_ptr<ExtraAnimation> animation;
+    if (animationPath != nullptr) {
+        animation = LoadAnimation(StripOtr(animationPath), 0);
+    }
+    if (animation == nullptr) {
+        target.hasData = false;
+        target.rotations.clear();
+        return;
+    }
+    s32 index = frame < 0 ? 0 : (frame >= animation->frameCount ? animation->frameCount - 1 : frame);
+    target.hasData = true;
+    target.rotations.resize(animation->boneCount);
+    for (size_t bone = 0; bone < animation->boneCount; bone++) {
+        const s16* r = &animation->rotations[((size_t)index * animation->boneCount + bone) * 3];
+        target.rotations[bone] = { r[0], r[1], r[2] };
+    }
+}
+
+extern "C" void ExtraBones_OnCopy(Vec3s* dest, Vec3s* src) {
+    auto found = sTables.find(src);
+    if (found == sTables.end()) {
+        sTables.erase(dest);
+        return;
+    }
+    sTables[dest] = found->second;
+}
+
+extern "C" void ExtraBones_OnInterp(Vec3s* base, Vec3s* mod, f32 weight) {
+    auto baseFound = sTables.find(base);
+    auto modFound = sTables.find(mod);
+    bool baseData = baseFound != sTables.end() && baseFound->second.hasData;
+    bool modData = modFound != sTables.end() && modFound->second.hasData;
+    if (!baseData && !modData) {
+        return;
+    }
+    // A side without data holds the bones' resting pose.
+    std::shared_ptr<ExtraSkeleton> extras = TableSkeleton(base);
+    if (extras == nullptr) {
+        extras = TableSkeleton(mod);
+    }
+    const std::vector<Vec3s> none;
+    const std::vector<Vec3s>& a = baseData ? baseFound->second.rotations : none;
+    const std::vector<Vec3s>& b = modData ? modFound->second.rotations : none;
+    size_t count = std::max(a.size(), b.size());
+    std::vector<Vec3s> result(count);
+    for (size_t bone = 0; bone < count; bone++) {
+        Vec3s from = bone < a.size() ? a[bone] : Rest(extras, bone);
+        Vec3s to = bone < b.size() ? b[bone] : Rest(extras, bone);
+        result[bone] = { LerpAngle(from.x, to.x, weight), LerpAngle(from.y, to.y, weight),
+                         LerpAngle(from.z, to.z, weight) };
+    }
+    FrameTable& target = sTables[base];
+    target.hasData = true;
+    target.rotations = std::move(result);
+}
+
+extern "C" void ExtraBones_OnCopyUsingMap(Vec3s* dest, Vec3s* src, u8* limbCopyMap, s32 vecCount,
+                                          s32 inverted) {
+    auto srcFound = sTables.find(src);
+    std::shared_ptr<ExtraSkeleton> extras = TableSkeleton(dest);
+    if (extras == nullptr) {
+        extras = TableSkeleton(src);
+    }
+    if (extras == nullptr) {
+        return;
+    }
+    FrameTable& target = sTables[dest];
+    size_t count = extras->bones.size();
+    const FrameTable* from = srcFound != sTables.end() ? &srcFound->second : nullptr;
+    if (!target.hasData) {
+        target.rotations.clear();
+    }
+    for (size_t bone = target.rotations.size(); bone < count; bone++) {
+        target.rotations.push_back(extras->bones[bone].rest);
+    }
+    bool any = target.hasData;
+    for (size_t bone = 0; bone < count; bone++) {
+        s32 entry = GameAncestor(*extras, bone) + 1; // the map is indexed like the joint table
+        bool copy = entry < vecCount && (limbCopyMap[entry] != 0) != (inverted != 0);
+        if (!copy) {
+            continue;
+        }
+        bool srcData = from != nullptr && from->hasData && bone < from->rotations.size();
+        target.rotations[bone] = srcData ? from->rotations[bone] : extras->bones[bone].rest;
+        any = any || srcData;
+    }
+    target.hasData = any;
 }
 
 extern "C" void ExtraBones_SetMatrices(Mtx* extraMatrices) {

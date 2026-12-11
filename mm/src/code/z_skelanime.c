@@ -1055,6 +1055,9 @@ void AnimTaskQueue_AddLoadPlayerFrame(PlayState* play, PlayerAnimationHeader* an
 
     if (GameInteractor_Should(VB_LOAD_PLAYER_ANIMATION_FRAME, task != NULL, task, animation, frame, limbCount,
                               frameTable)) {
+        // 2S2H [Extra bones] The frame is loaded right away; load the new bones' rotations with it.
+        ExtraBones_OnLoadFrame(ResourceMgr_OTRSigCheck(animation) != 0 ? (const char*)animation : NULL, frame,
+                               frameTable);
         if (ResourceMgr_OTRSigCheck(animation) != 0)
             animation = ResourceMgr_LoadAnimByName(animation);
 
@@ -1197,6 +1200,7 @@ void AnimTask_Copy(PlayState* play, AnimTaskData* data) {
         Vec3s* src = task->src;
         s32 i;
 
+        ExtraBones_OnCopy(dest, src);
         for (i = 0; i < task->vecCount; i++) {
             *dest++ = *src++;
         }
@@ -1210,6 +1214,7 @@ void AnimTask_Interp(PlayState* play, AnimTaskData* data) {
     AnimTaskInterp* task = &data->interp;
 
     if (!(task->group & sDisabledTransformTaskGroups)) {
+        ExtraBones_OnInterp(task->base, task->mod, task->weight);
         SkelAnime_InterpFrameTable(task->vecCount, task->base, task->base, task->mod, task->weight);
     }
 }
@@ -1226,6 +1231,7 @@ void AnimTask_CopyUsingMap(PlayState* play, AnimTaskData* data) {
         u8* limbCopyMap = task->limbCopyMap;
         s32 i;
 
+        ExtraBones_OnCopyUsingMap(dest, src, limbCopyMap, task->vecCount, 0);
         for (i = 0; i < task->vecCount; i++, dest++, src++) {
             if (*limbCopyMap++) {
                 *dest = *src;
@@ -1246,6 +1252,7 @@ void AnimTask_CopyUsingMapInverted(PlayState* play, AnimTaskData* data) {
         u8* limbCopyMap = task->limbCopyMap;
         s32 i;
 
+        ExtraBones_OnCopyUsingMap(dest, src, limbCopyMap, task->vecCount, 1);
         for (i = 0; i < task->vecCount; i++, dest++, src++) {
             if (!(*limbCopyMap++)) {
                 *dest = *src;

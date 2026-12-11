@@ -29,6 +29,13 @@ void ExtraBones_SetMatrices(Mtx* extraMatrices);
 /// Ends the draw started by ExtraBones_Begin.
 void ExtraBones_End(void);
 
+// The new bones follow the game's own pose operations on frame tables: a loaded animation
+// frame, a copy, a blend (base = lerp(base, mod, weight)) and a copy through a limb map.
+void ExtraBones_OnLoadFrame(const char* animationPath, s32 frame, Vec3s* frameTable);
+void ExtraBones_OnCopy(Vec3s* dest, Vec3s* src);
+void ExtraBones_OnInterp(Vec3s* base, Vec3s* mod, f32 weight);
+void ExtraBones_OnCopyUsingMap(Vec3s* dest, Vec3s* src, u8* limbCopyMap, s32 vecCount, s32 inverted);
+
 #ifdef __cplusplus
 }
 #endif
