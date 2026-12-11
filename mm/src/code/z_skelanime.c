@@ -1,5 +1,6 @@
 #include "global.h"
 #include "BenPort.h"
+#include "2s2h/ExtraBones/ExtraBones.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -179,6 +180,9 @@ void SkelAnime_DrawFlexLimbLod(PlayState* play, s32 limbIndex, void** skeleton, 
         postLimbDraw(play, limbIndex, &newDList, &limbDList, &rot, actor);
     }
 
+    // 2S2H [Artist Hub] Mod-added bones attached to this limb.
+    ExtraBones_DrawChildren(play, skeleton, limbIndex - 1);
+
     if (limb->child != LIMB_DONE) {
         SkelAnime_DrawFlexLimbLod(play, limb->child, skeleton, jointTable, overrideLimbDraw, postLimbDraw, actor, lod,
                                   mtx);
@@ -208,11 +212,17 @@ void SkelAnime_DrawFlexLod(PlayState* play, void** skeleton, Vec3s* jointTable, 
     Gfx* limbDList;
     Vec3f pos;
     Vec3s rot;
-    Mtx* mtx = GRAPH_ALLOC(play->state.gfxCtx, dListCount * sizeof(Mtx));
+    Mtx* mtx;
+    s32 extraBoneCount;
 
     if (skeleton == NULL) {
         return;
     }
+
+    // 2S2H [Artist Hub] Mod-added bones get matrix slots after the skeleton's own.
+    extraBoneCount = ExtraBones_Begin(skeleton, actor);
+    mtx = GRAPH_ALLOC(play->state.gfxCtx, (dListCount + extraBoneCount) * sizeof(Mtx));
+    ExtraBones_SetMatrices(mtx + dListCount);
 
     OPEN_DISPS(play->state.gfxCtx);
 
@@ -247,12 +257,16 @@ void SkelAnime_DrawFlexLod(PlayState* play, void** skeleton, Vec3s* jointTable, 
         postLimbDraw(play, 1, &newDList, &limbDList, &rot, actor);
     }
 
+    ExtraBones_DrawChildren(play, skeleton, 0);
+
     if (rootLimb->child != LIMB_DONE) {
         SkelAnime_DrawFlexLimbLod(play, rootLimb->child, skeleton, jointTable, overrideLimbDraw, postLimbDraw, actor,
                                   lod, &mtx);
     }
 
     Matrix_Pop();
+
+    ExtraBones_End();
 
     CLOSE_DISPS(play->state.gfxCtx);
 }
