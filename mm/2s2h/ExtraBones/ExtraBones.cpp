@@ -480,6 +480,68 @@ void LoadBlends(const std::string& skeletonPath) {
 
 } // namespace
 
+extern "C" void ExtraBones_RegisterSkin(Skin* skin) {
+    if (skin == nullptr || skin->skeletonHeader == nullptr || skin->vtxTable == nullptr) {
+        return;
+    }
+    SkinLimb** skeleton = (SkinLimb**)Lib_SegmentedToVirtual(skin->skeletonHeader->segment);
+    for (s32 limb = 0; limb < skin->limbCount; limb++) {
+        SkinLimbVtx* entry = &skin->vtxTable[limb];
+        if (entry->buf[0] == nullptr) {
+            continue;
+        }
+        SkinLimb* skinLimb = (SkinLimb*)Lib_SegmentedToVirtual(skeleton[limb]);
+        auto* data = (SkinAnimatedLimbData*)Lib_SegmentedToVirtual(skinLimb->segment);
+        auto* modifications = (SkinLimbModif*)Lib_SegmentedToVirtual(data->limbModifications);
+        std::vector<std::vector<Fast::SkinInfluence>> perVertex(data->totalVtxCount);
+        for (s32 m = 0; m < data->limbModifCount; m++) {
+            SkinLimbModif* modification = &modifications[m];
+            auto* vertices = (SkinVertex*)Lib_SegmentedToVirtual(modification->skinVertices);
+            auto* transforms = (SkinTransformation*)Lib_SegmentedToVirtual(modification->limbTransformations);
+            std::vector<Fast::SkinInfluence> influences;
+            for (s32 t = 0; t < modification->transformCount; t++) {
+                Fast::SkinInfluence influence;
+                influence.slot = transforms[t].limbIndex;
+                // A single transform always counts fully, as in Skin_ApplyLimbModifications.
+                influence.weight = modification->transformCount == 1 ? 1.0f : transforms[t].scale * 0.01f;
+                influence.pos[0] = transforms[t].x;
+                influence.pos[1] = transforms[t].y;
+                influence.pos[2] = transforms[t].z;
+                if (influence.slot < skin->limbCount) {
+                    influences.push_back(influence);
+                }
+            }
+            for (s32 v = 0; v < modification->vtxCount; v++) {
+                if (vertices[v].index < perVertex.size()) {
+                    perVertex[vertices[v].index] = influences;
+                }
+            }
+        }
+        std::vector<uint32_t> starts{ 0 };
+        std::vector<Fast::SkinInfluence> flat;
+        for (auto& influences : perVertex) {
+            flat.insert(flat.end(), influences.begin(), influences.end());
+            starts.push_back((uint32_t)flat.size());
+        }
+        for (Vtx* buffer : entry->buf) {
+            Fast::RegisterSkinVertices(buffer, starts, flat);
+        }
+    }
+}
+
+extern "C" void ExtraBones_UnregisterSkin(Skin* skin) {
+    if (skin == nullptr || skin->vtxTable == nullptr) {
+        return;
+    }
+    for (s32 limb = 0; limb < skin->limbCount; limb++) {
+        for (Vtx* buffer : skin->vtxTable[limb].buf) {
+            if (buffer != nullptr) {
+                Fast::UnregisterSkinVertices(buffer);
+            }
+        }
+    }
+}
+
 extern "C" void ExtraBones_RegisterSkelAnime(SkelAnime* skelAnime, const char* skeletonPath) {
     if (skeletonPath == nullptr) {
         sSkelAnimes.erase(skelAnime);

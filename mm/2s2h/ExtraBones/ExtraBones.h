@@ -19,6 +19,7 @@ extern "C" {
 #endif
 
 #include "z64.h"
+#include "z64skin.h"
 
 /// Begins a skeleton draw; returns the number of extra bones it draws (0 if none).
 /// `jointTable` is the table being drawn.
@@ -34,6 +35,10 @@ void ExtraBones_DrawChildren(PlayState* play, void** skeleton, s32 limb, Gfx** g
 void ExtraBones_End(void);
 /// Records the skeleton resource an animation player uses (NULL path: forget it).
 void ExtraBones_RegisterSkelAnime(SkelAnime* skelAnime, const char* skeletonPath);
+/// Skin meshes (Epona): hands each animated limb's vertex buffers and bone weights to the
+/// renderer, which places them every frame from the interpolated limb matrices.
+void ExtraBones_RegisterSkin(Skin* skin);
+void ExtraBones_UnregisterSkin(Skin* skin);
 
 // The new bones follow the game's own pose operations on frame tables: a loaded animation
 // frame, a copy, a blend (dest = lerp(base, mod, weight)) and a copy through a limb map.

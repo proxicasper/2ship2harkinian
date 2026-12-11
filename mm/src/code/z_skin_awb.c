@@ -4,6 +4,7 @@
 #include "z64malloc.h"
 
 #include "2s2h/BenPort.h"
+#include "2s2h/ExtraBones/ExtraBones.h"
 
 void Skin_Setup(Skin* skin) {
     skin->skeletonHeader = NULL;
@@ -90,6 +91,7 @@ void Skin_Init(GameState* gameState, Skin* skin, SkeletonHeader* skeletonHeader,
     }
 
     SkelAnime_InitSkin(gameState, &skin->skelAnime, skeletonHeader, animationHeader);
+    ExtraBones_RegisterSkin(skin);
 }
 
 /**
@@ -97,6 +99,7 @@ void Skin_Init(GameState* gameState, Skin* skin, SkeletonHeader* skeletonHeader,
  */
 void Skin_Free(GameState* gameState, Skin* skin) {
     if (skin->vtxTable != NULL) {
+        ExtraBones_UnregisterSkin(skin);
         s32 i;
 
         for (i = 0; i < skin->limbCount; i++) {

@@ -5,6 +5,12 @@
 // 60 is an arbitrary number which specifies the max amount of limbs per skeleton this system supports
 MtxF gSkinLimbMatrices[60];
 
+// 2S2H [Artist Hub] Smooth skin at any frame rate: each limb's full model matrix, written as an
+// Mtx so frame interpolation blends it, at segment 0x0D while the skin mesh draws. The renderer
+// places flagged skin vertices from these instead of the 20 Hz positions computed below.
+static Mtx* sSkinLimbMtx = NULL;
+#define SKIN_VERTEX_FLAG 0x5348
+
 static s32 sBssPad;
 
 void Skin_UpdateVertices(MtxF* mtx, SkinVertex* skinVertices, SkinLimbModif* modifEntry, Vtx* vtxBuf, Vec3f* pos) {
@@ -28,6 +34,7 @@ void Skin_UpdateVertices(MtxF* mtx, SkinVertex* skinVertices, SkinLimbModif* mod
         vtx->n.ob[0] = pos->x;
         vtx->n.ob[1] = pos->y;
         vtx->n.ob[2] = pos->z;
+        vtx->n.flag = (sSkinLimbMtx != NULL) ? SKIN_VERTEX_FLAG : 0;
 
         sp44.x = vertexEntry->normX;
         sp44.y = vertexEntry->normY;
@@ -125,6 +132,9 @@ void Skin_ApplyLimbModifications(GraphicsContext* gfxCtx, Skin* skin, s32 limbIn
     }
 
     gSPSegment(POLY_OPA_DISP++, 0x08, vtxEntry->buf[vtxEntry->index]);
+    if (sSkinLimbMtx != NULL) {
+        gSPSegment(POLY_OPA_DISP++, 0x0D, sSkinLimbMtx);
+    }
 
     vtxEntry->index = (vtxEntry->index == 0);
 
@@ -195,6 +205,17 @@ void Skin_DrawImpl(Actor* actor, PlayState* play, Skin* skin, SkinPostDraw postD
         Skin_ApplyAnimTransformations(skin, gSkinLimbMatrices, actor, setTranslation);
     }
 
+    sSkinLimbMtx = NULL;
+    if (!arg6 && !(drawFlags & (SKIN_DRAW_FLAG_CUSTOM_TRANSFORMS | SKIN_DRAW_FLAG_CUSTOM_MATRIX))) {
+        sSkinLimbMtx = GRAPH_ALLOC(gfxCtx, skin->skeletonHeader->limbCount * sizeof(Mtx));
+        for (i = 0; i < skin->skeletonHeader->limbCount; i++) {
+            MtxF limbModel;
+
+            SkinMatrix_MtxFMtxFMult(&skin->mtx, &gSkinLimbMatrices[i], &limbModel);
+            SkinMatrix_MtxFToMtx(&limbModel, &sSkinLimbMtx[i]);
+        }
+    }
+
     skeleton = Lib_SegmentedToVirtual(skin->skeletonHeader->segment);
 
     if (!(drawFlags & SKIN_DRAW_FLAG_CUSTOM_MATRIX)) {
@@ -225,11 +246,14 @@ void Skin_DrawImpl(Actor* actor, PlayState* play, Skin* skin, SkinPostDraw postD
         }
     }
 
+    sSkinLimbMtx = NULL;
+
     if (postDraw != NULL) {
         postDraw(actor, play, skin);
     }
 
 close_disps:;
+    sSkinLimbMtx = NULL;
     CLOSE_DISPS(gfxCtx);
 }
 
