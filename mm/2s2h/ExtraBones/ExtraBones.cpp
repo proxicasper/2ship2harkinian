@@ -44,7 +44,7 @@ struct ExtraAnimation {
     std::vector<s16> rotations;
 };
 
-struct DrawState {
+struct BoneDrawState {
     void** skeleton;
     std::shared_ptr<ExtraSkeleton> extras;
     std::vector<Vec3s> rotations;
@@ -64,7 +64,7 @@ struct FrameTable {
 
 std::unordered_map<std::string, std::shared_ptr<ExtraSkeleton>> sSkeletons;
 std::unordered_map<std::string, std::shared_ptr<ExtraAnimation>> sAnimations;
-std::vector<DrawState> sDraws;
+std::vector<BoneDrawState> sDraws;
 std::unordered_map<const Vec3s*, FrameTable> sTables;
 // Every live animation player and its skeleton's resource path.
 std::unordered_map<SkelAnime*, std::string> sSkelAnimes;
@@ -243,7 +243,7 @@ s32 GameAncestor(const ExtraSkeleton& extras, size_t bone) {
     return parent;
 }
 
-void DrawBone(PlayState* play, const DrawState& state, size_t bone, Gfx** gfx) {
+void DrawBone(PlayState* play, const BoneDrawState& state, size_t bone, Gfx** gfx) {
     const ExtraBone& extra = state.extras->bones[bone];
     Vec3f pos = { (f32)extra.pos.x, (f32)extra.pos.y, (f32)extra.pos.z };
     Vec3s rot = state.rotations[bone];
@@ -268,7 +268,7 @@ void DrawBone(PlayState* play, const DrawState& state, size_t bone, Gfx** gfx) {
 } // namespace
 
 extern "C" s32 ExtraBones_Begin(void** skeleton, Vec3s* jointTable, Actor* actor) {
-    DrawState state = { skeleton, nullptr, {}, nullptr, nullptr, 0 };
+    BoneDrawState state = { skeleton, nullptr, {}, nullptr, nullptr, 0 };
     std::string path;
     std::vector<SkelAnime*> players = FindSkelAnimes(skeleton, actor, &path);
     if (!players.empty()) {
@@ -298,7 +298,7 @@ extern "C" void ExtraBones_BeginRigid(PlayState* play, Gfx** gfx) {
     if (sDraws.empty() || sDraws.back().extras == nullptr || sDraws.back().gameLimbs <= 0) {
         return;
     }
-    DrawState& state = sDraws.back();
+    BoneDrawState& state = sDraws.back();
     size_t slots = (size_t)state.gameLimbs + state.extras->bones.size();
     state.limbMatrices = (Mtx*)GRAPH_ALLOC(play->state.gfxCtx, slots * sizeof(Mtx));
     state.matrices = state.limbMatrices + state.gameLimbs;
@@ -409,7 +409,7 @@ extern "C" void ExtraBones_DrawChildren(PlayState* play, void** skeleton, s32 li
     if (sDraws.empty()) {
         return;
     }
-    const DrawState& state = sDraws.back();
+    const BoneDrawState& state = sDraws.back();
     if (state.skeleton != skeleton || state.extras == nullptr || state.matrices == nullptr) {
         return;
     }
