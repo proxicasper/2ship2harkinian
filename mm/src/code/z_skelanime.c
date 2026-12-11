@@ -68,6 +68,9 @@ void SkelAnime_DrawLimbLod(PlayState* play, s32 limbIndex, void** skeleton, Vec3
         postLimbDraw(play, limbIndex, &dList, &rot, actor);
     }
 
+    // 2S2H [Artist Hub] Mod-added bones attached to this limb.
+    ExtraBones_DrawChildren(play, skeleton, limbIndex - 1, &POLY_OPA_DISP);
+
     if (limb->child != LIMB_DONE) {
         SkelAnime_DrawLimbLod(play, limb->child, skeleton, jointTable, overrideLimbDraw, postLimbDraw, actor, lod);
     }
@@ -99,6 +102,10 @@ void SkelAnime_DrawLod(PlayState* play, void** skeleton, Vec3s* jointTable, Over
 
     OPEN_DISPS(play->state.gfxCtx);
 
+    // 2S2H [Artist Hub] Mod-added bones.
+    ExtraBones_Begin(skeleton, jointTable, actor);
+    ExtraBones_BeginRigid(play, &POLY_OPA_DISP);
+
     Matrix_Push();
 
     rootLimb = Lib_SegmentedToVirtual(skeleton[0]);
@@ -126,11 +133,15 @@ void SkelAnime_DrawLod(PlayState* play, void** skeleton, Vec3s* jointTable, Over
         postLimbDraw(play, 1, &dList, &rot, actor);
     }
 
+    ExtraBones_DrawChildren(play, skeleton, 0, &POLY_OPA_DISP);
+
     if (rootLimb->child != LIMB_DONE) {
         SkelAnime_DrawLimbLod(play, rootLimb->child, skeleton, jointTable, overrideLimbDraw, postLimbDraw, actor, lod);
     }
 
     Matrix_Pop();
+
+    ExtraBones_End();
 
     CLOSE_DISPS(play->state.gfxCtx);
 }
@@ -181,7 +192,7 @@ void SkelAnime_DrawFlexLimbLod(PlayState* play, s32 limbIndex, void** skeleton, 
     }
 
     // 2S2H [Artist Hub] Mod-added bones attached to this limb.
-    ExtraBones_DrawChildren(play, skeleton, limbIndex - 1);
+    ExtraBones_DrawChildren(play, skeleton, limbIndex - 1, &POLY_OPA_DISP);
 
     if (limb->child != LIMB_DONE) {
         SkelAnime_DrawFlexLimbLod(play, limb->child, skeleton, jointTable, overrideLimbDraw, postLimbDraw, actor, lod,
@@ -220,7 +231,7 @@ void SkelAnime_DrawFlexLod(PlayState* play, void** skeleton, Vec3s* jointTable, 
     }
 
     // 2S2H [Artist Hub] Mod-added bones get matrix slots after the skeleton's own.
-    extraBoneCount = ExtraBones_Begin(skeleton, actor);
+    extraBoneCount = ExtraBones_Begin(skeleton, jointTable, actor);
     mtx = GRAPH_ALLOC(play->state.gfxCtx, (dListCount + extraBoneCount) * sizeof(Mtx));
     ExtraBones_SetMatrices(mtx + dListCount);
 
@@ -257,7 +268,7 @@ void SkelAnime_DrawFlexLod(PlayState* play, void** skeleton, Vec3s* jointTable, 
         postLimbDraw(play, 1, &newDList, &limbDList, &rot, actor);
     }
 
-    ExtraBones_DrawChildren(play, skeleton, 0);
+    ExtraBones_DrawChildren(play, skeleton, 0, &POLY_OPA_DISP);
 
     if (rootLimb->child != LIMB_DONE) {
         SkelAnime_DrawFlexLimbLod(play, rootLimb->child, skeleton, jointTable, overrideLimbDraw, postLimbDraw, actor,
@@ -308,6 +319,9 @@ void SkelAnime_DrawLimbOpa(PlayState* play, s32 limbIndex, void** skeleton, Vec3
         postLimbDraw(play, limbIndex, &dList, &rot, actor);
     }
 
+    // 2S2H [Artist Hub] Mod-added bones attached to this limb.
+    ExtraBones_DrawChildren(play, skeleton, limbIndex - 1, &POLY_OPA_DISP);
+
     if (limb->child != LIMB_DONE) {
         SkelAnime_DrawLimbOpa(play, limb->child, skeleton, jointTable, overrideLimbDraw, postLimbDraw, actor);
     }
@@ -338,6 +352,10 @@ void SkelAnime_DrawOpa(PlayState* play, void** skeleton, Vec3s* jointTable, Over
 
     OPEN_DISPS(play->state.gfxCtx);
 
+    // 2S2H [Artist Hub] Mod-added bones.
+    ExtraBones_Begin(skeleton, jointTable, actor);
+    ExtraBones_BeginRigid(play, &POLY_OPA_DISP);
+
     Matrix_Push();
     rootLimb = Lib_SegmentedToVirtual(skeleton[0]);
 
@@ -363,11 +381,15 @@ void SkelAnime_DrawOpa(PlayState* play, void** skeleton, Vec3s* jointTable, Over
         postLimbDraw(play, 1, &dList, &rot, actor);
     }
 
+    ExtraBones_DrawChildren(play, skeleton, 0, &POLY_OPA_DISP);
+
     if (rootLimb->child != LIMB_DONE) {
         SkelAnime_DrawLimbOpa(play, rootLimb->child, skeleton, jointTable, overrideLimbDraw, postLimbDraw, actor);
     }
 
     Matrix_Pop();
+
+    ExtraBones_End();
 
     CLOSE_DISPS(play->state.gfxCtx);
 }
@@ -412,6 +434,9 @@ void SkelAnime_DrawFlexLimbOpa(PlayState* play, s32 limbIndex, void** skeleton, 
         postLimbDraw(play, limbIndex, &limbDList, &rot, actor);
     }
 
+    // 2S2H [Artist Hub] Mod-added bones attached to this limb.
+    ExtraBones_DrawChildren(play, skeleton, limbIndex - 1, &POLY_OPA_DISP);
+
     if (limb->child != LIMB_DONE) {
         SkelAnime_DrawFlexLimbOpa(play, limb->child, skeleton, jointTable, overrideLimbDraw, postLimbDraw, actor,
                                   limbMatricies);
@@ -440,11 +465,17 @@ void SkelAnime_DrawFlexOpa(PlayState* play, void** skeleton, Vec3s* jointTable, 
     Gfx* limbDList;
     Vec3f pos;
     Vec3s rot;
-    Mtx* mtx = GRAPH_ALLOC(play->state.gfxCtx, dListCount * sizeof(Mtx));
+    Mtx* mtx;
+    s32 extraBoneCount;
 
     if (skeleton == NULL) {
         return;
     }
+
+    // 2S2H [Artist Hub] Mod-added bones get matrix slots after the skeleton's own.
+    extraBoneCount = ExtraBones_Begin(skeleton, jointTable, actor);
+    mtx = GRAPH_ALLOC(play->state.gfxCtx, (dListCount + extraBoneCount) * sizeof(Mtx));
+    ExtraBones_SetMatrices(mtx + dListCount);
 
     OPEN_DISPS(play->state.gfxCtx);
 
@@ -482,12 +513,16 @@ void SkelAnime_DrawFlexOpa(PlayState* play, void** skeleton, Vec3s* jointTable, 
         postLimbDraw(play, 1, &limbDList, &rot, actor);
     }
 
+    ExtraBones_DrawChildren(play, skeleton, 0, &POLY_OPA_DISP);
+
     if (rootLimb->child != LIMB_DONE) {
         SkelAnime_DrawFlexLimbOpa(play, rootLimb->child, skeleton, jointTable, overrideLimbDraw, postLimbDraw, actor,
                                   &mtx);
     }
 
     Matrix_Pop();
+
+    ExtraBones_End();
 
     CLOSE_DISPS(play->state.gfxCtx);
 }
@@ -541,6 +576,9 @@ void SkelAnime_DrawTransformFlexLimbOpa(PlayState* play, s32 limbIndex, void** s
         postLimbDraw(play, limbIndex, &limbDList, &rot, actor);
     }
 
+    // 2S2H [Artist Hub] Mod-added bones attached to this limb.
+    ExtraBones_DrawChildren(play, skeleton, limbIndex - 1, &POLY_OPA_DISP);
+
     if (limb->child != LIMB_DONE) {
         SkelAnime_DrawTransformFlexLimbOpa(play, limb->child, skeleton, jointTable, overrideLimbDraw, postLimbDraw,
                                            transformLimbDraw, actor, mtx);
@@ -582,7 +620,10 @@ void SkelAnime_DrawTransformFlexOpa(PlayState* play, void** skeleton, Vec3s* joi
 
     OPEN_DISPS(play->state.gfxCtx);
 
-    mtx = GRAPH_ALLOC(play->state.gfxCtx, dListCount * sizeof(Mtx));
+    // 2S2H [Artist Hub] Mod-added bones get matrix slots after the skeleton's own.
+    s32 extraBoneCount = ExtraBones_Begin(skeleton, jointTable, actor);
+    mtx = GRAPH_ALLOC(play->state.gfxCtx, (dListCount + extraBoneCount) * sizeof(Mtx));
+    ExtraBones_SetMatrices(mtx + dListCount);
 
     gSPSegment(POLY_OPA_DISP++, 0x0D, mtx);
 
@@ -622,12 +663,16 @@ void SkelAnime_DrawTransformFlexOpa(PlayState* play, void** skeleton, Vec3s* joi
         postLimbDraw(play, 1, &limbDList, &rot, actor);
     }
 
+    ExtraBones_DrawChildren(play, skeleton, 0, &POLY_OPA_DISP);
+
     if (rootLimb->child != LIMB_DONE) {
         SkelAnime_DrawTransformFlexLimbOpa(play, rootLimb->child, skeleton, jointTable, overrideLimbDraw, postLimbDraw,
                                            transformLimbDraw, actor, &mtx);
     }
 
     Matrix_Pop();
+
+    ExtraBones_End();
 
     CLOSE_DISPS(play->state.gfxCtx);
 }
@@ -638,6 +683,8 @@ void SkelAnime_DrawTransformFlexOpa(PlayState* play, void** skeleton, Vec3s* joi
  * Indices above staticIndexMax are offsets to a frame data array indexed by the frame.
  */
 void SkelAnime_GetFrameData(AnimationHeader* animation, s32 frame, s32 limbCount, Vec3s* frameTable) {
+    // 2S2H [Artist Hub] Load the mod-added bones' rotations with the frame.
+    ExtraBones_OnLoadFrame(ResourceMgr_OTRSigCheck(animation) ? (const char*)animation : NULL, frame, frameTable);
     if (ResourceMgr_OTRSigCheck(animation))
         animation = ResourceMgr_LoadAnimByName(animation);
 
@@ -713,6 +760,9 @@ Gfx* SkelAnime_DrawLimb(PlayState* play, s32 limbIndex, void** skeleton, Vec3s* 
         postLimbDraw(play, limbIndex, &dList, &rot, actor, &gfx);
     }
 
+    // 2S2H [Artist Hub] Mod-added bones attached to this limb.
+    ExtraBones_DrawChildren(play, skeleton, limbIndex - 1, &gfx);
+
     if (limb->child != LIMB_DONE) {
         gfx = SkelAnime_DrawLimb(play, limb->child, skeleton, jointTable, overrideLimbDraw, postLimbDraw, actor, gfx);
     }
@@ -742,6 +792,10 @@ Gfx* SkelAnime_Draw(PlayState* play, void** skeleton, Vec3s* jointTable, Overrid
         return NULL;
     }
 
+    // 2S2H [Artist Hub] Mod-added bones.
+    ExtraBones_Begin(skeleton, jointTable, actor);
+    ExtraBones_BeginRigid(play, &gfx);
+
     Matrix_Push();
 
     rootLimb = Lib_SegmentedToVirtual(skeleton[0]);
@@ -767,12 +821,16 @@ Gfx* SkelAnime_Draw(PlayState* play, void** skeleton, Vec3s* jointTable, Overrid
         postLimbDraw(play, 1, &dList, &rot, actor, &gfx);
     }
 
+    ExtraBones_DrawChildren(play, skeleton, 0, &gfx);
+
     if (rootLimb->child != LIMB_DONE) {
         gfx =
             SkelAnime_DrawLimb(play, rootLimb->child, skeleton, jointTable, overrideLimbDraw, postLimbDraw, actor, gfx);
     }
 
     Matrix_Pop();
+
+    ExtraBones_End();
 
     return gfx;
 }
@@ -820,6 +878,9 @@ Gfx* SkelAnime_DrawFlexLimb(PlayState* play, s32 limbIndex, void** skeleton, Vec
         postLimbDraw(play, limbIndex, &limbDList, &rot, actor, &gfx);
     }
 
+    // 2S2H [Artist Hub] Mod-added bones attached to this limb.
+    ExtraBones_DrawChildren(play, skeleton, limbIndex - 1, &gfx);
+
     if (limb->child != LIMB_DONE) {
         gfx = SkelAnime_DrawFlexLimb(play, limb->child, skeleton, jointTable, overrideLimbDraw, postLimbDraw, actor,
                                      mtx, gfx);
@@ -854,7 +915,10 @@ Gfx* SkelAnime_DrawFlex(PlayState* play, void** skeleton, Vec3s* jointTable, s32
         return NULL;
     }
 
-    mtx = GRAPH_ALLOC(play->state.gfxCtx, dListCount * sizeof(Mtx));
+    // 2S2H [Artist Hub] Mod-added bones get matrix slots after the skeleton's own.
+    s32 extraBoneCount = ExtraBones_Begin(skeleton, jointTable, actor);
+    mtx = GRAPH_ALLOC(play->state.gfxCtx, (dListCount + extraBoneCount) * sizeof(Mtx));
+    ExtraBones_SetMatrices(mtx + dListCount);
 
     gSPSegment(gfx++, 0x0D, mtx);
 
@@ -889,12 +953,16 @@ Gfx* SkelAnime_DrawFlex(PlayState* play, void** skeleton, Vec3s* jointTable, s32
         postLimbDraw(play, 1, &limbDList, &rot, actor, &gfx);
     }
 
+    ExtraBones_DrawChildren(play, skeleton, 0, &gfx);
+
     if (rootLimb->child != LIMB_DONE) {
         gfx = SkelAnime_DrawFlexLimb(play, rootLimb->child, skeleton, jointTable, overrideLimbDraw, postLimbDraw, actor,
                                      &mtx, gfx);
     }
 
     Matrix_Pop();
+
+    ExtraBones_End();
 
     return gfx;
 }
@@ -959,6 +1027,8 @@ s16 Animation_GetLastFrameLegacy(LegacyAnimationHeader* animation) {
  * Linearly interpolates the start and target frame tables with the given weight, putting the result in dst
  */
 void SkelAnime_InterpFrameTable(s32 limbCount, Vec3s* dst, Vec3s* start, Vec3s* target, f32 weight) {
+    // 2S2H [Artist Hub] Blend the mod-added bones the same way.
+    ExtraBones_OnInterp(dst, start, target, weight);
     s32 i;
     s16 diff;
     s16 base;
@@ -1214,7 +1284,6 @@ void AnimTask_Interp(PlayState* play, AnimTaskData* data) {
     AnimTaskInterp* task = &data->interp;
 
     if (!(task->group & sDisabledTransformTaskGroups)) {
-        ExtraBones_OnInterp(task->base, task->mod, task->weight);
         SkelAnime_InterpFrameTable(task->vecCount, task->base, task->base, task->mod, task->weight);
     }
 }
@@ -1312,8 +1381,11 @@ void SkelAnime_InitPlayer(PlayState* play, SkelAnime* skelAnime, FlexSkeletonHea
     s32 limbCount;
     size_t allocSize;
 
+    // 2S2H [Artist Hub] Remember which skeleton file this animation player uses (for mod-added bones).
+    const char* skeletonPath = ResourceMgr_OTRSigCheck(skeletonHeaderSeg) ? (const char*)skeletonHeaderSeg : NULL;
     if (ResourceMgr_OTRSigCheck(skeletonHeaderSeg) != 0)
         skeletonHeaderSeg = ResourceMgr_LoadSkeletonByName(skeletonHeaderSeg, skelAnime);
+    ExtraBones_RegisterSkelAnime(skelAnime, skeletonPath);
 
     skeletonHeader = Lib_SegmentedToVirtual(skeletonHeaderSeg);
     headerJointCount = skeletonHeader->sh.limbCount;
@@ -1653,8 +1725,11 @@ void SkelAnime_Init(PlayState* play, SkelAnime* skelAnime, SkeletonHeader* skele
                     AnimationHeader* animation, Vec3s* jointTable, Vec3s* morphTable, s32 limbCount) {
     SkeletonHeader* skeletonHeader;
 
+    // 2S2H [Artist Hub] Remember which skeleton file this animation player uses (for mod-added bones).
+    const char* skeletonPath = ResourceMgr_OTRSigCheck(skeletonHeaderSeg) ? (const char*)skeletonHeaderSeg : NULL;
     if (ResourceMgr_OTRSigCheck(skeletonHeaderSeg))
         skeletonHeaderSeg = ResourceMgr_LoadSkeletonByName(skeletonHeaderSeg, NULL);
+    ExtraBones_RegisterSkelAnime(skelAnime, skeletonPath);
 
     skeletonHeader = Lib_SegmentedToVirtual(skeletonHeaderSeg);
     skelAnime->limbCount = skeletonHeader->limbCount + 1;
@@ -1677,9 +1752,12 @@ void SkelAnime_Init(PlayState* play, SkelAnime* skelAnime, SkeletonHeader* skele
  */
 void SkelAnime_InitFlex(PlayState* play, SkelAnime* skelAnime, FlexSkeletonHeader* skeletonHeaderSeg,
                         AnimationHeader* animation, Vec3s* jointTable, Vec3s* morphTable, s32 limbCount) {
+    // 2S2H [Artist Hub] Remember which skeleton file this animation player uses (for mod-added bones).
+    const char* skeletonPath = ResourceMgr_OTRSigCheck(skeletonHeaderSeg) ? (const char*)skeletonHeaderSeg : NULL;
     if (ResourceMgr_OTRSigCheck(skeletonHeaderSeg)) {
         skeletonHeaderSeg = ResourceMgr_LoadSkeletonByName(skeletonHeaderSeg, NULL);
     }
+    ExtraBones_RegisterSkelAnime(skelAnime, skeletonPath);
 
     FlexSkeletonHeader* skeletonHeader;
 
@@ -1706,9 +1784,12 @@ void SkelAnime_InitFlex(PlayState* play, SkelAnime* skelAnime, FlexSkeletonHeade
  */
 void SkelAnime_InitSkin(GameState* gameState, SkelAnime* skelAnime, SkeletonHeader* skeletonHeaderSeg,
                         AnimationHeader* animation) {
+    // 2S2H [Artist Hub] Remember which skeleton file this animation player uses (for mod-added bones).
+    const char* skeletonPath = ResourceMgr_OTRSigCheck(skeletonHeaderSeg) ? (const char*)skeletonHeaderSeg : NULL;
     if (ResourceMgr_OTRSigCheck(skeletonHeaderSeg)) {
         skeletonHeaderSeg = ResourceMgr_LoadSkeletonByName(skeletonHeaderSeg, NULL);
     }
+    ExtraBones_RegisterSkelAnime(skelAnime, skeletonPath);
 
     SkeletonHeader* skeletonHeader;
 
@@ -2035,6 +2116,8 @@ void Animation_Reverse(SkelAnime* skelAnime) {
 void SkelAnime_CopyFrameTableTrue(SkelAnime* skelAnime, Vec3s* dst, Vec3s* src, u8* copyFlag) {
     s32 i;
 
+    ExtraBones_OnCopyUsingMap(dst, src, copyFlag, skelAnime->limbCount, 0);
+
     for (i = 0; i < skelAnime->limbCount; i++, dst++, src++) {
         if (*copyFlag++) {
             *dst = *src;
@@ -2047,6 +2130,8 @@ void SkelAnime_CopyFrameTableTrue(SkelAnime* skelAnime, Vec3s* dst, Vec3s* src, 
  */
 void SkelAnime_CopyFrameTableFalse(SkelAnime* skelAnime, Vec3s* dst, Vec3s* src, u8* copyFlag) {
     s32 i;
+
+    ExtraBones_OnCopyUsingMap(dst, src, copyFlag, skelAnime->limbCount, 1);
 
     for (i = 0; i < skelAnime->limbCount; i++, dst++, src++) {
         if (!*copyFlag++) {
@@ -2118,11 +2203,13 @@ void SkelAnime_Free(SkelAnime* skelAnime, PlayState* play) {
         ZeldaArena_Free(skelAnime->morphTable);
     }
     ResourceMgr_UnregisterSkeleton(skelAnime);
+    ExtraBones_RegisterSkelAnime(skelAnime, NULL);
 }
 
 /**
  * Copies the src frame table to the dst frame table.
  */
 void SkelAnime_CopyFrameTable(SkelAnime* skelAnime, Vec3s* dst, Vec3s* src) {
+    ExtraBones_OnCopy(dst, src);
     memcpy(dst, src, sizeof(Vec3s) * skelAnime->limbCount);
 }

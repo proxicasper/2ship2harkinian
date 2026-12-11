@@ -20,20 +20,26 @@ extern "C" {
 
 #include "z64.h"
 
-/// Number of extra bones the skeleton draws (0 if it has none); begins a draw.
-s32 ExtraBones_Begin(void** skeleton, Actor* actor);
-/// Draws the extra bones attached to game limb `limb` (0 = root) at the current matrix.
-void ExtraBones_DrawChildren(PlayState* play, void** skeleton, s32 limb);
-/// Sets the matrix slots for the extra bones (after the skeleton's own slots).
+/// Begins a skeleton draw; returns the number of extra bones it draws (0 if none).
+/// `jointTable` is the table being drawn.
+s32 ExtraBones_Begin(void** skeleton, Vec3s* jointTable, Actor* actor);
+/// Flexible skeletons: the extra bones' matrix slots (after the skeleton's own).
 void ExtraBones_SetMatrices(Mtx* extraMatrices);
+/// Rigid skeletons: allocates a slot table (one per game limb, then the extra bones) and
+/// points segment 0x0D at it, so new meshes can follow any limb. No-op without extra bones.
+void ExtraBones_BeginRigid(PlayState* play, Gfx** gfx);
+/// Called at each game limb's matrix (`limb` 0 = root): draws the extra bones attached to it.
+void ExtraBones_DrawChildren(PlayState* play, void** skeleton, s32 limb, Gfx** gfx);
 /// Ends the draw started by ExtraBones_Begin.
 void ExtraBones_End(void);
+/// Records the skeleton resource an animation player uses (NULL path: forget it).
+void ExtraBones_RegisterSkelAnime(SkelAnime* skelAnime, const char* skeletonPath);
 
 // The new bones follow the game's own pose operations on frame tables: a loaded animation
-// frame, a copy, a blend (base = lerp(base, mod, weight)) and a copy through a limb map.
+// frame, a copy, a blend (dest = lerp(base, mod, weight)) and a copy through a limb map.
 void ExtraBones_OnLoadFrame(const char* animationPath, s32 frame, Vec3s* frameTable);
 void ExtraBones_OnCopy(Vec3s* dest, Vec3s* src);
-void ExtraBones_OnInterp(Vec3s* base, Vec3s* mod, f32 weight);
+void ExtraBones_OnInterp(Vec3s* dest, Vec3s* base, Vec3s* mod, f32 weight);
 void ExtraBones_OnCopyUsingMap(Vec3s* dest, Vec3s* src, u8* limbCopyMap, s32 vecCount, s32 inverted);
 
 #ifdef __cplusplus

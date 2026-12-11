@@ -47,7 +47,9 @@ struct DrawState {
     void** skeleton;
     std::shared_ptr<ExtraSkeleton> extras;
     std::vector<Vec3s> rotations;
-    Mtx* matrices;
+    Mtx* matrices;        // the new bones' slots
+    Mtx* limbMatrices;    // rigid skeletons: one slot per game limb, filled while drawing
+    s32 gameLimbs;
 };
 
 // The new bones' rotations that go with one of the game's frame tables (a SkelAnime's joint or
@@ -63,6 +65,8 @@ std::unordered_map<std::string, std::shared_ptr<ExtraSkeleton>> sSkeletons;
 std::unordered_map<std::string, std::shared_ptr<ExtraAnimation>> sAnimations;
 std::vector<DrawState> sDraws;
 std::unordered_map<const Vec3s*, FrameTable> sTables;
+// Every live animation player and its skeleton's resource path.
+std::unordered_map<SkelAnime*, std::string> sSkelAnimes;
 
 std::string StripOtr(const std::string& path) {
     static const std::string sOtr = "__OTR__";
@@ -189,18 +193,19 @@ std::shared_ptr<ExtraAnimation> LoadAnimation(const std::string& animationPath, 
 // body, then the upper body).
 std::vector<SkelAnime*> FindSkelAnimes(void** skeleton, Actor* actor, std::string* path) {
     std::vector<SkelAnime*> found;
-    for (const auto& info : SOH::SkeletonPatcher::skeletons) {
-        if (info.skelAnime == nullptr || info.skelAnime->skeleton != skeleton || actor == nullptr) {
-            continue;
-        }
-        uintptr_t address = (uintptr_t)info.skelAnime;
-        if (address < (uintptr_t)actor || address >= (uintptr_t)actor + 0x4000) {
+    if (actor == nullptr) {
+        return found;
+    }
+    for (const auto& [skelAnime, skeletonPath] : sSkelAnimes) {
+        uintptr_t address = (uintptr_t)skelAnime;
+        if (address < (uintptr_t)actor || address >= (uintptr_t)actor + 0x4000 ||
+            skelAnime->skeleton != skeleton) {
             continue;
         }
         if (found.empty() || address < (uintptr_t)found.front()) {
-            *path = info.vanillaSkeletonPath;
+            *path = skeletonPath;
         }
-        found.push_back(info.skelAnime);
+        found.push_back(skelAnime);
     }
     std::sort(found.begin(), found.end());
     return found;
@@ -212,10 +217,9 @@ s16 LerpAngle(s16 from, s16 to, f32 weight) {
 
 // The new bones of the skeleton a frame table belongs to (via its SkelAnime), if known.
 std::shared_ptr<ExtraSkeleton> TableSkeleton(const Vec3s* table) {
-    for (const auto& info : SOH::SkeletonPatcher::skeletons) {
-        if (info.skelAnime != nullptr &&
-            (info.skelAnime->jointTable == table || info.skelAnime->morphTable == table)) {
-            return LoadSkeleton(info.vanillaSkeletonPath);
+    for (const auto& [skelAnime, skeletonPath] : sSkelAnimes) {
+        if (skelAnime->jointTable == table || skelAnime->morphTable == table) {
+            return LoadSkeleton(skeletonPath);
         }
     }
     return nullptr;
@@ -238,25 +242,23 @@ s32 GameAncestor(const ExtraSkeleton& extras, size_t bone) {
     return parent;
 }
 
-void DrawBone(PlayState* play, const DrawState& state, size_t bone) {
+void DrawBone(PlayState* play, const DrawState& state, size_t bone, Gfx** gfx) {
     const ExtraBone& extra = state.extras->bones[bone];
     Vec3f pos = { (f32)extra.pos.x, (f32)extra.pos.y, (f32)extra.pos.z };
     Vec3s rot = state.rotations[bone];
 
-    // Called from inside the skeleton's own OPEN_DISPS, so write to the list directly.
-    Gfx*& opa = play->state.gfxCtx->polyOpa.p;
     Matrix_Push();
     Matrix_TranslateRotateZYX(&pos, &rot);
     // Every extra bone gets its matrix slot, so new meshes can use any of them.
     Mtx* matrix = &state.matrices[bone];
     Matrix_ToMtx(matrix);
     if (extra.displayList != nullptr) {
-        gSPMatrix(opa++, matrix, G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
-        gSPDisplayList(opa++, extra.displayList);
+        gSPMatrix((*gfx)++, matrix, G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+        gSPDisplayList((*gfx)++, extra.displayList);
     }
     for (size_t child = bone + 1; child < state.extras->bones.size(); child++) {
         if (state.extras->bones[child].parent == -(s16)(bone + 1)) {
-            DrawBone(play, state, child);
+            DrawBone(play, state, child, gfx);
         }
     }
     Matrix_Pop();
@@ -264,17 +266,22 @@ void DrawBone(PlayState* play, const DrawState& state, size_t bone) {
 
 } // namespace
 
-extern "C" s32 ExtraBones_Begin(void** skeleton, Actor* actor) {
-    DrawState state = { skeleton, nullptr, {}, nullptr };
+extern "C" s32 ExtraBones_Begin(void** skeleton, Vec3s* jointTable, Actor* actor) {
+    DrawState state = { skeleton, nullptr, {}, nullptr, nullptr, 0 };
     std::string path;
     std::vector<SkelAnime*> players = FindSkelAnimes(skeleton, actor, &path);
     if (!players.empty()) {
         state.extras = LoadSkeleton(path);
+        state.gameLimbs = players.front()->limbCount - 1;
     }
     if (state.extras != nullptr) {
         size_t count = state.extras->bones.size();
         state.rotations.resize(count);
-        auto table = sTables.find(players.front()->jointTable);
+        // The table being drawn (actors may draw a copy of their joint table), else the main one.
+        auto table = sTables.find(jointTable);
+        if (table == sTables.end()) {
+            table = sTables.find(players.front()->jointTable);
+        }
         bool hasData = table != sTables.end() && table->second.hasData;
         for (size_t bone = 0; bone < count; bone++) {
             state.rotations[bone] = hasData && bone < table->second.rotations.size()
@@ -286,17 +293,27 @@ extern "C" s32 ExtraBones_Begin(void** skeleton, Actor* actor) {
     return state.extras != nullptr ? (s32)state.extras->bones.size() : 0;
 }
 
+extern "C" void ExtraBones_BeginRigid(PlayState* play, Gfx** gfx) {
+    if (sDraws.empty() || sDraws.back().extras == nullptr || sDraws.back().gameLimbs <= 0) {
+        return;
+    }
+    DrawState& state = sDraws.back();
+    size_t slots = (size_t)state.gameLimbs + state.extras->bones.size();
+    state.limbMatrices = (Mtx*)GRAPH_ALLOC(play->state.gfxCtx, slots * sizeof(Mtx));
+    state.matrices = state.limbMatrices + state.gameLimbs;
+    gSPSegment((*gfx)++, 0x0D, state.limbMatrices);
+}
+
 extern "C" void ExtraBones_OnLoadFrame(const char* animationPath, s32 frame, Vec3s* table) {
-    FrameTable& target = sTables[table];
     std::shared_ptr<ExtraAnimation> animation;
     if (animationPath != nullptr) {
         animation = LoadAnimation(StripOtr(animationPath), 0);
     }
     if (animation == nullptr) {
-        target.hasData = false;
-        target.rotations.clear();
+        sTables.erase(table);
         return;
     }
+    FrameTable& target = sTables[table];
     s32 index = frame < 0 ? 0 : (frame >= animation->frameCount ? animation->frameCount - 1 : frame);
     target.hasData = true;
     target.rotations.resize(animation->boneCount);
@@ -315,16 +332,20 @@ extern "C" void ExtraBones_OnCopy(Vec3s* dest, Vec3s* src) {
     sTables[dest] = found->second;
 }
 
-extern "C" void ExtraBones_OnInterp(Vec3s* base, Vec3s* mod, f32 weight) {
+extern "C" void ExtraBones_OnInterp(Vec3s* dest, Vec3s* base, Vec3s* mod, f32 weight) {
     auto baseFound = sTables.find(base);
     auto modFound = sTables.find(mod);
     bool baseData = baseFound != sTables.end() && baseFound->second.hasData;
     bool modData = modFound != sTables.end() && modFound->second.hasData;
     if (!baseData && !modData) {
+        sTables.erase(dest);
         return;
     }
     // A side without data holds the bones' resting pose.
-    std::shared_ptr<ExtraSkeleton> extras = TableSkeleton(base);
+    std::shared_ptr<ExtraSkeleton> extras = TableSkeleton(dest);
+    if (extras == nullptr) {
+        extras = TableSkeleton(base);
+    }
     if (extras == nullptr) {
         extras = TableSkeleton(mod);
     }
@@ -339,7 +360,7 @@ extern "C" void ExtraBones_OnInterp(Vec3s* base, Vec3s* mod, f32 weight) {
         result[bone] = { LerpAngle(from.x, to.x, weight), LerpAngle(from.y, to.y, weight),
                          LerpAngle(from.z, to.z, weight) };
     }
-    FrameTable& target = sTables[base];
+    FrameTable& target = sTables[dest];
     target.hasData = true;
     target.rotations = std::move(result);
 }
@@ -383,7 +404,7 @@ extern "C" void ExtraBones_SetMatrices(Mtx* extraMatrices) {
     }
 }
 
-extern "C" void ExtraBones_DrawChildren(PlayState* play, void** skeleton, s32 limb) {
+extern "C" void ExtraBones_DrawChildren(PlayState* play, void** skeleton, s32 limb, Gfx** gfx) {
     if (sDraws.empty()) {
         return;
     }
@@ -391,11 +412,28 @@ extern "C" void ExtraBones_DrawChildren(PlayState* play, void** skeleton, s32 li
     if (state.skeleton != skeleton || state.extras == nullptr || state.matrices == nullptr) {
         return;
     }
+    // Rigid skeletons have no slot table of their own: record each limb's matrix in ours.
+    if (state.limbMatrices != nullptr && limb >= 0 && limb < state.gameLimbs) {
+        Matrix_ToMtx(&state.limbMatrices[limb]);
+    }
     for (size_t bone = 0; bone < state.extras->bones.size(); bone++) {
         if (state.extras->bones[bone].parent == limb) {
-            DrawBone(play, state, bone);
+            DrawBone(play, state, bone, gfx);
         }
     }
+}
+
+extern "C" void ExtraBones_RegisterSkelAnime(SkelAnime* skelAnime, const char* skeletonPath) {
+    if (skeletonPath == nullptr) {
+        sSkelAnimes.erase(skelAnime);
+        return;
+    }
+    std::string path = StripOtr(skeletonPath);
+    // Alternate-asset skeletons keep the vanilla path's extra bones.
+    if (path.starts_with(Ship::IResource::gAltAssetPrefix)) {
+        path = path.substr(Ship::IResource::gAltAssetPrefix.length());
+    }
+    sSkelAnimes[skelAnime] = path;
 }
 
 extern "C" void ExtraBones_End(void) {
