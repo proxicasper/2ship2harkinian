@@ -14,6 +14,7 @@
 #include <ship/resource/type/Blob.h>
 #include "2s2h/resource/type/Skeleton.h"
 #include "2s2h/Enhancements/FrameInterpolation/FrameInterpolation.h"
+#include <fast/interpreter.h>
 
 extern "C" {
 #include "functions.h"
@@ -423,6 +424,62 @@ extern "C" void ExtraBones_DrawChildren(PlayState* play, void** skeleton, s32 li
     }
 }
 
+namespace {
+
+// Skeletons whose <skeleton>_blend has been read, and the vertex resources it registered
+// (kept loaded so the registered addresses stay valid).
+std::unordered_map<std::string, std::vector<std::shared_ptr<Ship::IResource>>> sBlendSkeletons;
+
+// Registers a skeleton's blended vertices with the interpreter: XBL1, u32 resource count, then per
+// vertex resource its path, u32 entry count and entries (u16 vertex, u16 second bone's matrix
+// slot, u8 weight /255, pad, s16 position[3] in that bone's space).
+void LoadBlends(const std::string& skeletonPath) {
+    if (sBlendSkeletons.contains(skeletonPath)) {
+        return;
+    }
+    auto& kept = sBlendSkeletons[skeletonPath];
+    auto data = ReadBlob(skeletonPath + "_blend");
+    if (data.size() < 8 || std::memcmp(data.data(), "XBL1", 4) != 0) {
+        return;
+    }
+    auto manager = Ship::Context::GetRawInstance()->GetResourceManager();
+    Reader reader(data);
+    reader.Read<uint32_t>();
+    uint32_t resources = reader.Read<uint32_t>();
+    for (uint32_t r = 0; r < resources && reader.Ok(); r++) {
+        std::string path = StripOtr(reader.ReadString());
+        uint32_t count = reader.Read<uint32_t>();
+        if (!reader.Has((size_t)count * 12)) {
+            return;
+        }
+        std::shared_ptr<Ship::IResource> vertices;
+        if (manager->GetArchiveManager()->HasFile(path)) {
+            vertices = manager->LoadResource(path);
+        }
+        size_t vertexCount = vertices != nullptr ? vertices->GetPointerSize() / sizeof(Fast::F3DVtx) : 0;
+        std::vector<Fast::VertexBlend> blends(vertexCount);
+        for (uint32_t i = 0; i < count; i++) {
+            uint16_t index = reader.Read<uint16_t>();
+            Fast::VertexBlend blend;
+            blend.slot = reader.Read<uint16_t>();
+            blend.weight = reader.Read<uint8_t>();
+            reader.Read<uint8_t>();
+            blend.pos[0] = reader.Read<int16_t>();
+            blend.pos[1] = reader.Read<int16_t>();
+            blend.pos[2] = reader.Read<int16_t>();
+            if (index < blends.size()) {
+                blends[index] = blend;
+            }
+        }
+        if (vertexCount != 0 && vertices->GetRawPointer() != nullptr) {
+            Fast::RegisterVertexBlends(vertices->GetRawPointer(), std::move(blends));
+            kept.push_back(vertices);
+        }
+    }
+}
+
+} // namespace
+
 extern "C" void ExtraBones_RegisterSkelAnime(SkelAnime* skelAnime, const char* skeletonPath) {
     if (skeletonPath == nullptr) {
         sSkelAnimes.erase(skelAnime);
@@ -434,6 +491,7 @@ extern "C" void ExtraBones_RegisterSkelAnime(SkelAnime* skelAnime, const char* s
         path = path.substr(Ship::IResource::gAltAssetPrefix.length());
     }
     sSkelAnimes[skelAnime] = path;
+    LoadBlends(path);
 }
 
 extern "C" void ExtraBones_End(void) {
