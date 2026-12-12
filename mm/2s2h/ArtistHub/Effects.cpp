@@ -10,7 +10,7 @@
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <fast/PostFx.h>
-#include <fast/CelShading.h>
+#include <fast/Shading.h>
 #include <libultraship/bridge/consolevariablebridge.h>
 #include "2s2h/BenGui/BenMenu.h"
 #include "2s2h/BenGui/MenuTypes.h"
@@ -387,15 +387,17 @@ void ReadSettings(Fast::PostFxSettings& s) {
     }
 }
 
-void ReadCelShading(Fast::CelShadingSettings& s) {
-    const Fast::CelShadingSettings d; // defaults
-    s.enabled = CVarGetInteger(CVAR_FX("CelShading"), 0);
-    s.scenery = CVarGetInteger(CVAR_FX("CelScenery"), 0);
+void ReadShading(Fast::ShadingSettings& s) {
+    const Fast::ShadingSettings d; // defaults
+    s.cel = CVarGetInteger(CVAR_FX("CelShading"), 0);
+    s.celScenery = CVarGetInteger(CVAR_FX("CelScenery"), 0);
     s.edge = CVarGetFloat(CVAR_FX("CelEdge"), d.edge);
     s.softness = CVarGetFloat(CVAR_FX("CelSoftness"), d.softness);
     s.shadow = CVarGetFloat(CVAR_FX("CelShadow"), d.shadow);
     s.rim = CVarGetFloat(CVAR_FX("CelRim"), d.rim);
     s.highlight = CVarGetFloat(CVAR_FX("CelHighlight"), d.highlight);
+    s.materials = CVarGetInteger(CVAR_FX("Materials"), 1);
+    s.shine = CVarGetFloat(CVAR_FX("Shine"), d.shine);
 }
 
 } // namespace
@@ -403,7 +405,7 @@ void ReadCelShading(Fast::CelShadingSettings& s) {
 extern "C" void ArtistHubEffects_OnWorldDrawn(PlayState* play) {
     Fast::PostFxSettings& s = Fast::GetPostFxSettings();
     ReadSettings(s);
-    ReadCelShading(Fast::GetCelShadingSettings());
+    ReadShading(Fast::GetShadingSettings());
     s.worldFrame++;
     s.active = true;
     s.freezeDepth = R_PAUSE_BG_PRERENDER_STATE == PAUSE_BG_PRERENDER_PROCESS ||
@@ -480,16 +482,19 @@ namespace {
 
 using namespace UIWidgets;
 
-// A section's on/off switch. When sections stack in one column (big menu text, narrow window),
-// a gap above the switch keeps each section apart; at the top of a column it needs none.
+// When sections stack in one column (big menu text, narrow window), a gap above a section's switch
+// keeps it apart from the one before; at the top of a column it needs none.
+void SectionGap(WidgetInfo& info) {
+    if (ImGui::GetCursorPosY() > ImGui::GetStyle().WindowPadding.y + 1.0f) {
+        ImGui::Dummy(ImVec2(0.0f, ImGui::GetFontSize() * 1.2f));
+    }
+}
+
+// A section's on/off switch.
 void Checkbox(WidgetPath& path, const char* label, const char* cvar, const char* tooltip) {
     BenGui::mBenMenu->AddWidget(path, label, WIDGET_CVAR_CHECKBOX)
         .CVar(cvar)
-        .PreFunc([](WidgetInfo& info) {
-            if (ImGui::GetCursorPosY() > ImGui::GetStyle().WindowPadding.y + 1.0f) {
-                ImGui::Dummy(ImVec2(0.0f, ImGui::GetFontSize() * 1.2f));
-            }
-        })
+        .PreFunc(SectionGap)
         .Options(CheckboxOptions().Tooltip(tooltip).DefaultValue(false));
 }
 
@@ -1404,7 +1409,7 @@ void RegisterEffectsMenu() {
     // Shading: how light falls on models, before any of the screen effects.
     menu->AddSidebarEntry("Artist Hub", "Shading", 2);
     path = { "Artist Hub", "Shading", SECTION_COLUMN_1 };
-    const Fast::CelShadingSettings cel;
+    const Fast::ShadingSettings cel;
     const char* celOff = "Turn on Cel Shading to change this.";
     Checkbox(path, "Cel Shading", CVAR_FX("CelShading"),
              "Light falls in flat shapes with a crisp edge, like a drawing, with bright outlines and brushed "
@@ -1433,6 +1438,30 @@ void RegisterEffectsMenu() {
                      .Tooltip("Also shade the ground and buildings, not just characters and objects. Places whose "
                               "lighting is painted on don't change.")
                      .DefaultValue(false));
+
+    path.column = SECTION_COLUMN_2;
+    menu->AddWidget(path, "Material Maps", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_FX("Materials"))
+        .PreFunc(SectionGap)
+        .Options(CheckboxOptions()
+                     .Tooltip("Metal, gloss and glow that mods add to their textures. Nothing changes without a mod "
+                              "that has them.")
+                     .DefaultValue(true));
+    menu->AddWidget(path, "Shine", WIDGET_CVAR_SLIDER_FLOAT)
+        .CVar(CVAR_FX("Shine"))
+        .PreFunc([](WidgetInfo& info) {
+            if (!CVarGetInteger(CVAR_FX("Materials"), 1)) {
+                info.options->disabled = true;
+                info.options->disabledTooltip = "Turn on Material Maps to change this.";
+            }
+        })
+        .Options(FloatSliderOptions()
+                     .Min(0.0f)
+                     .Max(2.0f)
+                     .DefaultValue(cel.shine)
+                     .Step(0.01f)
+                     .Format("%.2f")
+                     .Tooltip("How strongly shiny and metal surfaces reflect light."));
 
     // Colour: the finished look, then photo-editor adjustments grouped like Lightroom's.
     menu->AddSidebarEntry("Artist Hub", "Colour", 3);
