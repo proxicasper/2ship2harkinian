@@ -302,7 +302,7 @@ extern "C" void ExtraBones_BeginRigid(PlayState* play, Gfx** gfx) {
     size_t slots = (size_t)state.gameLimbs + state.extras->bones.size();
     state.limbMatrices = (Mtx*)GRAPH_ALLOC(play->state.gfxCtx, slots * sizeof(Mtx));
     state.matrices = state.limbMatrices + state.gameLimbs;
-    gSPSegment((*gfx)++, 0x0D, state.limbMatrices);
+    gSPSegment((*gfx)++, 0x0D, (uintptr_t)state.limbMatrices);
 }
 
 extern "C" void ExtraBones_OnLoadFrame(const char* animationPath, s32 frame, Vec3s* table) {
