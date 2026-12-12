@@ -25,6 +25,7 @@ typedef struct {
 #include "global.h"
 #include "sys_cfb.h"
 #include "BenPort.h"
+#include "2s2h/ArtistHub/Effects.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
 #include "objects/gameplay_field_keep/gameplay_field_keep.h"
 
@@ -1804,7 +1805,8 @@ void Environment_Update(PlayState* play, EnvironmentContext* envCtx, LightContex
 }
 
 void Environment_DrawSun(PlayState* play) {
-    if (!play->envCtx.sunDisabled) {
+    // 2S2H [Artist Hub] The screen effects draw their own sun and stars with their sky.
+    if (!play->envCtx.sunDisabled && !ArtistHubEffects_DrawsSky()) {
         OPEN_DISPS(play->state.gfxCtx);
 
         if ((play->envCtx.sunPos.y > -800.0f) || Environment_IsSceneUpsideDown(play)) {

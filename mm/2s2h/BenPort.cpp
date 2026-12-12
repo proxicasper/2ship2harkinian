@@ -183,14 +183,18 @@ OTRGlobals::OTRGlobals() {
         auto overlay = context->GetRawInstance()->GetWindow()->GetGui()->GetGameOverlay();
         overlay->LoadFont("Press Start 2P", 12.0f, "fonts/PressStart2P-Regular.ttf");
         overlay->LoadFont("Fipps", 32.0f, "fonts/Fipps-Regular.otf");
+        // Hylia Serif for scene title cards (see fonts/HyliaSerif-NOTICE.txt).
+        overlay->LoadFont("Hylia Serif", 96.0f, "fonts/HyliaSerifBeta-Regular.otf");
         overlay->SetCurrentFont(CVarGetString(CVAR_GAME_OVERLAY_FONT, "Press Start 2P"));
 
-        fontMono = CreateFontWithSize(16.0f, "fonts/Inconsolata-Regular.ttf");
-        fontMonoLarger = CreateFontWithSize(20.0f, "fonts/Inconsolata-Regular.ttf");
-        fontMonoLargest = CreateFontWithSize(24.0f, "fonts/Inconsolata-Regular.ttf");
-        fontStandard = CreateFontWithSize(16.0f, "fonts/Montserrat-Regular.ttf");
-        fontStandardLarger = CreateFontWithSize(20.0f, "fonts/Montserrat-Regular.ttf");
-        fontStandardLargest = CreateFontWithSize(24.0f, "fonts/Montserrat-Regular.ttf");
+        fontMono = CreateFontWithSize(16.0f, "fonts/LiberationMono-Regular.ttf");
+        fontMonoLarger = CreateFontWithSize(20.0f, "fonts/LiberationMono-Regular.ttf");
+        fontMonoLargest = CreateFontWithSize(24.0f, "fonts/LiberationMono-Regular.ttf");
+        fontStandard = CreateFontWithSize(16.0f, "fonts/LiberationMono-Regular.ttf");
+        fontStandardLarger = CreateFontWithSize(20.0f, "fonts/LiberationMono-Regular.ttf");
+        fontStandardLargest = CreateFontWithSize(24.0f, "fonts/LiberationMono-Regular.ttf");
+        fontStandardLargestBig = CreateFontWithSize(48.0f, "fonts/LiberationMono-Regular.ttf");
+        fontMonoLargerBig = CreateFontWithSize(40.0f, "fonts/LiberationMono-Regular.ttf");
         ImGui::GetIO().FontDefault = fontStandardLarger;
     }
 
@@ -2295,6 +2299,30 @@ extern "C" int AudioPlayer_Buffered(void) {
 
 extern "C" int AudioPlayer_GetDesiredBuffered(void) {
     return AudioPlayerGetDesiredBuffered();
+}
+
+// Scene title cards in Hylia Serif (Artist Hub). Called from z_message.c.
+static std::shared_ptr<Ship::GameOverlay> TitleCardOverlay() {
+    auto gui = Ship::Context::GetRawInstance()->GetWindow()->GetGui();
+    return gui == nullptr ? nullptr : gui->GetGameOverlay();
+}
+
+extern "C" s32 OTR_TitleCard_UseFont(void) {
+    auto overlay = TitleCardOverlay();
+    return overlay != nullptr && CVarGetInteger("gArtistHub.TitleCards.HyliaSerif", 1) &&
+           overlay->HasFont("Hylia Serif");
+}
+
+extern "C" s32 OTR_TitleCard_HideBanner(void) {
+    return OTR_TitleCard_UseFont() && CVarGetInteger("gArtistHub.TitleCards.HideBanner", 1);
+}
+
+extern "C" s32 OTR_TitleCard_Set(const char* text, f32 alpha, s32 centered) {
+    auto overlay = TitleCardOverlay();
+    if (overlay == nullptr || !OTR_TitleCard_UseFont()) {
+        return 0;
+    }
+    return overlay->SetTitleCard("Hylia Serif", text, alpha, centered != 0) ? 1 : 0;
 }
 
 extern "C" void AudioPlayer_Play(const uint8_t* buf, uint32_t len) {

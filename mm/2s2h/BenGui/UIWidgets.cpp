@@ -2,6 +2,8 @@
 #define IMGUI_DEFINE_MATH_OPERATORS
 #include <imgui_internal.h>
 #include <string>
+#include <cmath>
+#include <algorithm>
 #include <random>
 #include <unordered_map>
 #include "2s2h/ShipUtils.h"
@@ -9,6 +11,81 @@
 #include "2s2h/BenPort.h"
 
 namespace UIWidgets {
+
+// Dark-mode palette: colours balanced for dark surfaces (similar brightness across hues),
+// navy-tinted greys instead of neutral ones.
+static const std::unordered_map<Colors, ImVec4> kDarkPalette = {
+    { Colors::Pink, ImVec4(0.93f, 0.45f, 0.71f, 1.0f) },      { Colors::Red, ImVec4(0.89f, 0.36f, 0.39f, 1.0f) },
+    { Colors::DarkRed, ImVec4(0.45f, 0.17f, 0.22f, 1.0f) },   { Colors::Orange, ImVec4(0.95f, 0.58f, 0.25f, 1.0f) },
+    { Colors::Yellow, ImVec4(0.97f, 0.79f, 0.27f, 1.0f) },    { Colors::Green, ImVec4(0.24f, 0.72f, 0.46f, 1.0f) },
+    { Colors::DarkGreen, ImVec4(0.14f, 0.37f, 0.27f, 1.0f) }, { Colors::Cyan, ImVec4(0.18f, 0.74f, 0.85f, 1.0f) },
+    { Colors::LightBlue, ImVec4(0.38f, 0.61f, 0.97f, 1.0f) }, { Colors::Blue, ImVec4(0.31f, 0.47f, 0.93f, 1.0f) },
+    { Colors::DarkBlue, ImVec4(0.20f, 0.26f, 0.53f, 1.0f) },  { Colors::Indigo, ImVec4(0.46f, 0.44f, 0.93f, 1.0f) },
+    { Colors::Violet, ImVec4(0.61f, 0.49f, 0.96f, 1.0f) },    { Colors::Purple, ImVec4(0.53f, 0.39f, 0.90f, 1.0f) },
+    { Colors::Brown, ImVec4(0.55f, 0.40f, 0.29f, 1.0f) },     { Colors::LightGray, ImVec4(0.78f, 0.79f, 0.86f, 1.0f) },
+    { Colors::Gray, ImVec4(0.30f, 0.31f, 0.41f, 1.0f) },      { Colors::DarkGray, ImVec4(0.15f, 0.15f, 0.22f, 1.0f) },
+    { Colors::Black, ImVec4(0.07f, 0.07f, 0.11f, 1.0f) },     { Colors::White, ImVec4(0.93f, 0.93f, 0.97f, 1.0f) },
+    { Colors::NoColor, ImVec4(0.0f, 0.0f, 0.0f, 0.0f) },
+};
+
+// Colour-blind friendly palette, built on the Okabe-Ito colours, which stay distinct for
+// red-green (protanopia, deuteranopia) and blue-yellow (tritanopia) colour blindness.
+// Reds lean vermillion, greens lean bluish, purples lean reddish, so no two hues collapse.
+static const std::unordered_map<Colors, ImVec4> kColourBlindPalette = {
+    { Colors::Pink, ImVec4(0.80f, 0.47f, 0.65f, 1.0f) },      { Colors::Red, ImVec4(0.84f, 0.37f, 0.00f, 1.0f) },
+    { Colors::DarkRed, ImVec4(0.42f, 0.19f, 0.00f, 1.0f) },   { Colors::Orange, ImVec4(0.90f, 0.62f, 0.00f, 1.0f) },
+    { Colors::Yellow, ImVec4(0.94f, 0.89f, 0.26f, 1.0f) },    { Colors::Green, ImVec4(0.00f, 0.62f, 0.45f, 1.0f) },
+    { Colors::DarkGreen, ImVec4(0.00f, 0.31f, 0.23f, 1.0f) }, { Colors::Cyan, ImVec4(0.53f, 0.80f, 0.95f, 1.0f) },
+    { Colors::LightBlue, ImVec4(0.34f, 0.71f, 0.91f, 1.0f) }, { Colors::Blue, ImVec4(0.00f, 0.45f, 0.70f, 1.0f) },
+    { Colors::DarkBlue, ImVec4(0.00f, 0.23f, 0.36f, 1.0f) },  { Colors::Indigo, ImVec4(0.62f, 0.50f, 0.78f, 1.0f) },
+    { Colors::Violet, ImVec4(0.80f, 0.55f, 0.75f, 1.0f) },    { Colors::Purple, ImVec4(0.70f, 0.40f, 0.60f, 1.0f) },
+    { Colors::Brown, ImVec4(0.55f, 0.40f, 0.29f, 1.0f) },     { Colors::LightGray, ImVec4(0.78f, 0.79f, 0.86f, 1.0f) },
+    { Colors::Gray, ImVec4(0.30f, 0.31f, 0.41f, 1.0f) },      { Colors::DarkGray, ImVec4(0.15f, 0.15f, 0.22f, 1.0f) },
+    { Colors::Black, ImVec4(0.07f, 0.07f, 0.11f, 1.0f) },     { Colors::White, ImVec4(0.93f, 0.93f, 0.97f, 1.0f) },
+    { Colors::NoColor, ImVec4(0.0f, 0.0f, 0.0f, 0.0f) },
+};
+
+std::unordered_map<Colors, ImVec4> ColorValues = kDarkPalette;
+
+void UsePalette(bool colourBlind) {
+    static int sCurrent = 0;
+    int want = colourBlind ? 1 : 0;
+    if (want == sCurrent) {
+        return;
+    }
+    sCurrent = want;
+    ColorValues = colourBlind ? kColourBlindPalette : kDarkPalette;
+}
+
+static float Channel(float c) {
+    return c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f);
+}
+
+static float Luminance(const ImVec4& c) {
+    return 0.2126f * Channel(c.x) + 0.7152f * Channel(c.y) + 0.0722f * Channel(c.z);
+}
+
+static float Contrast(const ImVec4& a, const ImVec4& b) {
+    float la = Luminance(a), lb = Luminance(b);
+    return (std::max(la, lb) + 0.05f) / (std::min(la, lb) + 0.05f);
+}
+
+static const ImVec4 kLightText = ImVec4(0.92f, 0.92f, 0.96f, 1.0f);
+static const ImVec4 kDarkText = ImVec4(0.07f, 0.07f, 0.11f, 1.0f);
+
+ImVec4 TextOn(const ImVec4& fill) {
+    return Contrast(kLightText, fill) >= Contrast(kDarkText, fill) ? kLightText : kDarkText;
+}
+
+ImVec4 DeepenForLightText(const ImVec4& fill) {
+    ImVec4 c = fill;
+    for (int i = 0; i < 24 && Contrast(kLightText, c) < 4.5f; i++) {
+        c.x *= 0.88f;
+        c.y *= 0.88f;
+        c.z *= 0.88f;
+    }
+    return c;
+}
 
 // Automatically adds newlines to break up text longer than a specified number of characters
 // Manually included newlines will still be respected and reset the line length
@@ -111,12 +188,14 @@ bool MenuItem(const char* label, const char* shortcut, Colors color) {
     return dirty;
 }
 
-void PushStyleButton(const ImVec4& color, const ImVec2 padding) {
+void PushStyleButton(const ImVec4& themeColor, const ImVec2 padding) {
+    // Deepened so the light menu text on it reaches 4.5:1 contrast.
+    const ImVec4 color = DeepenForLightText(themeColor);
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(color.x, color.y, color.z, 1.0f));
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(color.x, color.y, color.z, 0.8f));
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(color.x, color.y, color.z, 0.6f));
     ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.0f, 0.0f, 0.0f, 0.3f));
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 3.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ImGui::GetStyle().FrameRounding);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, padding);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 5.0f);
 }
@@ -130,7 +209,9 @@ void PopStyleButton() {
     ImGui::PopStyleColor(4);
 }
 
-void PushStyleInput(const ImVec4& color) {
+void PushStyleInput(const ImVec4& themeColor) {
+    // Deepened so the light menu text on it reaches 4.5:1 contrast.
+    const ImVec4 color = DeepenForLightText(themeColor);
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(color.x, color.y, color.z, 1.0f));
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(color.x, color.y, color.z, 0.8f));
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(color.x, color.y, color.z, 0.6f));
@@ -138,7 +219,7 @@ void PushStyleInput(const ImVec4& color) {
     ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(color.x, color.y, color.z, 0.8f));
     ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(color.x, color.y, color.z, 0.6f));
     ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.0f, 0.0f, 0.0f, 0.3f));
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 3.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ImGui::GetStyle().FrameRounding);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.0f, 8.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 5.0f);
 }
@@ -152,7 +233,9 @@ void PopStyleInput() {
     ImGui::PopStyleColor(7);
 }
 
-void PushStyleHeader(const ImVec4& color) {
+void PushStyleHeader(const ImVec4& themeColor) {
+    // Deepened so the light menu text on it reaches 4.5:1 contrast.
+    const ImVec4 color = DeepenForLightText(themeColor);
     ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(color.x, color.y, color.z, 1.0f));
     ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(color.x, color.y, color.z, 0.8f));
     ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(color.x, color.y, color.z, 0.6f));
@@ -169,7 +252,17 @@ void PopStyleHeader() {
 bool Button(const char* label, const ButtonOptions& options) {
     ImGui::BeginDisabled(options.disabled);
     PushStyleButton(options.color, options.padding);
-    bool dirty = ImGui::Button(label, options.size);
+    // A fixed size never cuts the label off: it grows to fit the text (bigger menu text sizes).
+    ImVec2 size = options.size;
+    const ImVec2 textSize = ImGui::CalcTextSize(label, nullptr, true);
+    const ImVec2 padding = ImGui::GetStyle().FramePadding;
+    if (size.x > 0.0f) {
+        size.x = std::max(size.x, textSize.x + padding.x * 2);
+    }
+    if (size.y > 0.0f) {
+        size.y = std::max(size.y, textSize.y + padding.y * 2);
+    }
+    bool dirty = ImGui::Button(label, size);
     PopStyleButton();
     ImGui::EndDisabled();
     if (options.disabled && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) &&
@@ -229,13 +322,15 @@ bool WindowButton(const char* label, const char* cvarName, std::shared_ptr<Ship:
     return dirty;
 }
 
-void PushStyleCheckbox(const ImVec4& color, ImVec2 padding) {
+void PushStyleCheckbox(const ImVec4& themeColor, ImVec2 padding) {
+    // Deepened so the light menu text on it reaches 4.5:1 contrast.
+    const ImVec4 color = DeepenForLightText(themeColor);
     ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(color.x, color.y, color.z, 1.0f));
     ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(color.x, color.y, color.z, 0.8f));
     ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(color.x, color.y, color.z, 0.6f));
     ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.0f, 0.0f, 0.0f, 0.3f));
-    ImGui::PushStyleColor(ImGuiCol_CheckMark, ImVec4(1.0f, 1.0f, 1.0f, 0.7f));
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 3.0f);
+    ImGui::PushStyleColor(ImGuiCol_CheckMark, TextOn(color));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ImGui::GetStyle().FrameRounding);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, padding);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 5.0f);
 }
@@ -283,8 +378,10 @@ void BeginCardLayout(const CardLayoutOptions& options) {
 
     float availWidth = ImGui::GetContentRegionAvail().x;
     int columnsPerRow = ImClamp(options.columnsPerRow, 1, options.columnsPerRow);
-    if (options.minColumnWidth > 0.0f) {
-        float denom = options.minColumnWidth + options.spacing;
+    // Cards never get too narrow for their text: the minimum grows with the font size.
+    const float minColumnWidth = ImMax(options.minColumnWidth, ImGui::GetFontSize() * 14.0f);
+    if (minColumnWidth > 0.0f) {
+        float denom = minColumnWidth + options.spacing;
         if (denom > 0.0f) {
             int widthLimitedColumns = static_cast<int>(ImFloor((availWidth + options.spacing) / denom));
             columnsPerRow = ImClamp(widthLimitedColumns, 1, options.columnsPerRow);
@@ -571,7 +668,9 @@ float CalcComboWidth(const char* preview_value, ImGuiComboFlags flags) {
     return w;
 }
 
-void PushStyleCombobox(const ImVec4& color) {
+void PushStyleCombobox(const ImVec4& themeColor) {
+    // Deepened so the light menu text on it reaches 4.5:1 contrast.
+    const ImVec4 color = DeepenForLightText(themeColor);
     ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(color.x, color.y, color.z, 0.8f));
     ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(color.x, color.y, color.z, 0.6f));
     ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(color.x, color.y, color.z, 0.6f));
@@ -581,8 +680,8 @@ void PushStyleCombobox(const ImVec4& color) {
     ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(color.x, color.y, color.z, 0.5f));
     ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(color.x, color.y, color.z, 0.6f));
     ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(color.x, color.y, color.z, 0.6f));
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 3.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 3.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ImGui::GetStyle().FrameRounding);
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, ImGui::GetStyle().PopupRounding);
     ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.0f, 6.0f));
 }
@@ -596,15 +695,17 @@ void PopStyleCombobox() {
     ImGui::PopStyleColor(9);
 }
 
-void PushStyleTabs(const ImVec4& color) {
+void PushStyleTabs(const ImVec4& themeColor) {
+    // Deepened so the light menu text on it reaches 4.5:1 contrast.
+    const ImVec4 color = DeepenForLightText(themeColor);
     ImGui::PushStyleColor(ImGuiCol_Tab, ImVec4(color.x, color.y, color.z, 0.8f));
     ImGui::PushStyleColor(ImGuiCol_TabHovered, ImVec4(color.x, color.y, color.z, 0.6f));
     ImGui::PushStyleColor(ImGuiCol_TabActive, ImVec4(color.x, color.y, color.z, 0.6f));
     ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(color.x, color.y, color.z, 0.5f));
     ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(color.x, color.y, color.z, 0.6f));
     ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(color.x, color.y, color.z, 0.6f));
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 3.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 3.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ImGui::GetStyle().FrameRounding);
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, ImGui::GetStyle().PopupRounding);
     ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.0f, 6.0f));
 }
@@ -619,15 +720,16 @@ void PopStyleTabs() {
 }
 
 void PushStyleSlider(Colors color_) {
-    const ImVec4& color = ColorValues.at(color_);
+    const ImVec4 color = DeepenForLightText(ColorValues.at(color_));
     ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(color.x, color.y, color.z, 1.0f));
     ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(color.x, color.y, color.z, 1.0f));
     ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(color.x, color.y, color.z, 1.0f));
     ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(color.x, color.y, color.z, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_SliderGrab, ImVec4(1.0, 1.0, 1.0, 0.4f));
-    ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, ImVec4(1.0, 1.0, 1.0, 0.5f));
-    ImGui::PushStyleVar(ImGuiStyleVar_GrabRounding, 3.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 3.0f);
+    // Opaque enough to stand out 3:1 against the track.
+    ImGui::PushStyleColor(ImGuiCol_SliderGrab, ImVec4(1.0, 1.0, 1.0, 0.75f));
+    ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, ImVec4(1.0, 1.0, 1.0, 0.9f));
+    ImGui::PushStyleVar(ImGuiStyleVar_GrabRounding, ImGui::GetStyle().GrabRounding);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ImGui::GetStyle().FrameRounding);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.0f, 8.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
 }

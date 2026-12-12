@@ -685,8 +685,14 @@ static void DrawGeneralTab() {
 }
 
 static void DrawLogicConditionsTab() {
+    // Two columns side by side, or stacked at full width when half the page would cut the
+    // labels off (big menu text, narrow window).
     f32 columnWidth = ImGui::GetContentRegionAvail().x / 2 - (ImGui::GetStyle().ItemSpacing.x * 2);
-    ImGui::BeginChild("randoLogicColumn1", ImVec2(columnWidth, 0));
+    const bool stacked = columnWidth < ImGui::GetFontSize() * 22.0f;
+    if (stacked) {
+        columnWidth = 0.0f;
+    }
+    ImGui::BeginChild("randoLogicColumn1", ImVec2(columnWidth, 0), ImGuiChildFlags_AutoResizeY);
     if (UIWidgets::CVarCombobox("Logic", Rando::StaticData::Options[RO_LOGIC].cvar, &logicOptions)) {
         ClearIncompatibleSetting();
     }
@@ -718,8 +724,10 @@ static void DrawLogicConditionsTab() {
                        "around, and the Link Trial is always open.\n\n"
                        "Open - The trials have no requirements.");
     ImGui::EndChild();
-    ImGui::SameLine();
-    ImGui::BeginChild("randoLogicColumn2", ImVec2(columnWidth, 0));
+    if (!stacked) {
+        ImGui::SameLine();
+    }
+    ImGui::BeginChild("randoLogicColumn2", ImVec2(columnWidth, 0), ImGuiChildFlags_AutoResizeY);
 
     UIWidgets::CVarSliderInt("Majora Access Remains Required",
                              Rando::StaticData::Options[RO_ACCESS_MAJORA_REMAINS_COUNT].cvar,
@@ -1483,9 +1491,9 @@ static void DrawItemPoolTab() {
 
 static void DrawStartingItemsTab() {
     f32 columnWidth = ImGui::GetContentRegionAvail().x / 2 - (ImGui::GetStyle().ItemSpacing.x * 2);
-    f32 quarterHeight = ImGui::GetContentRegionAvail().y / 4 - (ImGui::GetStyle().ItemSpacing.y * 4);
     int tableColumns = 0;
-    ImGui::BeginChild("randoStartingOptions", ImVec2(0, 120.0f));
+    // Each block fits its content, so only the page scrolls (never one small block on its own).
+    ImGui::BeginChild("randoStartingOptions", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY);
     ImGui::SeparatorText("Starting Options");
     if (ImGui::BeginTable("Starting Options", 3)) {
         ImGui::TableNextColumn();
@@ -1506,20 +1514,19 @@ static void DrawStartingItemsTab() {
                          .tooltip = "Enables maps and compasses everywhere",
                      } }));
 
-        ImGui::TableNextColumn();
-        CVarSliderInt("Health", Rando::StaticData::Options[RO_STARTING_HEALTH].cvar,
-                      IntSliderOptions()
-                          .Min(1)
-                          .Max(20)
-                          .DefaultValue(3)
-                          .LabelPosition(LabelPosition::None)
-                          .Format("%d Hearts")
-                          .Color(Colors::Red));
-
         ImGui::EndTable();
     }
+    // On its own row, sized from its text so it grows with the menu text size.
+    IntSliderOptions healthOptions =
+        IntSliderOptions().Min(1).Max(20).DefaultValue(3).LabelPosition(LabelPosition::None).Format("%d Hearts").Color(
+            Colors::Red);
+    healthOptions.size.x =
+        std::fminf(ImGui::GetContentRegionAvail().x, ImGui::CalcTextSize("00 Hearts").x * 4.0f);
+    CVarSliderInt("Health", Rando::StaticData::Options[RO_STARTING_HEALTH].cvar, healthOptions);
     ImGui::EndChild();
-    ImGui::BeginChild("randoStartingItems1", ImVec2(0, quarterHeight));
+    // A little room even when empty, so the list below doesn't jump as items are added.
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0, 110.0f), ImVec2(FLT_MAX, FLT_MAX));
+    ImGui::BeginChild("randoStartingItems1", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY);
     ImGui::SeparatorText("Starting Items");
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(15, 15));
@@ -1570,7 +1577,7 @@ static void DrawStartingItemsTab() {
     ImGui::PopStyleVar(2);
 
     ImGui::EndChild();
-    ImGui::BeginChild("randoStartingItems2", ImVec2(0, 0));
+    ImGui::BeginChild("randoStartingItems2", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY);
     ImGui::SeparatorText("Available Items");
 
     for (auto& category : Rando::StaticData::StartingItemsMap) {
@@ -1761,7 +1768,8 @@ static RandoCheckId DrawCheckList(const char* id, const char* title, const char*
         bulkActionFlag = true;
     }
 
-    ImGui::BeginChild("CheckListRows", ImVec2(0, 0));
+    // Scrolls sideways too, when even the widest share can't fit a name (very large text).
+    ImGui::BeginChild("CheckListRows", ImVec2(0, 0), ImGuiChildFlags_None, ImGuiWindowFlags_HorizontalScrollbar);
     ImGuiListClipper clipper;
     clipper.Begin((int)shownChecks.size());
     while (clipper.Step()) {
@@ -1824,15 +1832,19 @@ static void DrawCheckExclusionsTab() {
         }
     }
 
-    f32 columnWidth = ImGui::GetContentRegionAvail().x / 2 - (ImGui::GetStyle().ItemSpacing.x * 2);
+    // Two identical halves (checks move between them), sized to fit the page exactly; each list
+    // scrolls sideways when a name is longer than its half.
+    const f32 listWidth = ImFloor((ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) / 2.0f);
+    const f32 includedWidth = listWidth;
+    const f32 excludedWidth = listWidth;
 
     RandoCheckId checkToExclude =
         DrawCheckList("randoIncludedChecks", "In Pool", "Click to exclude", shownShuffledChecks, "Exclude",
-                      UIWidgets::Colors::Red, excludeShownChecks, columnWidth);
+                      UIWidgets::Colors::Red, excludeShownChecks, includedWidth);
     ImGui::SameLine();
     RandoCheckId checkToRestore =
         DrawCheckList("randoExcludedChecks", "Excluded", "Click to restore", shownExcludedChecks, "Restore",
-                      UIWidgets::Colors::Green, restoreShownChecks, columnWidth);
+                      UIWidgets::Colors::Green, restoreShownChecks, excludedWidth);
 
     if (checkToExclude != RC_UNKNOWN) {
         auto it = std::lower_bound(checkExclusionList.begin(), checkExclusionList.end(), checkToExclude);
@@ -1857,9 +1869,8 @@ static void DrawCheckExclusionsTab() {
 }
 
 static void DrawHintsTab() {
-    f32 columnWidth = ImGui::GetContentRegionAvail().x / 3 - (ImGui::GetStyle().ItemSpacing.x * 2);
-    f32 halfHeight = ImGui::GetContentRegionAvail().y / 2 - (ImGui::GetStyle().ItemSpacing.y * 2);
-    ImGui::BeginChild("randoHintsColumn1", ImVec2(columnWidth, 0));
+    // Nothing sits beside the hint options, so they use the page's whole width.
+    ImGui::BeginChild("randoHintsColumn1", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY);
     CVarCheckbox(
         "Spider House", Rando::StaticData::Options[RO_HINTS_SPIDER_HOUSES].cvar,
         CheckboxOptions(

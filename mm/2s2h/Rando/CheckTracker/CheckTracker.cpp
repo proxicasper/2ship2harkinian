@@ -640,9 +640,13 @@ void SettingsWindow::DrawElement() {
         UIWidgets::WindowButton("Enable Check Tracker", "gWindows.CheckTracker", BenGui::mRandoCheckTrackerWindow,
                                 { .size = UIWidgets::Sizes::Inline, .color = UIWidgets::Colors::Green });
     }
-    if (ImGui::BeginTable("Settings Table", 2)) {
+    // Check and window settings side by side, or stacked when the text would be cut off.
+    const int settingsColumns = ImGui::GetContentRegionAvail().x >= ImGui::GetFontSize() * 36.0f ? 2 : 1;
+    if (ImGui::BeginTable("Settings Table", settingsColumns)) {
         ImGui::TableSetupColumn("col1", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableSetupColumn("col2", ImGuiTableColumnFlags_WidthStretch);
+        if (settingsColumns == 2) {
+            ImGui::TableSetupColumn("col2", ImGuiTableColumnFlags_WidthStretch);
+        }
         ImGui::TableNextColumn();
         ImGui::SeparatorText("Check Settings");
         // UIWidgets::CVarCheckbox("Dim Out of Logic Checks", CVAR_NAME_OUT_OF_LOGIC_MODE);
@@ -652,9 +656,12 @@ void SettingsWindow::DrawElement() {
                                     .ComponentAlignment(UIWidgets::ComponentAlignment::Right)
                                     .LabelPosition(UIWidgets::LabelPosition::Far));
         if (CVAR_OUT_OF_LOGIC_MODE == 1) {
-            ImGui::SameLine(ImGui::GetContentRegionAvail().x - 155.0f);
-            UIWidgets::CVarColorPicker("##OutOfLogicColor", CVAR_NAME_OUT_OF_LOGIC_COLOR ".Value",
+            // The colour for "Coloured" mode, on its own line under its dropdown (it used to sit
+            // at a fixed offset on top of the dropdown).
+            ImGui::Indent();
+            UIWidgets::CVarColorPicker("Out of Logic Colour##OutOfLogicColor", CVAR_NAME_OUT_OF_LOGIC_COLOR ".Value",
                                        { 255, 255, 255, 100 }, true);
+            ImGui::Unindent();
         }
         UIWidgets::CVarCombobox("Collected Checks", CVAR_NAME_COLLECTED_MODE, &sCheckModes,
                                 UIWidgets::ComboboxOptions()
@@ -662,9 +669,12 @@ void SettingsWindow::DrawElement() {
                                     .ComponentAlignment(UIWidgets::ComponentAlignment::Right)
                                     .LabelPosition(UIWidgets::LabelPosition::Far));
         if (CVAR_COLLECTED_MODE == 1) {
-            ImGui::SameLine(ImGui::GetContentRegionAvail().x - 155.0f);
-            UIWidgets::CVarColorPicker("##CollectedColor", CVAR_NAME_COLLECTED_COLOR ".Value", { 100, 255, 100, 255 },
+            // The colour for "Coloured" mode, on its own line under its dropdown (it used to sit
+            // at a fixed offset on top of the dropdown).
+            ImGui::Indent();
+            UIWidgets::CVarColorPicker("Collected Colour##CollectedColor", CVAR_NAME_COLLECTED_COLOR ".Value", { 100, 255, 100, 255 },
                                        true);
+            ImGui::Unindent();
         }
         UIWidgets::CVarCombobox("Skipped Checks", CVAR_NAME_SKIPPED_MODE, &sCheckModes,
                                 UIWidgets::ComboboxOptions()
@@ -672,9 +682,12 @@ void SettingsWindow::DrawElement() {
                                     .ComponentAlignment(UIWidgets::ComponentAlignment::Right)
                                     .LabelPosition(UIWidgets::LabelPosition::Far));
         if (CVAR_SKIPPED_MODE == 1) {
-            ImGui::SameLine(ImGui::GetContentRegionAvail().x - 155.0f);
-            UIWidgets::CVarColorPicker("##SkippedColor", CVAR_NAME_SKIPPED_COLOR ".Value", { 255, 100, 255, 255 },
+            // The colour for "Coloured" mode, on its own line under its dropdown (it used to sit
+            // at a fixed offset on top of the dropdown).
+            ImGui::Indent();
+            UIWidgets::CVarColorPicker("Skipped Colour##SkippedColor", CVAR_NAME_SKIPPED_COLOR ".Value", { 255, 100, 255, 255 },
                                        true);
+            ImGui::Unindent();
         }
         UIWidgets::CVarCheckbox("Only Show Current Scene", CVAR_NAME_SHOW_CURRENT_SCENE);
         UIWidgets::CVarCheckbox("Auto Scroll To Current Scene", CVAR_NAME_SCROLL_TO_SCENE,

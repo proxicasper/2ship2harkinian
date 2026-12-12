@@ -1,5 +1,6 @@
 #include "prevent_bss_reordering.h"
 #include "global.h"
+#include "message_data_fmt_nes.h"
 #include "segment_symbols.h"
 #include "z64horse.h"
 #include "z64shrink_window.h"
@@ -4345,12 +4346,48 @@ void Message_DrawText(PlayState* play, Gfx** gfxP) {
     }
 }
 
+s32 OTR_TitleCard_UseFont(void);
+s32 OTR_TitleCard_HideBanner(void);
+s32 OTR_TitleCard_Set(const char* text, f32 alpha, s32 centered);
+
+// Artist Hub: hands the title text to the overlay, which draws it in Hylia Serif.
+static s32 Message_SetTitleCardFont(MessageContext* msgCtx) {
+    char titleBuf[128];
+    s32 titleLen = 0;
+    s32 k;
+    s32 isDayMessage = (msgCtx->currentTextId >= 0x1BB2) && (msgCtx->currentTextId <= 0x1BB6);
+
+    for (k = 0; k < msgCtx->decodedTextLen && titleLen < (s32)sizeof(titleBuf) - 1; k++) {
+        u8 ch = (u8)msgCtx->decodedBuffer.schar[k];
+
+        if ((ch >= 0x20) && (ch < 0x7F)) {
+            titleBuf[titleLen++] = (char)ch;
+        } else if (ch == MESSAGE_NEWLINE) {
+            titleBuf[titleLen++] = '\n';
+        }
+    }
+    titleBuf[titleLen] = '\0';
+    return OTR_TitleCard_Set(titleBuf, msgCtx->textColorAlpha / 255.0f, isDayMessage);
+}
+
 void Message_DrawSceneTitleCard(PlayState* play, Gfx** gfxP) {
     MessageContext* msgCtx = &play->msgCtx;
     Gfx* gfx;
 
     gfx = *gfxP;
     Gfx_SetupDL39_Ptr(&gfx);
+    if (OTR_TitleCard_HideBanner()) {
+        // No purple banner behind the Hylia Serif title.
+        if ((msgCtx->currentTextId < 0x1BB2) || (msgCtx->currentTextId >= 0x1BB7)) {
+            msgCtx->textPosXTarget = XREG(75);
+        }
+        msgCtx->textPosYTarget = XREG(74);
+        if (!Message_SetTitleCardFont(msgCtx)) {
+            Message_DrawTextNES(play, &gfx, 0);
+        }
+        *gfxP = gfx++;
+        return;
+    }
 
     gDPSetCombineLERP(gfx++, PRIMITIVE, ENVIRONMENT, TEXEL0, ENVIRONMENT, TEXEL0, 0, PRIMITIVE, 0, PRIMITIVE,
                       ENVIRONMENT, TEXEL0, ENVIRONMENT, TEXEL0, 0, PRIMITIVE, 0);
@@ -4376,7 +4413,9 @@ void Message_DrawSceneTitleCard(PlayState* play, Gfx** gfxP) {
         msgCtx->textPosXTarget = XREG(75);
     }
     msgCtx->textPosYTarget = XREG(74);
-    Message_DrawTextNES(play, &gfx, 0);
+    if (!OTR_TitleCard_UseFont() || !Message_SetTitleCardFont(msgCtx)) {
+        Message_DrawTextNES(play, &gfx, 0);
+    }
     *gfxP = gfx++;
 }
 

@@ -72,19 +72,14 @@ enum Colors {
 
 enum InputTypes { String, Scalar };
 
-const std::unordered_map<Colors, ImVec4> ColorValues = {
-    { Colors::Pink, ImVec4(0.87f, 0.3f, 0.87f, 1.0f) },     { Colors::Red, ImVec4(0.55f, 0.0f, 0.0f, 1.0f) },
-    { Colors::DarkRed, ImVec4(0.3f, 0.0f, 0.0f, 1.0f) },    { Colors::Orange, ImVec4(0.85f, 0.55f, 0.0f, 1.0f) },
-    { Colors::Yellow, ImVec4(0.95f, 0.95f, 0.0f, 1.0f) },   { Colors::Green, ImVec4(0.0f, 0.55f, 0.0f, 1.0f) },
-    { Colors::DarkGreen, ImVec4(0.0f, 0.3f, 0.0f, 1.0f) },  { Colors::Cyan, ImVec4(0.0f, 0.9f, 0.9f, 1.0f) },
-    { Colors::LightBlue, ImVec4(0.0f, 0.24f, 0.8f, 1.0f) }, { Colors::Blue, ImVec4(0.08f, 0.03f, 0.65f, 1.0f) },
-    { Colors::DarkBlue, ImVec4(0.03f, 0.0f, 0.5f, 1.0f) },  { Colors::Indigo, ImVec4(0.35f, 0.0f, 0.87f, 1.0f) },
-    { Colors::Violet, ImVec4(0.5f, 0.0f, 0.9f, 1.0f) },     { Colors::Purple, ImVec4(0.31f, 0.0f, 0.67f, 1.0f) },
-    { Colors::Brown, ImVec4(0.37f, 0.18f, 0.0f, 1.0f) },    { Colors::LightGray, ImVec4(0.75f, 0.75f, 0.75f, 1.0f) },
-    { Colors::Gray, ImVec4(0.45f, 0.45f, 0.45f, 1.0f) },    { Colors::DarkGray, ImVec4(0.15f, 0.15f, 0.15f, 1.0f) },
-    { Colors::Black, ImVec4(0.0f, 0.0f, 0.0f, 1.0f) },      { Colors::White, ImVec4(1.0f, 1.0f, 1.0f, 1.0f) },
-    { Colors::NoColor, ImVec4(0.0f, 0.0f, 0.0f, 0.0f) },
-};
+// Active palette. Starts as the dark-mode palette; UsePalette switches to the colour-blind
+// friendly one (Settings > Accessibility). Look colours up with ColorValues.at(...).
+extern std::unordered_map<Colors, ImVec4> ColorValues;
+void UsePalette(bool colourBlind);
+// Text colour (light or dark) with the most contrast on a fill.
+ImVec4 TextOn(const ImVec4& fill);
+// Darkens a fill until light menu text on it reaches 4.5:1 contrast.
+ImVec4 DeepenForLightText(const ImVec4& fill);
 
 namespace Sizes {
 const ImVec2 Inline = ImVec2(0.0f, 0.0f);
@@ -703,7 +698,11 @@ bool Combobox(const char* label, T* value, const std::unordered_map<T, const cha
             } else if (options.labelPosition == LabelPosition::Near) {
                 ImGui::SameLine();
             } else if (options.labelPosition == LabelPosition::Far) {
-                ImGui::SameLine(ImGui::GetContentRegionAvail().x - comboWidth);
+                // Right-aligned, but never over its label: the box narrows to the room left.
+                const float labelRoom = ImGui::CalcTextSize(label).x + ImGui::GetStyle().ItemSpacing.x;
+                comboWidth = std::fmaxf(std::fminf(comboWidth, ImGui::GetContentRegionAvail().x - labelRoom),
+                                        ImGui::GetFrameHeight() * 2.0f);
+                ImGui::SameLine(std::fmaxf(ImGui::GetContentRegionAvail().x - comboWidth, labelRoom));
             }
         } else if (options.alignment == ComponentAlignment::Left) {
             if (options.labelPosition == LabelPosition::Above) {
@@ -783,7 +782,11 @@ bool Combobox(const char* label, T* value, const std::vector<const char*>& combo
             } else if (options.labelPosition == LabelPosition::Near) {
                 ImGui::SameLine();
             } else if (options.labelPosition == LabelPosition::Far) {
-                ImGui::SameLine(ImGui::GetContentRegionAvail().x - comboWidth);
+                // Right-aligned, but never over its label: the box narrows to the room left.
+                const float labelRoom = ImGui::CalcTextSize(label).x + ImGui::GetStyle().ItemSpacing.x;
+                comboWidth = std::fmaxf(std::fminf(comboWidth, ImGui::GetContentRegionAvail().x - labelRoom),
+                                        ImGui::GetFrameHeight() * 2.0f);
+                ImGui::SameLine(std::fmaxf(ImGui::GetContentRegionAvail().x - comboWidth, labelRoom));
             }
         } else if (options.alignment == ComponentAlignment::Left) {
             if (options.labelPosition == LabelPosition::Above) {
@@ -867,7 +870,11 @@ bool Combobox(const char* label, T* value, const std::vector<std::string>& combo
             } else if (options.labelPosition == LabelPosition::Near) {
                 ImGui::SameLine();
             } else if (options.labelPosition == LabelPosition::Far) {
-                ImGui::SameLine(ImGui::GetContentRegionAvail().x - comboWidth);
+                // Right-aligned, but never over its label: the box narrows to the room left.
+                const float labelRoom = ImGui::CalcTextSize(label).x + ImGui::GetStyle().ItemSpacing.x;
+                comboWidth = std::fmaxf(std::fminf(comboWidth, ImGui::GetContentRegionAvail().x - labelRoom),
+                                        ImGui::GetFrameHeight() * 2.0f);
+                ImGui::SameLine(std::fmaxf(ImGui::GetContentRegionAvail().x - comboWidth, labelRoom));
             }
         } else if (options.alignment == ComponentAlignment::Left) {
             if (options.labelPosition == LabelPosition::Above) {
@@ -954,7 +961,11 @@ bool Combobox(const char* label, T* value, const char* (&comboArray)[N], const C
             } else if (options.labelPosition == LabelPosition::Near) {
                 ImGui::SameLine();
             } else if (options.labelPosition == LabelPosition::Far) {
-                ImGui::SameLine(ImGui::GetContentRegionAvail().x - comboWidth);
+                // Right-aligned, but never over its label: the box narrows to the room left.
+                const float labelRoom = ImGui::CalcTextSize(label).x + ImGui::GetStyle().ItemSpacing.x;
+                comboWidth = std::fmaxf(std::fminf(comboWidth, ImGui::GetContentRegionAvail().x - labelRoom),
+                                        ImGui::GetFrameHeight() * 2.0f);
+                ImGui::SameLine(std::fmaxf(ImGui::GetContentRegionAvail().x - comboWidth, labelRoom));
             }
         } else if (options.alignment == ComponentAlignment::Left) {
             if (options.labelPosition == LabelPosition::Above) {
@@ -1083,7 +1094,11 @@ bool ComboboxWithSearch(const char* label, T* value, const std::unordered_map<T,
             } else if (options.labelPosition == LabelPosition::Near) {
                 ImGui::SameLine();
             } else if (options.labelPosition == LabelPosition::Far) {
-                ImGui::SameLine(ImGui::GetContentRegionAvail().x - comboWidth);
+                // Right-aligned, but never over its label: the box narrows to the room left.
+                const float labelRoom = ImGui::CalcTextSize(label).x + ImGui::GetStyle().ItemSpacing.x;
+                comboWidth = std::fmaxf(std::fminf(comboWidth, ImGui::GetContentRegionAvail().x - labelRoom),
+                                        ImGui::GetFrameHeight() * 2.0f);
+                ImGui::SameLine(std::fmaxf(ImGui::GetContentRegionAvail().x - comboWidth, labelRoom));
             }
         } else if (options.alignment == ComponentAlignment::Left) {
             if (options.labelPosition == LabelPosition::Above) {

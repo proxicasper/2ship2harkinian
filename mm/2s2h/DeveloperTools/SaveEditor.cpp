@@ -254,7 +254,13 @@ void DrawTempleClears() {
         inverted = Flags_GetSwitch(gPlayState, 20);
     }
 
-    ImGui::Columns(2, nullptr, false);
+    // Two columns only when both fit their longest label; otherwise one list (big menu text).
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const float columnNeed = ImGui::CalcTextSize("Stone Tower Inverted").x + ImGui::GetFrameHeight() +
+                             style.ItemInnerSpacing.x + style.FramePadding.x * 2 + style.ItemSpacing.x * 2;
+    if (ImGui::GetContentRegionAvail().x >= columnNeed * 2) {
+        ImGui::Columns(2, nullptr, false);
+    }
 
     // Left column: Cleared checkboxes
     // Woodfall

@@ -509,6 +509,27 @@ void BenMenu::AddSettings() {
         ImGui::EndChild();
     });
 
+    // Accessibility Settings
+    path.sidebarName = "Accessibility";
+    path.column = SECTION_COLUMN_1;
+    AddSidebarEntry("Settings", "Accessibility", 1);
+    AddWidget(path, "Menu Text Size: %d%%", WIDGET_CVAR_SLIDER_INT)
+        .CVar("gSettings.Menu.TextScale")
+        .Options(IntSliderOptions().Min(80).Max(200).DefaultValue(100).Tooltip(
+            "Makes the text in this 2Ship menu bigger or smaller.\n\nFor now this changes this menu only: "
+            "other windows, trackers and the game's own text keep their size."));
+    AddWidget(path, "For now, Menu Text Size changes this menu only.", WIDGET_TEXT);
+    AddWidget(path, "Colour-Blind Friendly Colours", WIDGET_CVAR_CHECKBOX)
+        .CVar("gSettings.Menu.ColourBlind")
+        .Callback([](WidgetInfo& info) { UIWidgets::UsePalette(CVarGetInteger("gSettings.Menu.ColourBlind", 0)); })
+        .Options(CheckboxOptions().Tooltip(
+            "Swaps the 2Ship menu and window colours for a palette that stays easy to tell apart with red-green "
+            "and blue-yellow colour blindness (based on the Okabe-Ito colours)."));
+    AddWidget(path, "Reduce Motion", WIDGET_CVAR_CHECKBOX)
+        .CVar("gSettings.Menu.ReduceMotion")
+        .Options(CheckboxOptions().Tooltip(
+            "Turns off the menu's fades and sliding page changes, so everything changes at once."));
+
     // Audio Settings
     path.sidebarName = "Audio";
     path.column = SECTION_COLUMN_1;
@@ -2341,6 +2362,7 @@ BenMenu::BenMenu(const std::string& consoleVariable, const std::string& name)
 
 void BenMenu::InitElement() {
     Ship::Menu::InitElement();
+    UIWidgets::UsePalette(CVarGetInteger("gSettings.Menu.ColourBlind", 0));
     AddSettings();
     AddEnhancements();
     AddDevTools();

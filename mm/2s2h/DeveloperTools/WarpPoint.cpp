@@ -106,7 +106,10 @@ void RenderWarpPointSection() {
         UIWidgets::InputString("##WarpPointNameInput", &warpNameInput,
                                {
                                    .labelPosition = UIWidgets::LabelPosition::None,
-                                   .size = ImVec2(ImGui::GetContentRegionAvail().x - 50.0f, 0.0f),
+                                   // Room left for the + button (10 px padding a side, as UIWidgets buttons use).
+                                   .size = ImVec2(ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(ICON_FA_PLUS).x -
+                                                      20.0f - ImGui::GetStyle().ItemSpacing.x,
+                                                  0.0f),
                                    .placeholder = "Enter warp point name...",
                                });
 
@@ -133,16 +136,21 @@ void RenderWarpPointSection() {
         }
     }
     // List of warp points, showing just their name, a button to warp and a button to delete
+    // The three buttons' real width (10 px padding a side), so they line up on the right
+    // edge at any menu text size.
+    const float buttonsWidth = ImGui::CalcTextSize(ICON_FA_PLANE).x + ImGui::CalcTextSize(ICON_FA_REFRESH).x +
+                               ImGui::CalcTextSize(ICON_FA_TRASH).x + 60.0f + ImGui::GetStyle().ItemSpacing.x * 2;
     for (auto it = warpPoints.begin(); it != warpPoints.end();) {
         ImGui::PushID(it->first.c_str());
 
+        const float buttonsX = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - buttonsWidth;
         ImGui::AlignTextToFramePadding();
         ImGui::Text("%s", it->first.c_str());
         if (it->second.bootToPoint) {
             ImGui::SameLine();
             ImGui::TextColored(ImVec4(0.85f, 0.55f, 0.0f, 1.0f), "[Boot]");
         }
-        ImGui::SameLine(ImGui::GetContentRegionAvail().x - 115.0f);
+        ImGui::SameLine(buttonsX);
         if (gPlayState == NULL)
             ImGui::BeginDisabled();
         if (UIWidgets::Button(ICON_FA_PLANE, { .size = UIWidgets::Sizes::Inline })) {

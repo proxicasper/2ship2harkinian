@@ -45,6 +45,7 @@ u8 sMotionBlurStatus;
 #include "2s2h/Enhancements/FrameInterpolation/FrameInterpolation.h"
 #include "2s2h/Enhancements/Graphics/Graphics.h"
 #include "2s2h/DeveloperTools/CollisionViewer.h"
+#include "2s2h/ArtistHub/Effects.h"
 #include "2s2h/framebuffer_effects.h"
 #include <string.h>
 
@@ -1141,6 +1142,8 @@ void Play_Update(PlayState* this) {
 }
 
 void Play_PostWorldDraw(PlayState* this) {
+    ArtistHubEffects_OnWorldDrawn(this);
+
     if (IS_PAUSED(&this->pauseCtx)) {
         KaleidoScopeCall_Draw(this);
     }
@@ -1375,6 +1378,7 @@ void Play_DrawMain(PlayState* this) {
                             Environment_UpdateSkybox(this->skyboxId, &this->envCtx, &this->skyboxCtx);
                             Skybox_Draw(&this->skyboxCtx, gfxCtx, this->skyboxId, this->envCtx.skyboxBlend,
                                         this->view.eye.x, this->view.eye.y, this->view.eye.z);
+                            ArtistHubEffects_OnSkyDrawn(this);
                         } else if (!this->skyboxCtx.shouldDraw) {
                             Skybox_Draw(&this->skyboxCtx, gfxCtx, this->skyboxId, 0, this->view.eye.x, this->view.eye.y,
                                         this->view.eye.z);
@@ -1566,7 +1570,7 @@ SkipPostWorldDraw:
         }
     }
 
-    if (!sp25B) {
+    if (!sp25B && !ArtistHubEffects_DrawsSky()) {
         Environment_DrawSkyboxStars(this);
     }
 

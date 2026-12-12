@@ -53,6 +53,9 @@ class OTRGlobals {
     ImFont* fontMono = nullptr;
     ImFont* fontMonoLarger = nullptr;
     ImFont* fontMonoLargest = nullptr;
+    // Double-size copies for the Accessibility "Menu Text Size" setting, so large text stays sharp.
+    ImFont* fontStandardLargestBig = nullptr;
+    ImFont* fontMonoLargerBig = nullptr;
 
     Ship::Context* context = nullptr;
 

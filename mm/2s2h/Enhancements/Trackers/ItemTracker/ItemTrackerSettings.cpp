@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "ItemTrackerSettings.h"
 #include "ItemTracker.h"
 #include "2s2h/BenGui/UIWidgets.hpp"
@@ -119,10 +120,15 @@ struct DragDropPayload {
 void DrawItemTrackerGroupPreview(TrackerGroup& group, bool addMode, int groupIndex) {
     static std::pair<TrackerItemType, u32> selectedItem = { TRACKER_ITEM_RANDO, 0 };
 
+    // The preview uses the pane's whole width (as many items per row as fit), so more of each
+    // group shows at once; the tracker window itself keeps the group's own column count.
+    const int previewColumns = std::max(
+        1, std::min(static_cast<int>(ImGui::GetContentRegionAvail().x / ITEM_TEXTURE_SIZE),
+                    std::max(static_cast<int>(group.items.size()), 1)));
     if (ImGui::BeginChild(group.name.c_str(), ImVec2(0, 0),
                           ImGuiChildFlags_AlwaysAutoResize | ImGuiChildFlags_AutoResizeX |
                               ImGuiChildFlags_AutoResizeY)) {
-        if (ImGui::BeginTable(group.name.c_str(), group.columns)) {
+        if (ImGui::BeginTable(group.name.c_str(), previewColumns)) {
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
 
@@ -534,7 +540,11 @@ void LoadItemTrackerConfig() {
 }
 
 void DrawTrackerOptions() {
-    if (ImGui::BeginTable("OptionsTable", 3)) {
+    // Up to three option columns, fewer when the text would not fit (big menu text); the
+    // table then wraps the extra columns onto new rows.
+    const int optionColumns =
+        std::clamp(static_cast<int>(ImGui::GetContentRegionAvail().x / (ImGui::GetFontSize() * 17.0f)), 1, 3);
+    if (ImGui::BeginTable("OptionsTable", optionColumns)) {
         ImGui::TableNextColumn();
         if (CVarGetInteger("gWindows.ItemTracker", 0)) {
             UIWidgets::WindowButton("Disable Item Tracker", "gWindows.ItemTracker", BenGui::mItemTrackerWindow,
@@ -600,7 +610,10 @@ void DrawTrackerOptions() {
                                    .LabelPosition(UIWidgets::LabelPosition::None)
                                    .Color(WIDGET_COLOR)
                                    .PlaceholderText("Enter new group name")
-                                   .Size({ ImGui::GetContentRegionAvail().x - 45.0f, 0 }));
+                                   // Room for the + button beside it (10 px padding a side).
+                                   .Size({ ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(ICON_FA_PLUS).x -
+                                               20.0f - ImGui::GetStyle().ItemSpacing.x,
+                                           0 }));
         ImGui::SameLine();
         if (UIWidgets::Button(ICON_FA_PLUS, { .color = UIWidgets::Colors::Green })) {
             itemTrackerGroups.push_back(TrackerGroup{
@@ -622,8 +635,9 @@ void DrawTrackerAvailableGroups() {
         for (auto& group : itemTrackerGroupsAvailable) {
             ImGui::PushID(groupIndex);
             ImGui::SeparatorText(group.name.c_str());
-            ImGui::SameLine(ImGui::GetContentRegionMax().x - (ImGui::CalcTextSize("aaa").x * 1.5f));
-            if (UIWidgets::Button(ICON_FA_PLUS, { .size = ImVec2(0, 0), .color = UIWidgets::Colors::Green })) {
+            // Flush right on the title's line (buttons have 10 px padding a side).
+            ImGui::SameLine(ImGui::GetContentRegionMax().x - (ImGui::CalcTextSize(ICON_FA_PLUS).x + 20.0f));
+            if (UIWidgets::Button(ICON_FA_PLUS, UIWidgets::ButtonOptions().Size(ImVec2(0, 0)).Color(UIWidgets::Colors::Green).Tooltip("Add this group to the tracker"))) {
                 itemTrackerGroups.push_back(group);
                 SaveItemTrackerLayout();
             }
@@ -642,22 +656,29 @@ void DrawTrackerActiveGroups() {
             ImGui::PushID(groupIndex);
             ImGui::SeparatorText(group.name.c_str());
 
-            ImGui::SameLine(ImGui::GetContentRegionMax().x - (ImGui::CalcTextSize("aaaaaaaaa").x * 1.5f));
-            if (UIWidgets::Button(ICON_FA_CHEVRON_UP, { .size = ImVec2(0, 0), .color = WIDGET_COLOR })) {
+            // Flush right on the title's line (buttons have 10 px padding a side).
+            const float groupButtonsWidth = ImGui::CalcTextSize(ICON_FA_CHEVRON_UP).x +
+                                            ImGui::CalcTextSize(ICON_FA_CHEVRON_DOWN).x +
+                                            ImGui::CalcTextSize(ICON_FA_ELLIPSIS_H).x + 60.0f +
+                                            ImGui::GetStyle().ItemSpacing.x * 2;
+            ImGui::SameLine(ImGui::GetContentRegionMax().x - groupButtonsWidth);
+            if (UIWidgets::Button(ICON_FA_CHEVRON_UP,
+                                  UIWidgets::ButtonOptions().Size(ImVec2(0, 0)).Color(WIDGET_COLOR).Tooltip("Move up"))) {
                 if (groupIndex > 0) {
                     std::swap(itemTrackerGroups[groupIndex], itemTrackerGroups[groupIndex - 1]);
                     SaveItemTrackerLayout();
                 }
             }
             ImGui::SameLine();
-            if (UIWidgets::Button(ICON_FA_CHEVRON_DOWN, { .size = ImVec2(0, 0), .color = WIDGET_COLOR })) {
+            if (UIWidgets::Button(ICON_FA_CHEVRON_DOWN,
+                                  UIWidgets::ButtonOptions().Size(ImVec2(0, 0)).Color(WIDGET_COLOR).Tooltip("Move down"))) {
                 if (groupIndex < static_cast<int>(itemTrackerGroups.size()) - 1) {
                     std::swap(itemTrackerGroups[groupIndex], itemTrackerGroups[groupIndex + 1]);
                     SaveItemTrackerLayout();
                 }
             }
             ImGui::SameLine();
-            if (UIWidgets::Button(ICON_FA_ELLIPSIS_H, { .size = ImVec2(0, 0), .color = UIWidgets::Colors::Gray })) {
+            if (UIWidgets::Button(ICON_FA_ELLIPSIS_H, UIWidgets::ButtonOptions().Size(ImVec2(0, 0)).Color(UIWidgets::Colors::Gray).Tooltip("Group options"))) {
                 ImGui::OpenPopup("GroupOptions");
             }
             ImGui::SetNextWindowSize(ImVec2(400, 0), ImGuiCond_Always);
@@ -683,9 +704,13 @@ void ItemTrackerSettingsWindow::DrawElement() {
         DrawTrackerOptions();
 
         UIWidgets::PushStyleTabs(WIDGET_COLOR);
+        // Available and Active side by side, tall enough to browse comfortably: at least 60% of
+        // the screen, even when the options above take room (the page scrolls instead).
+        const float paneHeight =
+            std::max(ImGui::GetContentRegionAvail().y, ImGui::GetMainViewport()->WorkSize.y * 0.6f);
         if (ImGui::BeginTable("TrackerTabs", 2)) {
             ImGui::TableNextColumn();
-            if (ImGui::BeginChild("TrackerChild")) {
+            if (ImGui::BeginChild("TrackerChild", ImVec2(0, paneHeight))) {
                 if (ImGui::BeginTabBar("TrackerTabs")) {
                     if (ImGui::BeginTabItem("Available Groups")) {
                         DrawTrackerAvailableGroups();
@@ -697,7 +722,7 @@ void ItemTrackerSettingsWindow::DrawElement() {
             ImGui::EndChild();
 
             ImGui::TableNextColumn();
-            if (ImGui::BeginChild("WindowChild")) {
+            if (ImGui::BeginChild("WindowChild", ImVec2(0, paneHeight))) {
                 if (ImGui::BeginTabBar("WindowTab")) {
                     if (ImGui::BeginTabItem("Active Groups")) {
                         DrawTrackerActiveGroups();
