@@ -390,6 +390,14 @@ struct FloatSliderOptions : WidgetOptions {
     Colors color = Colors::Gray;
     ImGuiSliderFlags flags = 0;
     ImVec2 size = { 0, 0 };
+    // Colours spread evenly along the track, left to right, so the track shows what the slider
+    // does (empty: the plain themed track).
+    std::vector<ImVec4> gradient;
+
+    FloatSliderOptions& Gradient(std::vector<ImVec4> gradient_) {
+        gradient = std::move(gradient_);
+        return *this;
+    }
 
     FloatSliderOptions& ShowAdjustmentButtons(bool showAdjustmentButtons_) {
         showAdjustmentButtons = showAdjustmentButtons_;
@@ -638,6 +646,8 @@ void PushStyleHeader(Colors color = Colors::LightBlue);
 void PopStyleHeader();
 
 void Spacer(float height = 0.0f);
+// Section heading with a line (ImGui::SeparatorText) in Liberation Mono Bold at the current text size.
+void SeparatorText(const char* label);
 void Separator(bool padTop = true, bool padBottom = true, float extraVerticalTopPadding = 0.0f,
                float extraVerticalBottomPadding = 0.0f);
 

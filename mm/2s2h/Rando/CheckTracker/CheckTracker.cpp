@@ -648,7 +648,7 @@ void SettingsWindow::DrawElement() {
             ImGui::TableSetupColumn("col2", ImGuiTableColumnFlags_WidthStretch);
         }
         ImGui::TableNextColumn();
-        ImGui::SeparatorText("Check Settings");
+        UIWidgets::SeparatorText("Check Settings");
         // UIWidgets::CVarCheckbox("Dim Out of Logic Checks", CVAR_NAME_OUT_OF_LOGIC_MODE);
         UIWidgets::CVarCombobox("Out of Logic Checks", CVAR_NAME_OUT_OF_LOGIC_MODE, &sCheckModes,
                                 UIWidgets::ComboboxOptions()
@@ -697,7 +697,7 @@ void SettingsWindow::DrawElement() {
         }
 
         ImGui::TableNextColumn();
-        ImGui::SeparatorText("Window Settings");
+        UIWidgets::SeparatorText("Window Settings");
         UIWidgets::CVarCombobox("Visibility", CVAR_NAME_VISIBILITY_MODE, &sCheckVisibilityModes,
                                 UIWidgets::ComboboxOptions()
                                     .DefaultIndex(CHECK_TRACKER_VISIBILITY_MODE_ALWAYS)

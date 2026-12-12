@@ -56,6 +56,9 @@ class OTRGlobals {
     // Double-size copies for the Accessibility "Menu Text Size" setting, so large text stays sharp.
     ImFont* fontStandardLargestBig = nullptr;
     ImFont* fontMonoLargerBig = nullptr;
+    // Liberation Mono Bold for section headings (UIWidgets::SeparatorText), normal and double size.
+    ImFont* fontMonoBold = nullptr;
+    ImFont* fontMonoBoldBig = nullptr;
 
     Ship::Context* context = nullptr;
 

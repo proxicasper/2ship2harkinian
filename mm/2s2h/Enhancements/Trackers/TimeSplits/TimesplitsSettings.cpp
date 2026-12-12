@@ -623,7 +623,7 @@ void TimesplitsSettingsWindow::DrawElement() {
         if (ImGui::BeginTabItem("List Options")) {
             DrawOptions();
             DrawActionButtons();
-            ImGui::SeparatorText("Current Splits");
+            UIWidgets::SeparatorText("Current Splits");
             DrawSplitsList(false);
             ImGui::EndTabItem();
         }

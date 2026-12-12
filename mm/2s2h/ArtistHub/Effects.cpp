@@ -2,6 +2,8 @@
 
 #include <cmath>
 #include <unordered_map>
+#include <vector>
+#include <string>
 #include <fast/PostFx.h>
 #include <libultraship/bridge/consolevariablebridge.h>
 #include "2s2h/BenGui/BenMenu.h"
@@ -129,6 +131,18 @@ void SetSkyForHour(Fast::PostFxSettings& s, float hours, float overcast) {
     }
 }
 
+// Colour mixer bands, in hue order, with each band's centre hue (degrees) for the slider tracks.
+const char* const kMixerColours[8] = { "Red", "Orange", "Yellow", "Green", "Aqua", "Blue", "Purple", "Magenta" };
+const float kMixerHues[8] = { 0.0f, 30.0f, 60.0f, 120.0f, 180.0f, 240.0f, 270.0f, 300.0f };
+#define MIXER_CVARS(prop)                                                                                    \
+    {                                                                                                        \
+        CVAR_FX("Mixer." prop ".Red"), CVAR_FX("Mixer." prop ".Orange"), CVAR_FX("Mixer." prop ".Yellow"),   \
+            CVAR_FX("Mixer." prop ".Green"), CVAR_FX("Mixer." prop ".Aqua"), CVAR_FX("Mixer." prop ".Blue"), \
+            CVAR_FX("Mixer." prop ".Purple"), CVAR_FX("Mixer." prop ".Magenta")                              \
+    }
+const char* const kMixerCVars[3][8] = { MIXER_CVARS("Hue"), MIXER_CVARS("Saturation"), MIXER_CVARS("Luminance") };
+#undef MIXER_CVARS
+
 void ReadSettings(Fast::PostFxSettings& s) {
     const Fast::PostFxSettings d; // defaults
     s.bloom = CVarGetInteger(CVAR_FX("Bloom"), 0);
@@ -172,6 +186,12 @@ void ReadSettings(Fast::PostFxSettings& s) {
     s.adjust = s.exposure != 0.0f || s.contrast != 0.0f || s.highlightsAdjust != 0.0f || s.shadows != 0.0f ||
                s.whites != 0.0f || s.blacks != 0.0f || s.temperature != 0.0f || s.tint != 0.0f ||
                s.vibrance != 0.0f || s.saturationAdjust != 0.0f;
+    for (int i = 0; i < 8; i++) {
+        s.mixHue[i] = CVarGetFloat(kMixerCVars[0][i], 0.0f) / 100.0f;
+        s.mixSaturation[i] = CVarGetFloat(kMixerCVars[1][i], 0.0f) / 100.0f;
+        s.mixLuminance[i] = CVarGetFloat(kMixerCVars[2][i], 0.0f) / 100.0f;
+        s.adjust = s.adjust || s.mixHue[i] != 0.0f || s.mixSaturation[i] != 0.0f || s.mixLuminance[i] != 0.0f;
+    }
 }
 
 const char* const kAdjustmentCVars[] = {
@@ -305,11 +325,108 @@ void Slider(WidgetPath& path, const char* label, const char* cvar, float min, fl
     }
 }
 
-void Adjustment(WidgetPath& path, const char* label, const char* cvar, const char* tooltip) {
-    BenGui::mBenMenu->AddWidget(path, label, WIDGET_CVAR_SLIDER_FLOAT)
+// A -100..100 photo adjustment whose track shows what it does.
+WidgetInfo& Adjustment(WidgetPath& path, const char* label, const char* cvar, const char* tooltip,
+                       std::vector<ImVec4> gradient) {
+    return BenGui::mBenMenu->AddWidget(path, label, WIDGET_CVAR_SLIDER_FLOAT)
         .CVar(cvar)
-        .Options(FloatSliderOptions().Min(-100.0f).Max(100.0f).DefaultValue(0.0f).Step(1.0f).Format("%.0f").Tooltip(
-            tooltip));
+        .Options(FloatSliderOptions()
+                     .Min(-100.0f)
+                     .Max(100.0f)
+                     .DefaultValue(0.0f)
+                     .Step(1.0f)
+                     .Format("%.0f")
+                     .Tooltip(tooltip)
+                     .Gradient(std::move(gradient)));
+}
+
+ImVec4 Hsv(float degrees, float s, float v) {
+    float r, g, b;
+    ImGui::ColorConvertHSVtoRGB(std::fmod(degrees + 360.0f, 360.0f) / 360.0f, s, v, r, g, b);
+    return ImVec4(r, g, b, 1.0f);
+}
+
+ImVec4 Grey(float v) {
+    return ImVec4(v, v, v, 1.0f);
+}
+
+// Grey fading into the full colour spectrum, left to right (saturation and vibrance).
+std::vector<ImVec4> GreyToSpectrum() {
+    std::vector<ImVec4> stops;
+    for (int k = 0; k <= 12; k++) {
+        const float f = k / 12.0f;
+        stops.push_back(Hsv(k * 30.0f, 0.85f * std::sqrt(f), 0.62f + 0.30f * f));
+    }
+    return stops;
+}
+
+// Hues from `from` to `to` degrees, smooth enough to read as one sweep.
+std::vector<ImVec4> HueSweep(float from, float to) {
+    std::vector<ImVec4> stops;
+    for (int k = 0; k <= 8; k++) {
+        stops.push_back(Hsv(from + (to - from) * k / 8.0f, 0.80f, 0.95f));
+    }
+    return stops;
+}
+
+// Track colours shared by the light sliders: dark to light.
+const std::vector<ImVec4> kDarkToLight = { Grey(0.06f), Grey(0.50f), Grey(0.95f) };
+
+// Each mixer slider's CVar -> its setting (0 hue, 1 saturation, 2 luminance) and colour band,
+// so only the sliders of the chosen view show.
+std::unordered_map<std::string, std::pair<int, int>>& MixerSliders() {
+    static std::unordered_map<std::string, std::pair<int, int>> sSliders;
+    return sSliders;
+}
+
+// Views, like Lightroom's: one colour's three settings, or one setting for all eight colours.
+enum MixerView { MIXER_VIEW_COLOUR, MIXER_VIEW_HUE, MIXER_VIEW_SATURATION, MIXER_VIEW_LUMINANCE };
+const std::unordered_map<int32_t, const char*> kMixerModes = {
+    { MIXER_VIEW_COLOUR, "Colour" },
+    { MIXER_VIEW_HUE, "Hue" },
+    { MIXER_VIEW_SATURATION, "Saturation" },
+    { MIXER_VIEW_LUMINANCE, "Luminance" },
+};
+
+// Row of 8 colour dots choosing the colour shown in the Colour view. The chosen dot is filled
+// with a light ring around it (the others are outlines), so the choice doesn't rely on colour.
+void DrawMixerColourDots(WidgetInfo& info) {
+    if (CVarGetInteger(CVAR_FX("MixerMode"), MIXER_VIEW_COLOUR) != MIXER_VIEW_COLOUR) {
+        return;
+    }
+    const int chosen = CVarGetInteger(CVAR_FX("MixerColour"), 0);
+    const float size = ImGui::GetFrameHeight();
+    const float avail = ImGui::GetContentRegionAvail().x;
+    const float gap = ImMax((avail - size * 8.0f) / 7.0f, 4.0f);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    for (int i = 0; i < 8; i++) {
+        if (i > 0) {
+            ImGui::SameLine(0.0f, gap);
+        }
+        ImGui::PushID(i);
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        if (ImGui::InvisibleButton(kMixerColours[i], ImVec2(size, size))) {
+            CVarSetInteger(CVAR_FX("MixerColour"), i);
+            CVarSave();
+        }
+        const bool hovered = ImGui::IsItemHovered();
+        if (hovered) {
+            ImGui::SetTooltip("%s", kMixerColours[i]);
+        }
+        const ImVec2 c(p.x + size * 0.5f, p.y + size * 0.5f);
+        const float r = size * 0.32f;
+        const ImU32 col = ImGui::GetColorU32(Hsv(kMixerHues[i], 0.80f, 0.92f));
+        if (i == chosen) {
+            dl->AddCircle(c, r + 4.0f, ImGui::GetColorU32(ImVec4(0.92f, 0.92f, 0.96f, 1.0f)), 0, 2.0f);
+            dl->AddCircleFilled(c, r, col);
+        } else {
+            if (hovered) {
+                dl->AddCircleFilled(c, r + 4.0f, ImGui::GetColorU32(ImVec4(0.92f, 0.92f, 0.96f, 0.15f)));
+            }
+            dl->AddCircle(c, r, col, 0, 2.5f);
+        }
+        ImGui::PopID();
+    }
 }
 
 void RegisterEffectsMenu() {
@@ -351,7 +468,7 @@ void RegisterEffectsMenu() {
            "Turn on Distance Haze to change this.");
 
     // Colour: the finished look, then photo-editor adjustments grouped like Lightroom's.
-    menu->AddSidebarEntry("Artist Hub", "Colour", 2);
+    menu->AddSidebarEntry("Artist Hub", "Colour", 3);
     path = { "Artist Hub", "Colour", SECTION_COLUMN_1 };
     Checkbox(path, "Casper's Look", CVAR_FX("Look"),
              "A finished colour grade: richer colours, warm light at dusk and dawn, purple shadows at night. "
@@ -360,22 +477,34 @@ void RegisterEffectsMenu() {
     Slider(path, "Look Strength", CVAR_FX("LookStrength"), 0.0f, 1.0f, 1.0f, "How much of the look to apply.", CVAR_FX("Look"),
            "Turn on Casper's Look to change this.");
     menu->AddWidget(path, "Colour", WIDGET_SEPARATOR_TEXT);
-    Adjustment(path, "Temperature", CVAR_FX("Temperature"), "Above 0: warmer (orange). Below 0: cooler (blue).");
-    Adjustment(path, "Tint", CVAR_FX("Tint"), "Above 0: magenta. Below 0: green.");
-    Adjustment(path, "Vibrance", CVAR_FX("Vibrance"), "Boosts dull colours more than strong ones.");
-    Adjustment(path, "Saturation", CVAR_FX("AdjustSaturation"), "Strength of all colours. -100 is black and white.");
+    const std::vector<ImVec4> greyToColour = GreyToSpectrum();
+    Adjustment(path, "Temperature", CVAR_FX("Temperature"), "Above 0: warmer (orange). Below 0: cooler (blue).",
+               { Hsv(212, 0.70f, 0.97f), Grey(0.90f), Hsv(44, 0.80f, 0.98f) });
+    Adjustment(path, "Tint", CVAR_FX("Tint"), "Above 0: magenta. Below 0: green.",
+               { Hsv(125, 0.65f, 0.80f), Grey(0.90f), Hsv(305, 0.60f, 0.92f) });
+    Adjustment(path, "Vibrance", CVAR_FX("Vibrance"), "Boosts dull colours more than strong ones.", greyToColour);
+    Adjustment(path, "Saturation", CVAR_FX("AdjustSaturation"), "Strength of all colours. -100 is black and white.",
+               greyToColour);
 
     path.column = SECTION_COLUMN_2;
     menu->AddWidget(path, "Light", WIDGET_SEPARATOR_TEXT);
     menu->AddWidget(path, "Exposure", WIDGET_CVAR_SLIDER_FLOAT)
         .CVar(CVAR_FX("Exposure"))
-        .Options(FloatSliderOptions().Min(-3.0f).Max(3.0f).DefaultValue(0.0f).Step(0.05f).Format("%.2f").Tooltip(
-            "Brightness in stops: +1 doubles it, -1 halves it."));
-    Adjustment(path, "Contrast", CVAR_FX("Contrast"), "Pushes darks and lights apart, or pulls them together.");
-    Adjustment(path, "Highlights", CVAR_FX("AdjustHighlights"), "Brightens or darkens the bright areas.");
-    Adjustment(path, "Shadows", CVAR_FX("Shadows"), "Brightens or darkens the dark areas.");
-    Adjustment(path, "Whites", CVAR_FX("Whites"), "Moves the very brightest tones.");
-    Adjustment(path, "Blacks", CVAR_FX("Blacks"), "Moves the very darkest tones.");
+        .Options(FloatSliderOptions()
+                     .Min(-3.0f)
+                     .Max(3.0f)
+                     .DefaultValue(0.0f)
+                     .Step(0.05f)
+                     .Format("%.2f")
+                     .Tooltip("Brightness in stops: +1 doubles it, -1 halves it.")
+                     .Gradient(kDarkToLight));
+    Adjustment(path, "Contrast", CVAR_FX("Contrast"), "Pushes darks and lights apart, or pulls them together.",
+               { Grey(0.35f), Grey(0.65f) });
+    Adjustment(path, "Highlights", CVAR_FX("AdjustHighlights"), "Brightens or darkens the bright areas.",
+               kDarkToLight);
+    Adjustment(path, "Shadows", CVAR_FX("Shadows"), "Brightens or darkens the dark areas.", kDarkToLight);
+    Adjustment(path, "Whites", CVAR_FX("Whites"), "Moves the very brightest tones.", kDarkToLight);
+    Adjustment(path, "Blacks", CVAR_FX("Blacks"), "Moves the very darkest tones.", kDarkToLight);
     menu->AddWidget(path, "Reset Light & Colour", WIDGET_BUTTON)
         .Callback([](WidgetInfo& info) {
             for (const char* cvar : kAdjustmentCVars) {
@@ -384,6 +513,65 @@ void RegisterEffectsMenu() {
             CVarSave();
         })
         .Options(ButtonOptions().Tooltip("Sets every Light and Colour slider back to 0."));
+
+    // Colour mixer: choose hue, saturation or luminance, then one slider per colour band.
+    path.column = SECTION_COLUMN_3;
+    menu->AddWidget(path, "Colour Mixer", WIDGET_SEPARATOR_TEXT);
+    menu->AddWidget(path, "Adjust", WIDGET_CVAR_COMBOBOX)
+        .CVar(CVAR_FX("MixerMode"))
+        .Options(ComboboxOptions()
+                     .ComboMap(&kMixerModes)
+                     .DefaultIndex(MIXER_VIEW_COLOUR)
+                     .ComponentAlignment(ComponentAlignment::Right)
+                     .LabelPosition(LabelPosition::Far)
+                     .Tooltip("Colour: one colour's hue, saturation and luminance (pick the colour below).\n"
+                              "Hue, Saturation, Luminance: that setting for all eight colours."));
+    menu->AddWidget(path, "Mixer Colours", WIDGET_CUSTOM).CustomFunction(DrawMixerColourDots).HideInSearch(true);
+    static const char* const kMixerTips[3] = {
+        "Shifts this colour toward its neighbours, e.g. reds toward magenta or orange.",
+        "Makes this colour stronger or more muted, leaving other colours alone.",
+        "Makes this colour brighter or darker, leaving other colours alone.",
+    };
+    static const char* const kMixerKindNames[3] = { "Hue", "Saturation", "Luminance" };
+    static std::string sMixerLabels[3][8];
+    for (int kind = 0; kind < 3; kind++) {
+        for (int i = 0; i < 8; i++) {
+            const float h = kMixerHues[i];
+            // Neighbouring band centres, for the hue track.
+            const float before = kMixerHues[(i + 7) % 8] - (i == 0 ? 360.0f : 0.0f);
+            const float after = kMixerHues[(i + 1) % 8] + (i == 7 ? 360.0f : 0.0f);
+            std::vector<ImVec4> track;
+            if (kind == 0) {
+                // The hues this colour can move through: half way to each neighbour.
+                track = HueSweep((h + before) * 0.5f, (h + after) * 0.5f);
+            } else if (kind == 1) {
+                track = { Hsv(h, 0.0f, 0.62f), Hsv(h, 0.45f, 0.80f), Hsv(h, 0.95f, 0.95f) };
+            } else {
+                track = { Hsv(h, 0.85f, 0.15f), Hsv(h, 0.80f, 0.75f), Hsv(h, 0.25f, 1.0f) };
+            }
+            // Widget names must be unique, so each names its colour and setting, e.g. "Red Hue".
+            sMixerLabels[kind][i] = std::string(kMixerColours[i]) + " " + kMixerKindNames[kind];
+            MixerSliders()[kMixerCVars[kind][i]] = { kind, i };
+            Adjustment(path, sMixerLabels[kind][i].c_str(), kMixerCVars[kind][i], kMixerTips[kind], track)
+                .PreFunc([](WidgetInfo& info) {
+                    const auto [kind, colour] = MixerSliders().at(info.cVar);
+                    const int view = CVarGetInteger(CVAR_FX("MixerMode"), MIXER_VIEW_COLOUR);
+                    info.isHidden = view == MIXER_VIEW_COLOUR
+                                        ? colour != CVarGetInteger(CVAR_FX("MixerColour"), 0)
+                                        : kind != view - MIXER_VIEW_HUE;
+                });
+        }
+    }
+    menu->AddWidget(path, "Reset Colour Mixer", WIDGET_BUTTON)
+        .Callback([](WidgetInfo& info) {
+            for (const auto& kind : kMixerCVars) {
+                for (const char* cvar : kind) {
+                    CVarClear(cvar);
+                }
+            }
+            CVarSave();
+        })
+        .Options(ButtonOptions().Tooltip("Sets every colour's hue, saturation and luminance back to 0."));
 
     // Title cards.
     menu->AddSidebarEntry("Artist Hub", "Title Cards", 1);

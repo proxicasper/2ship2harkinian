@@ -8,7 +8,7 @@ extern "C" {
 const char* motionBlurOptions[] = { "Dynamic (default)", "Always Off", "Always On" };
 
 void MotionBlur_RenderMenuOptions() {
-    ImGui::SeparatorText("Motion Blur");
+    UIWidgets::SeparatorText("Motion Blur");
     UIWidgets::CVarCombobox("Motion Blur Mode", "gEnhancements.Graphics.MotionBlur.Mode", motionBlurOptions,
                             UIWidgets::ComboboxOptions().LabelPosition(UIWidgets::LabelPosition::None));
 

@@ -70,7 +70,7 @@ MessageViewerWindow::~MessageViewerWindow() {
 
 void MessageViewerWindow::DrawElement() {
     // Vanilla Message Viewer Section
-    ImGui::SeparatorText("Vanilla Message Viewer");
+    UIWidgets::SeparatorText("Vanilla Message Viewer");
 
     PushStyleInput(THEME_COLOR);
     switch (mTextIdBase) {
@@ -118,7 +118,7 @@ void MessageViewerWindow::DrawElement() {
     PopStyleButton();
 
     // Custom Message Builder Section
-    ImGui::SeparatorText("Custom Message Builder");
+    UIWidgets::SeparatorText("Custom Message Builder");
 
     PushStyleInput(THEME_COLOR);
     ImGui::InputTextMultiline("##CustomMessage", mCustomMessageBuf, MAX_STRING_SIZE, ImVec2(-1, 100));

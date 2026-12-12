@@ -341,7 +341,7 @@ void Menu::MenuDrawItem(WidgetInfo& widget, uint32_t width, UIWidgets::Colors me
                 if (widget.options->color != UIWidgets::Colors::NoColor) {
                     ImGui::PushStyleColor(ImGuiCol_Text, UIWidgets::ColorValues.at(widget.options->color));
                 }
-                ImGui::SeparatorText(widget.name.c_str());
+                UIWidgets::SeparatorText(widget.name.c_str());
                 if (widget.options->color != UIWidgets::Colors::NoColor) {
                     ImGui::PopStyleColor();
                 }
@@ -565,10 +565,12 @@ void Menu::DrawElement() {
 
     windowHeight = ImGui::GetMainViewport()->WorkSize.y;
     windowWidth = ImGui::GetMainViewport()->WorkSize.x;
-    auto windowFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings;
+    // The menu frame itself never scrolls (the header must stay put); its pages scroll inside.
+    auto windowFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                       ImGuiWindowFlags_NoScrollWithMouse;
     bool popout = CVarGetInteger("gSettings.Menu.Popout", 0) && allowPopout;
     if (popout) {
-        windowFlags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoDocking;
+        windowFlags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoScrollWithMouse;
     }
     if (popout != popped) {
         if (popout) {
@@ -722,7 +724,7 @@ void Menu::DrawElement() {
     ImGui::PushStyleColor(ImGuiCol_ScrollbarBg, ImVec4(0, 0, 0, 0));
     ImGui::BeginChild("Menu Block", menuSize,
                       ImGuiChildFlags_AutoResizeX | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysAutoResize,
-                      ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar);
+                      ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
     std::unordered_map<std::string, SidebarEntry>* sidebar;
     float headerHeight = headerSizes.at(0).y + style.FramePadding.y * 2;
@@ -996,22 +998,32 @@ void Menu::DrawElement() {
                 }
             }
         }
+        // The page's filled columns, dealt into the columns that fit: when there is room for
+        // fewer than the page has, a dropped column's widgets go into a remaining column
+        // (never below the others, off screen), so each column still scrolls on its own.
+        std::vector<size_t> filled;
         for (size_t i = 0; i < columnFuncs; i++) {
-            std::string sectionId = fmt::format("{} Column {}", sectionMenuId, i);
+            if (!sidebar->at(sectionIndex).columnWidgets.at(i).empty()) {
+                filled.push_back(i);
+            }
+        }
+        const size_t drawColumns = useColumns ? static_cast<size_t>(columns) : 1;
+        for (size_t c = 0; c < drawColumns; c++) {
+            std::string sectionId = fmt::format("{} Column {}", sectionMenuId, c);
             if (useColumns) {
                 ImGui::SetNextWindowSizeConstraints({ columnWidth, 0 }, { columnWidth, columnHeight });
                 ImGui::BeginChild(sectionId.c_str(), { columnWidth, windowHeight * 4 }, ImGuiChildFlags_AutoResizeY,
                                   ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_HorizontalScrollbar);
             }
-            // for (auto& entryName : sidebar->at(sectionIndex).sidebarOrder) {
-            for (auto& entry : sidebar->at(sectionIndex).columnWidgets.at(i)) {
-                MenuDrawItem(entry, 90 / sidebar->at(sectionIndex).columnCount, menuThemeIndex);
+            for (size_t k = c; k < filled.size(); k += drawColumns) {
+                for (auto& entry : sidebar->at(sectionIndex).columnWidgets.at(filled[k])) {
+                    MenuDrawItem(entry, 90 / sidebar->at(sectionIndex).columnCount, menuThemeIndex);
+                }
             }
-            //}
             if (useColumns) {
                 ImGui::EndChild();
             }
-            if (i < columns - 1) {
+            if (c + 1 < drawColumns) {
                 ImGui::SameLine();
             }
         }

@@ -344,6 +344,26 @@ void PopStyleCheckbox() {
     ImGui::PopStyleColor(5);
 }
 
+void SeparatorText(const char* label) {
+    ImFont* bold = OTRGlobals::Instance != nullptr ? OTRGlobals::Instance->fontMonoBold : nullptr;
+    if (bold == nullptr) {
+        ImGui::SeparatorText(label);
+        return;
+    }
+    // Same size as the text around it (same base size as the current font; window scales then
+    // apply to both alike). The double-size copy above 25 px keeps big text sharp.
+    const ImFont* current = ImGui::GetFont();
+    const float baseSize = current->FontSize * current->Scale;
+    if (baseSize > 25.0f && OTRGlobals::Instance->fontMonoBoldBig != nullptr) {
+        bold = OTRGlobals::Instance->fontMonoBoldBig;
+    }
+    bold->Scale = baseSize / bold->FontSize;
+    ImGui::PushFont(bold);
+    ImGui::SeparatorText(label);
+    ImGui::PopFont();
+    bold->Scale = 1.0f;
+}
+
 void Spacer(float height) {
     ImGui::Dummy(ImVec2(0.0f, height));
 }
@@ -882,6 +902,103 @@ void ClampFloat(float* value, float min, float max, float step) {
     }
 }
 
+// A slider drawn as a slim pill-shaped colour gradient with a round knob, and its value in a
+// small box at the end of the track. ImGui still handles the input (an invisible slider over
+// the track); everything visible is drawn here.
+static bool GradientSliderScalar(const char* id, float* value, const float* min, const float* max,
+                                 const char* format, ImGuiSliderFlags flags, const std::vector<ImVec4>& stops,
+                                 float width) {
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const float frameH = ImGui::GetFrameHeight();
+
+    // Room for the value box, sized for the widest value so the track doesn't jump.
+    char text[64];
+    char widest[64];
+    ImFormatString(text, sizeof(text), format, *value);
+    ImFormatString(widest, sizeof(widest), format, ImAbs(*min) > ImAbs(*max) ? *min : *max);
+    const float gap = 6.0f;
+    const float boxW = ImMax(ImGui::CalcTextSize(widest).x, ImGui::CalcTextSize(text).x) + 16.0f;
+    const float trackW = ImMax(width - boxW - gap, frameH * 2.0f);
+
+    // The knob is as wide as ImGui's grab, so clicks land where the knob is drawn.
+    const float knob = ImFloor(frameH * 0.62f);
+    ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, knob);
+    const ImVec4 clear(0.0f, 0.0f, 0.0f, 0.0f);
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, clear);
+    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, clear);
+    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, clear);
+    ImGui::PushStyleColor(ImGuiCol_SliderGrab, clear);
+    ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, clear);
+    ImGui::PushStyleColor(ImGuiCol_Text, clear);
+    ImGui::SetNextItemWidth(trackW);
+    const bool changed = ImGui::SliderScalar(id, ImGuiDataType_Float, value, min, max, format, flags);
+    ImGui::PopStyleColor(6);
+    ImGui::PopStyleVar();
+    const bool hovered = ImGui::IsItemHovered();
+    const bool active = ImGui::IsItemActive();
+    const ImVec2 r0 = ImGui::GetItemRectMin();
+    const ImVec2 r1 = ImGui::GetItemRectMax();
+
+    // Pill track, centred vertically; it runs between the knob's two end positions.
+    const float pillH = ImFloor(frameH * 0.30f);
+    const float midY = ImFloor((r0.y + r1.y) * 0.5f);
+    const float left = r0.x + 2.0f + knob * 0.5f - pillH * 0.5f;
+    const float right = r1.x - 2.0f - knob * 0.5f + pillH * 0.5f;
+    const ImVec2 t0(left, midY - pillH * 0.5f), t1(right, midY + pillH * 0.5f);
+    const ImU32 white = ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+    const int n = static_cast<int>(stops.size());
+    if (n == 1) {
+        dl->AddRectFilled(t0, t1, ImGui::GetColorU32(stops[0]), pillH * 0.5f);
+    } else {
+        // One shape per pair of stops, each shaded only across its own stretch; the end
+        // pieces carry the rounded caps.
+        for (int i = 0; i + 1 < n; i++) {
+            const float x0 = ImFloor(t0.x + (t1.x - t0.x) * i / (n - 1));
+            const float x1 = i + 2 == n ? t1.x : ImFloor(t0.x + (t1.x - t0.x) * (i + 1) / (n - 1)) + 1.0f;
+            ImDrawFlags corners = ImDrawFlags_RoundCornersNone;
+            if (i == 0) {
+                corners |= ImDrawFlags_RoundCornersLeft;
+            }
+            if (i + 2 == n) {
+                corners |= ImDrawFlags_RoundCornersRight;
+            }
+            const int first = dl->VtxBuffer.Size;
+            dl->AddRectFilled(ImVec2(x0, t0.y), ImVec2(x1, t1.y), white,
+                              corners == ImDrawFlags_RoundCornersNone ? 0.0f : pillH * 0.5f, corners);
+            const float sx0 = t0.x + (t1.x - t0.x) * i / (n - 1);
+            const float sx1 = t0.x + (t1.x - t0.x) * (i + 1) / (n - 1);
+            ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, first, dl->VtxBuffer.Size, ImVec2(sx0, t0.y),
+                                                          ImVec2(sx1, t0.y), ImGui::GetColorU32(stops[i]),
+                                                          ImGui::GetColorU32(stops[i + 1]));
+        }
+    }
+
+    // Round knob: white with a dark outline (visible on light and dark colours); a soft ring
+    // shows hover and drag, so the state never depends on colour alone.
+    const float range = *max - *min;
+    const float t = range != 0.0f ? ImClamp((*value - *min) / range, 0.0f, 1.0f) : 0.0f;
+    const ImVec2 kc(r0.x + 2.0f + knob * 0.5f + t * (r1.x - r0.x - 4.0f - knob), midY);
+    const float kr = knob * 0.5f;
+    if (hovered || active) {
+        dl->AddCircleFilled(kc, kr + (active ? 5.0f : 4.0f), ImGui::GetColorU32(ImVec4(0.92f, 0.92f, 0.96f, 0.22f)));
+    }
+    dl->AddCircleFilled(ImVec2(kc.x, kc.y + 1.5f), kr + 0.5f, ImGui::GetColorU32(ImVec4(0.0f, 0.0f, 0.0f, 0.35f)));
+    dl->AddCircleFilled(kc, kr, ImGui::GetColorU32(ImVec4(0.97f, 0.97f, 1.0f, 1.0f)));
+    dl->AddCircle(kc, kr, ImGui::GetColorU32(ImVec4(0.07f, 0.07f, 0.11f, 0.85f)), 0, 1.5f);
+
+    // Value box at the end of the track.
+    ImGui::SameLine(0.0f, gap);
+    const ImVec2 b0 = ImGui::GetCursorScreenPos();
+    ImGui::Dummy(ImVec2(boxW, frameH));
+    const ImVec2 b1(b0.x + boxW, b0.y + frameH);
+    dl->AddRectFilled(b0, b1, ImGui::GetColorU32(ImVec4(0.15f, 0.15f, 0.22f, 1.0f)), style.FrameRounding);
+    const ImVec2 ts = ImGui::CalcTextSize(text);
+    dl->AddText(ImVec2(ImFloor((b0.x + b1.x - ts.x) * 0.5f), ImFloor((b0.y + b1.y - ts.y) * 0.5f)),
+                ImGui::GetColorU32(ImGuiCol_Text), text);
+    return changed;
+}
+
 bool SliderFloat(const char* label, float* value, const FloatSliderOptions& options) {
     bool dirty = false;
     std::string invisibleLabelStr = "##" + std::string(label);
@@ -931,9 +1048,16 @@ bool SliderFloat(const char* label, float* value, const FloatSliderOptions& opti
         ImGui::SameLine(0, 3.0f);
         buttonsWidth += (ImGui::CalcTextSize("+").x + (ImGui::GetStyle().FramePadding.x * 2) + 3) * 2;
     }
-    ImGui::SetNextItemWidth(width - buttonsWidth);
-    if (ImGui::SliderScalar(invisibleLabel, ImGuiDataType_Float, &valueToDisplay, &minToDisplay, &maxToDisplay,
-                            options.format, options.flags)) {
+    bool sliderChanged;
+    if (!options.gradient.empty()) {
+        sliderChanged = GradientSliderScalar(invisibleLabel, &valueToDisplay, &minToDisplay, &maxToDisplay,
+                                             options.format, options.flags, options.gradient, width - buttonsWidth);
+    } else {
+        ImGui::SetNextItemWidth(width - buttonsWidth);
+        sliderChanged = ImGui::SliderScalar(invisibleLabel, ImGuiDataType_Float, &valueToDisplay, &minToDisplay,
+                                            &maxToDisplay, options.format, options.flags);
+    }
+    if (sliderChanged) {
         *value = options.isPercentage ? valueToDisplay / 100.0f : valueToDisplay;
         if (options.clamp) {
             ClampFloat(value, options.min, options.max, options.step);

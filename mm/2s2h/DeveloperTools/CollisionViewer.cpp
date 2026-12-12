@@ -64,7 +64,7 @@ void CollisionViewerWindow::DrawElement() {
         Ship::Context::GetRawInstance()->GetWindow()->GetGui()->SaveConsoleVariablesNextFrame();
     }
 
-    ImGui::SeparatorText("Collision Types");
+    UIWidgets::SeparatorText("Collision Types");
 
     UIWidgets::CVarCombobox("Scene", "gCollisionViewer.SceneCollisionMode", ColRenderSettingNames,
                             { .color = UIWidgets::Colors::Gray });
@@ -75,7 +75,7 @@ void CollisionViewerWindow::DrawElement() {
     UIWidgets::CVarCombobox("Waterbox", "gCollisionViewer.WaterboxCollisionMode", ColRenderSettingNames,
                             { .color = UIWidgets::Colors::Gray });
 
-    ImGui::SeparatorText("Colors");
+    UIWidgets::SeparatorText("Colors");
 
     if (ImGui::BeginTable("table table", 3, ImGuiTableFlags_NoBordersInBody)) {
         ImGui::TableNextColumn();

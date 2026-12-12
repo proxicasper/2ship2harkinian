@@ -906,7 +906,7 @@ void PresetManager_Draw() {
         PresetManager_RefreshPresets();
     }
     ImGui::PushStyleVar(ImGuiStyleVar_SeparatorTextPadding, ImVec2(20, 0));
-    ImGui::SeparatorText("Available Presets");
+    UIWidgets::SeparatorText("Available Presets");
 
     std::string clickedPreset;
 
@@ -941,7 +941,7 @@ void PresetManager_Draw() {
             clickedPreset = preset;
         }
         ImGui::EndGroup();
-        // ImGui::SeparatorText("");
+        // UIWidgets::SeparatorText("");
         ImGui::PopID();
     }
 

@@ -101,7 +101,7 @@ void Warp(WarpPoint& warpPoint) {
 static std::string warpNameInput = "";
 
 void RenderWarpPointSection() {
-    ImGui::SeparatorText("Warp Points");
+    UIWidgets::SeparatorText("Warp Points");
     if (gPlayState != NULL && GET_PLAYER(gPlayState) != NULL) {
         UIWidgets::InputString("##WarpPointNameInput", &warpNameInput,
                                {

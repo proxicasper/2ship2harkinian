@@ -195,6 +195,8 @@ OTRGlobals::OTRGlobals() {
         fontStandardLargest = CreateFontWithSize(24.0f, "fonts/LiberationMono-Regular.ttf");
         fontStandardLargestBig = CreateFontWithSize(48.0f, "fonts/LiberationMono-Regular.ttf");
         fontMonoLargerBig = CreateFontWithSize(40.0f, "fonts/LiberationMono-Regular.ttf");
+        fontMonoBold = CreateFontWithSize(20.0f, "fonts/LiberationMono-Bold.ttf");
+        fontMonoBoldBig = CreateFontWithSize(40.0f, "fonts/LiberationMono-Bold.ttf");
         ImGui::GetIO().FontDefault = fontStandardLarger;
     }
 

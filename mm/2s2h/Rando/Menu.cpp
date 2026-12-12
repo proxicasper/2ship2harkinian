@@ -634,7 +634,7 @@ static void DrawGeneralTab() {
         "Explore the menus for various enhancements and time savers; most are not enabled by default in Rando.");
     ImGui::PopStyleColor();
 
-    ImGui::SeparatorText("Seed Generation");
+    UIWidgets::SeparatorText("Seed Generation");
     UIWidgets::CVarCheckbox("Enable Rando (Randomizes new files upon creation)", "gRando.Enabled");
 
     if (UIWidgets::CVarCombobox("Seed", "gRando.SpoilerFileIndex", Rando::Spoiler::spoilerOptions)) {
@@ -661,10 +661,10 @@ static void DrawGeneralTab() {
                                 CheckboxOptions().DefaultValue(true));
     }
 
-    ImGui::SeparatorText("Seed Health");
+    UIWidgets::SeparatorText("Seed Health");
     DrawSeedHealthStrip();
 
-    ImGui::SeparatorText("Live Options");
+    UIWidgets::SeparatorText("Live Options");
     ImGui::TextWrapped("These options can be changed on the fly, and are not tied to the seed generation.");
     UIWidgets::CVarCheckbox(
         "Container Style Matches Contents", "gRando.CSMC",
@@ -780,7 +780,7 @@ static void DrawCheckPoolTab() {
     UIWidgets::BeginCardLayout(POOL_CARD_LAYOUT);
 
     UIWidgets::BeginCard("checkPoolWorld");
-    ImGui::SeparatorText("World & NPCs");
+    UIWidgets::SeparatorText("World & NPCs");
     UIWidgets::CVarCombobox(
         "Songs", Rando::StaticData::Options[RO_SHUFFLE_SONGS].cvar, &songShuffleOptions,
         UIWidgets::ComboboxOptions()
@@ -825,7 +825,7 @@ static void DrawCheckPoolTab() {
     UIWidgets::EndCard();
 
     UIWidgets::BeginCard("checkPoolCreatures");
-    ImGui::SeparatorText("Creatures & Collectibles");
+    UIWidgets::SeparatorText("Creatures & Collectibles");
     CheckPoolCheckbox("Enemy Drops", RO_SHUFFLE_ENEMY_DROPS, RCTYPE_ENEMY_DROP,
                       "The first drop from each non-boss enemy is a check.");
     CheckPoolCheckbox("Frogs", RO_SHUFFLE_FROGS, RCTYPE_FROG,
@@ -862,7 +862,7 @@ static void DrawCheckPoolTab() {
     UIWidgets::EndCard();
 
     UIWidgets::BeginCard("checkPoolScenery");
-    ImGui::SeparatorText("Scenery Drops");
+    UIWidgets::SeparatorText("Scenery Drops");
     ImGui::PushStyleColor(ImGuiCol_Text, DIM_TEXT_COLOR);
     ImGui::TextWrapped("Hundreds of junk-heavy checks per group. Enable these to make room for a bigger item pool, "
                        "or for full \"allsanity\" seeds.");
@@ -917,7 +917,7 @@ static void DrawPriorityItemsPopup() {
 
     std::string headerLabel = "Priority Items (" + std::to_string(priorityItemsList.size()) + "/" +
                               std::to_string(SARIA_MAX_PRIORITY_ITEMS) + ")";
-    ImGui::SeparatorText(headerLabel.c_str());
+    UIWidgets::SeparatorText(headerLabel.c_str());
     ImGui::TextWrapped("Saria's Song hints whichever of these is reachable and not yet found, checked in the "
                        "order listed below.");
     if (Button(
@@ -982,7 +982,7 @@ static void DrawPriorityItemsPopup() {
     ImGui::PopStyleVar(2);
 
     ImGui::Spacing();
-    ImGui::SeparatorText("Add Item");
+    UIWidgets::SeparatorText("Add Item");
 
     static ImGuiTextFilter addItemFilter;
     DrawSearchFilter(addItemFilter, "##priorityItemFilter", "Search", UIWidgets::Colors::LightBlue);
@@ -1042,7 +1042,7 @@ static void DrawAdditionalItemsPopup() {
         additionalItems = Rando::GetAdditionalItemsFromConfig();
     }
 
-    ImGui::SeparatorText("Additional Items");
+    UIWidgets::SeparatorText("Additional Items");
     ImGui::TextWrapped("Each item is added to the pool the selected number of extra times.");
     if (Button(
             ICON_FA_UNDO " Clear All",
@@ -1131,7 +1131,7 @@ static void DrawAdditionalItemsPopup() {
     ImGui::PopStyleVar(2);
 
     ImGui::Spacing();
-    ImGui::SeparatorText("Add Item");
+    UIWidgets::SeparatorText("Add Item");
 
     static ImGuiTextFilter addItemFilter;
     DrawSearchFilter(addItemFilter, "##additionalItemFilter", "Search", UIWidgets::Colors::LightBlue);
@@ -1183,7 +1183,7 @@ static void DrawItemPoolTab() {
     UIWidgets::BeginCardLayout(POOL_CARD_LAYOUT);
 
     UIWidgets::BeginCard("itemPoolAbilities");
-    ImGui::SeparatorText("Abilities & Upgrades");
+    UIWidgets::SeparatorText("Abilities & Upgrades");
     ItemPoolCheckbox("Swim", RO_SHUFFLE_SWIM,
                      "Shuffles the ability to Swim, entering the Swim state or submerging\n"
                      "into deep water will respawn Link.",
@@ -1212,7 +1212,7 @@ static void DrawItemPoolTab() {
                                                 "purchased any number of times per cycle; otherwise only once "
                                                 "per cycle." } }));
     ImGui::PushStyleColor(ImGuiCol_Text, DIM_TEXT_COLOR);
-    ImGui::SeparatorText("Coming Soon");
+    UIWidgets::SeparatorText("Coming Soon");
     ImGui::PopStyleColor();
     CVarCheckbox("Deku Stick Bag", "gPlaceholderBool",
                  CheckboxOptions({ { .disabled = true, .disabledTooltip = "Coming Soon" } }));
@@ -1225,7 +1225,7 @@ static void DrawItemPoolTab() {
     UIWidgets::EndCard();
 
     UIWidgets::BeginCard("itemPoolSongs");
-    ImGui::SeparatorText("Extra Songs");
+    UIWidgets::SeparatorText("Extra Songs");
     ItemPoolCheckbox("Sun's Song", RO_SHUFFLE_SONG_SUN,
                      "Adds the Sun's Song to the item pool. Playing it sets the time of day to 06:00 or 18:00, "
                      "whichever comes first.",
@@ -1259,7 +1259,7 @@ static void DrawItemPoolTab() {
     UIWidgets::EndCard();
 
     UIWidgets::BeginCard("itemPoolSouls");
-    ImGui::SeparatorText("Souls");
+    UIWidgets::SeparatorText("Souls");
     ItemPoolCheckbox("Boss Souls", RO_SHUFFLE_BOSS_SOULS,
                      "Adds the \"souls\" of the five bosses to the item pool. Boss Souls are items "
                      "that must be found in order for their corresponding boss to spawn.",
@@ -1271,7 +1271,7 @@ static void DrawItemPoolTab() {
     UIWidgets::EndCard();
 
     UIWidgets::BeginCard("itemPoolTime");
-    ImGui::SeparatorText("Shuffle Time");
+    UIWidgets::SeparatorText("Shuffle Time");
     ItemPoolCheckbox("Shuffle Time", RO_CLOCK_SHUFFLE,
                      "Breaks the 3-day cycle into 6 separate half-days (Day 1 Day/Night, "
                      "Day 2 Day/Night, Day 3 Day/Night) that must be unlocked as items. "
@@ -1319,7 +1319,7 @@ static void DrawItemPoolTab() {
     UIWidgets::EndCard();
 
     UIWidgets::BeginCard("itemPoolGoals");
-    ImGui::SeparatorText("Goals & Collectibles");
+    UIWidgets::SeparatorText("Goals & Collectibles");
     CVarCheckbox("Triforce Hunt", Rando::StaticData::Options[RO_SHUFFLE_TRIFORCE_PIECES].cvar,
                  CheckboxOptions({ { .tooltip = "Scatters Triforce pieces into the item pool. Collect the required "
                                                 "amount to complete the hunt." } }));
@@ -1347,7 +1347,7 @@ static void DrawItemPoolTab() {
     UIWidgets::EndCard();
 
     UIWidgets::BeginCard("itemPoolDungeonItems");
-    ImGui::SeparatorText("Dungeon Items");
+    UIWidgets::SeparatorText("Dungeon Items");
     UIWidgets::CVarCombobox(
         "Small Keys", Rando::StaticData::Options[RO_PLACEMENT_SMALL_KEYS].cvar, &dungeonItemPlacementOptions,
         UIWidgets::ComboboxOptions().Tooltip(
@@ -1411,7 +1411,7 @@ static void DrawItemPoolTab() {
     UIWidgets::EndCard();
 
     UIWidgets::BeginCard("itemPoolModifiers");
-    ImGui::SeparatorText("Pool Modifiers");
+    UIWidgets::SeparatorText("Pool Modifiers");
     ItemPoolCheckbox("Plentiful Items", RO_PLENTIFUL_ITEMS,
                      "Major items, masks, and keys will have an extra copy added to the item pool. \n"
                      "Lesser items, stray fairies, and skulltula tokens will have a chance for an "
@@ -1457,7 +1457,7 @@ static void DrawItemPoolTab() {
                                "changed at any time." } }));
         ImGui::Spacing();
         ImGui::PushStyleColor(ImGuiCol_Text, DIM_TEXT_COLOR);
-        ImGui::SeparatorText("Trap Types");
+        UIWidgets::SeparatorText("Trap Types");
         ImGui::PopStyleColor();
         struct TrapType {
             const char* label;
@@ -1494,7 +1494,7 @@ static void DrawStartingItemsTab() {
     int tableColumns = 0;
     // Each block fits its content, so only the page scrolls (never one small block on its own).
     ImGui::BeginChild("randoStartingOptions", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY);
-    ImGui::SeparatorText("Starting Options");
+    UIWidgets::SeparatorText("Starting Options");
     if (ImGui::BeginTable("Starting Options", 3)) {
         ImGui::TableNextColumn();
         CVarCheckbox("Wallet Full", Rando::StaticData::Options[RO_STARTING_RUPEES].cvar,
@@ -1527,7 +1527,7 @@ static void DrawStartingItemsTab() {
     // A little room even when empty, so the list below doesn't jump as items are added.
     ImGui::SetNextWindowSizeConstraints(ImVec2(0, 110.0f), ImVec2(FLT_MAX, FLT_MAX));
     ImGui::BeginChild("randoStartingItems1", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY);
-    ImGui::SeparatorText("Starting Items");
+    UIWidgets::SeparatorText("Starting Items");
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(15, 15));
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1.0f, 1.0f, 1.0f, 0.0f));
@@ -1578,7 +1578,7 @@ static void DrawStartingItemsTab() {
 
     ImGui::EndChild();
     ImGui::BeginChild("randoStartingItems2", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY);
-    ImGui::SeparatorText("Available Items");
+    UIWidgets::SeparatorText("Available Items");
 
     for (auto& category : Rando::StaticData::StartingItemsMap) {
         tableColumns = 5;
@@ -1758,7 +1758,7 @@ static RandoCheckId DrawCheckList(const char* id, const char* title, const char*
                       ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     char label[64];
     snprintf(label, sizeof(label), "%s (%d shown)", title, (int)shownChecks.size());
-    ImGui::SeparatorText(label);
+    UIWidgets::SeparatorText(label);
 
     snprintf(label, sizeof(label), "%s All %d Shown", bulkVerb, (int)shownChecks.size());
     if (Button(label, ButtonOptions({ { .disabled = shownChecks.empty() } })

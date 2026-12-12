@@ -207,7 +207,7 @@ void DrawItemTrackerGroupPreview(TrackerGroup& group, bool addMode, int groupInd
                 // Check for popup in the same ID scope
                 if (addMode && ImGui::BeginPopup("AddToGroup")) {
                     UIWidgets::PushStyleMenuItem(WIDGET_COLOR);
-                    ImGui::SeparatorText("Select group to add item to");
+                    UIWidgets::SeparatorText("Select group to add item to");
                     for (size_t i = 0; i < itemTrackerGroups.size(); i++) {
                         if (ImGui::Selectable(itemTrackerGroups[i].name.c_str(), false)) {
                             itemTrackerGroups[i].items.push_back(selectedItem);
@@ -634,7 +634,7 @@ void DrawTrackerAvailableGroups() {
         int groupIndex = 0;
         for (auto& group : itemTrackerGroupsAvailable) {
             ImGui::PushID(groupIndex);
-            ImGui::SeparatorText(group.name.c_str());
+            UIWidgets::SeparatorText(group.name.c_str());
             // Flush right on the title's line (buttons have 10 px padding a side).
             ImGui::SameLine(ImGui::GetContentRegionMax().x - (ImGui::CalcTextSize(ICON_FA_PLUS).x + 20.0f));
             if (UIWidgets::Button(ICON_FA_PLUS, UIWidgets::ButtonOptions().Size(ImVec2(0, 0)).Color(UIWidgets::Colors::Green).Tooltip("Add this group to the tracker"))) {
@@ -654,7 +654,7 @@ void DrawTrackerActiveGroups() {
         int groupIndex = 0;
         for (auto& group : itemTrackerGroups) {
             ImGui::PushID(groupIndex);
-            ImGui::SeparatorText(group.name.c_str());
+            UIWidgets::SeparatorText(group.name.c_str());
 
             // Flush right on the title's line (buttons have 10 px padding a side).
             const float groupButtonsWidth = ImGui::CalcTextSize(ICON_FA_CHEVRON_UP).x +

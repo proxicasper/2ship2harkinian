@@ -97,7 +97,7 @@ void BenMenuBar::DrawElement() {
 
         if (UIWidgets::BeginMenu("New Menu")) {
             ImGui::PushStyleColor(ImGuiCol_Text, UIWidgets::ColorValues.at(UIWidgets::Colors::Orange));
-            ImGui::SeparatorText("NOTICE");
+            UIWidgets::SeparatorText("NOTICE");
             ImGui::PopStyleColor();
             ImGui::Text(
                 "All settings have now been moved to the new menu,\nwhich can be accessed with the Esc button.");

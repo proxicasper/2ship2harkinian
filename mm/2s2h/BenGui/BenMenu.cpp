@@ -465,7 +465,7 @@ void BenMenu::AddSettings() {
         }
         ImGui::PopStyleColor();
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.5f, 0.5f, 1.0f));
-        ImGui::SeparatorText("Thank You");
+        UIWidgets::SeparatorText("Thank You");
         ImGui::PopStyleColor();
         ImGui::SameLine();
         ImTextureID heartTextureId =

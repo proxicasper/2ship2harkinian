@@ -914,7 +914,7 @@ void DrawItemsAndMasksTab() {
     if (gSaveContext.save.shipSaveInfo.saveType == SAVETYPE_RANDO) {
         if (RANDO_SAVE_OPTIONS[RO_CLOCK_SHUFFLE]) {
             // Time Items Management Section
-            ImGui::SeparatorText("Time Items");
+            UIWidgets::SeparatorText("Time Items");
 
             // Individual time items in 3x2 grid with static positioning
             RandoItemId clockItems[] = { RI_TIME_DAY_1,   RI_TIME_DAY_2,   RI_TIME_DAY_3,
@@ -978,7 +978,7 @@ void DrawItemsAndMasksTab() {
 
         // Queue Randomizer Item Gives section
         ImGui::Spacing();
-        ImGui::SeparatorText("Queue Randomizer Item Gives");
+        UIWidgets::SeparatorText("Queue Randomizer Item Gives");
 
         static ImGuiTextFilter riFilter;
         UIWidgets::PushStyleCombobox();
@@ -1262,13 +1262,13 @@ void DrawQuestStatusTab() {
         }
     }
     ImGui::BeginChild("leftColumn", ImVec2(ImGui::GetWindowWidth() / 2, 0));
-    ImGui::SeparatorText("Boss Remains");
+    UIWidgets::SeparatorText("Boss Remains");
     for (int32_t i = QUEST_REMAINS_ODOLWA; i <= QUEST_REMAINS_TWINMOLD; i++) {
         QuestItem slot = static_cast<QuestItem>(i);
 
         DrawQuestSlot(slot);
     }
-    ImGui::SeparatorText("Songs");
+    UIWidgets::SeparatorText("Songs");
     auto drawSongRange = [](int32_t start, int32_t end) {
         for (int32_t i = start; i <= end; i++) {
             ImVec2 itemSize = DrawSong(static_cast<QuestItem>(i));
@@ -1284,7 +1284,7 @@ void DrawQuestStatusTab() {
     };
     drawSongRange(QUEST_SONG_TIME, QUEST_SONG_SUN);
     drawSongRange(QUEST_SONG_SONATA, QUEST_SONG_SARIA);
-    ImGui::SeparatorText("Equipment");
+    UIWidgets::SeparatorText("Equipment");
     if (GET_PLAYER_FORM == PLAYER_FORM_FIERCE_DEITY) {
         ImTextureID swordTextureId =
             std::dynamic_pointer_cast<Fast::Fast3dGui>(Ship::Context::GetRawInstance()->GetWindow()->GetGui())
@@ -1331,7 +1331,7 @@ void DrawQuestStatusTab() {
                            ImVec4(1, 1, 1, CHECK_QUEST_ITEM(QUEST_BOMBERS_NOTEBOOK) ? 1.0f : 0.4f))) {
         NextQuestInSlot(QUEST_BOMBERS_NOTEBOOK);
     }
-    ImGui::SeparatorText("Heart Pieces");
+    UIWidgets::SeparatorText("Heart Pieces");
     int32_t pohCount = (gSaveContext.save.saveInfo.inventory.questItems & 0xF0000000) >> 28;
     UIWidgets::PushStyleCombobox(UIWidgets::Colors::Red);
     if (ImGui::BeginCombo("##PoHcount", std::to_string(pohCount).c_str())) {
@@ -1347,7 +1347,7 @@ void DrawQuestStatusTab() {
     ImGui::EndChild();
     ImGui::SameLine();
     ImGui::BeginChild("rightColumn", ImVec2(0, 0));
-    ImGui::SeparatorText("Gold Skulltula Tokens");
+    UIWidgets::SeparatorText("Gold Skulltula Tokens");
     int OceanSkullTokens = Inventory_GetSkullTokenCount(SCENE_KINDAN2);
     int SwampSkullTokens = Inventory_GetSkullTokenCount(SCENE_KINSTA1);
     UIWidgets::PushStyleSlider();

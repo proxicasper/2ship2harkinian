@@ -252,7 +252,7 @@ void HudEditorWindow::DrawElement() {
 
     for (int i = HUD_EDITOR_ELEMENT_B; i < HUD_EDITOR_ELEMENT_MAX; i++) {
         ImGui::PushID(hudEditorElements[i].name);
-        ImGui::SeparatorText(hudEditorElements[i].name);
+        UIWidgets::SeparatorText(hudEditorElements[i].name);
 
         // Color picker - only enabled if this element has a cosmetic counterpart
         bool hasCosmeticMapping = hudEditorElements[i].cosmeticOptionId != nullptr;
