@@ -4,11 +4,21 @@
 #include <unordered_map>
 #include <vector>
 #include <string>
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <nlohmann/json.hpp>
 #include <fast/PostFx.h>
 #include <libultraship/bridge/consolevariablebridge.h>
 #include "2s2h/BenGui/BenMenu.h"
 #include "2s2h/BenGui/MenuTypes.h"
 #include "2s2h/BenGui/UIWidgets.hpp"
+#include "2s2h/BenGui/BenGui.hpp"
+#include "2s2h/BenPort.h"
+#include "TitleFonts.h"
+#include <libultraship/libultraship.h>
+#include <ship/window/gui/GameOverlay.h>
+#include <SDL2/SDL.h>
 
 extern "C" {
 #include "macros.h"
@@ -143,6 +153,185 @@ const float kMixerHues[8] = { 0.0f, 30.0f, 60.0f, 120.0f, 180.0f, 240.0f, 270.0f
 const char* const kMixerCVars[3][8] = { MIXER_CVARS("Hue"), MIXER_CVARS("Saturation"), MIXER_CVARS("Luminance") };
 #undef MIXER_CVARS
 
+const char* const kAdjustmentCVars[] = {
+    CVAR_FX("Exposure"), CVAR_FX("Contrast"),    CVAR_FX("AdjustHighlights"), CVAR_FX("Shadows"),
+    CVAR_FX("Whites"),   CVAR_FX("Blacks"),      CVAR_FX("Temperature"),      CVAR_FX("Tint"),
+    CVAR_FX("Vibrance"), CVAR_FX("AdjustSaturation"),
+};
+
+// ---- Presets (named "looks" in the code) ----
+// A preset is a base: optionally Casper's tuned colour grade, plus Light / Colour / Colour Mixer
+// values. It never switches Bloom, Ambient Occlusion or Distance Haze: those stay separate.
+// One preset is active at a time (scaled by Preset Strength); the menu sliders are the player's own
+// tweaks, kept separately and added on top. Player presets are JSON files in the "presets" folder.
+struct Look {
+    std::string name;
+    std::string description;
+    bool builtIn = false;
+    float grade = 0.0f;                           // how much of Casper's grade, 0..1
+    std::unordered_map<std::string, float> values; // slider CVar -> value, in menu units
+    std::string file;
+};
+
+const char* const kNoLook = "None";
+const char* const kCaspersLook = "Casper's Preset";
+
+// Every slider a look stores: Light and Colour, then the colour mixer.
+std::vector<const char*> LookSliderCVars() {
+    std::vector<const char*> cvars(std::begin(kAdjustmentCVars), std::end(kAdjustmentCVars));
+    for (const auto& kind : kMixerCVars) {
+        cvars.insert(cvars.end(), std::begin(kind), std::end(kind));
+    }
+    return cvars;
+}
+
+std::filesystem::path LooksFolder() {
+    const std::filesystem::path folder = Ship::Context::GetPathRelativeToAppDirectory("presets", appShortName);
+    // Earlier builds kept them in "looks": move that folder over once.
+    const std::filesystem::path old = Ship::Context::GetPathRelativeToAppDirectory("looks", appShortName);
+    std::error_code ec;
+    if (!std::filesystem::exists(folder, ec) && std::filesystem::is_directory(old, ec)) {
+        std::filesystem::rename(old, folder, ec);
+    }
+    return folder;
+}
+
+std::vector<Look>& Looks() {
+    static std::vector<Look> sLooks;
+    return sLooks;
+}
+
+void LoadLooks() {
+    std::vector<Look>& looks = Looks();
+    looks.clear();
+    looks.push_back({ kNoLook, "No preset: only your own Light, Colour and Colour Mixer settings.", true, 0.0f });
+    looks.push_back({ kCaspersLook,
+                      "Casper's colour grade: richer colours, warm light at dusk and dawn, purple shadows at "
+                      "night. Colour only: Bloom, Ambient Occlusion and Distance Haze are switched on "
+                      "separately on Screen Effects. Pairs well with Modern Sky.",
+                      true, 1.0f });
+    std::error_code ec;
+    if (!std::filesystem::is_directory(LooksFolder(), ec)) {
+        return;
+    }
+    std::vector<Look> found;
+    for (const auto& entry : std::filesystem::directory_iterator(LooksFolder(), ec)) {
+        if (entry.path().extension() != ".json") {
+            continue;
+        }
+        try {
+            std::ifstream in(entry.path());
+            nlohmann::json j = nlohmann::json::parse(in);
+            Look look;
+            look.name = j.value("name", entry.path().stem().string());
+            look.grade = std::clamp(j.value("caspersGrade", 0.0f), 0.0f, 1.0f);
+            look.description = look.grade > 0.0f ? "Your saved preset, built on Casper's Preset." : "Your saved preset.";
+            look.file = entry.path().string();
+            if (j.contains("values") && j["values"].is_object()) {
+                for (const char* cvar : LookSliderCVars()) {
+                    const std::string key = cvar + strlen(CVAR_FX(""));
+                    if (j["values"].contains(key) && j["values"][key].is_number()) {
+                        look.values[cvar] = j["values"][key].get<float>();
+                    }
+                }
+            }
+            if (look.name != kNoLook && look.name != kCaspersLook) {
+                found.push_back(look);
+            }
+        } catch (...) {
+            // A broken or hand-edited file is skipped rather than stopping the others loading.
+        }
+    }
+    std::sort(found.begin(), found.end(), [](const Look& a, const Look& b) { return a.name < b.name; });
+    looks.insert(looks.end(), found.begin(), found.end());
+}
+
+const Look& ActiveLook() {
+    if (Looks().empty()) {
+        LoadLooks();
+    }
+    const std::string name = CVarGetString(CVAR_FX("LookPreset"), kNoLook);
+    for (const Look& look : Looks()) {
+        if (look.name == name) {
+            return look;
+        }
+    }
+    return Looks()[0];
+}
+
+// Slider range, for clamping a look's value plus the tweak on top.
+float SliderLimit(const char* cvar) {
+    return strcmp(cvar, CVAR_FX("Exposure")) == 0 ? 3.0f : 100.0f;
+}
+
+// What a slider amounts to right now: the active look's value (times Look Strength) plus the tweak.
+float Combined(const char* cvar) {
+    const Look& look = ActiveLook();
+    const float strength = CVarGetFloat(CVAR_FX("LookStrength"), 1.0f);
+    const auto it = look.values.find(cvar);
+    const float base = it != look.values.end() ? it->second * strength : 0.0f;
+    const float limit = SliderLimit(cvar);
+    return std::clamp(base + CVarGetFloat(cvar, 0.0f), -limit, limit);
+}
+
+// Turns a look name into a safe file name (letters, digits, spaces, - and _ kept).
+std::string LookFileName(const std::string& name) {
+    std::string file;
+    for (char c : name) {
+        file += (isalnum(static_cast<unsigned char>(c)) || c == ' ' || c == '-' || c == '_') ? c : '_';
+    }
+    return file + ".json";
+}
+
+// Saves what is on screen as a look: the active look's grade and values (times its strength)
+// with the tweaks added in. The new look becomes active and the tweaks return to 0, so nothing
+// changes on screen.
+bool SaveLook(const std::string& name) {
+    if (name.empty() || name == kNoLook || name == kCaspersLook) {
+        return false;
+    }
+    const Look& active = ActiveLook();
+    nlohmann::json j;
+    j["name"] = name;
+    j["caspersGrade"] = active.grade * CVarGetFloat(CVAR_FX("LookStrength"), 1.0f);
+    nlohmann::json values = nlohmann::json::object();
+    for (const char* cvar : LookSliderCVars()) {
+        const float v = Combined(cvar);
+        if (v != 0.0f) {
+            values[cvar + strlen(CVAR_FX(""))] = v;
+        }
+    }
+    j["values"] = values;
+    std::error_code ec;
+    std::filesystem::create_directories(LooksFolder(), ec);
+    std::ofstream out(LooksFolder() / LookFileName(name));
+    if (!out) {
+        return false;
+    }
+    out << j.dump(4);
+    out.close();
+    for (const char* cvar : LookSliderCVars()) {
+        CVarClear(cvar);
+    }
+    CVarSetString(CVAR_FX("LookPreset"), name.c_str());
+    CVarSetFloat(CVAR_FX("LookStrength"), 1.0f);
+    CVarSave();
+    LoadLooks();
+    return true;
+}
+
+void DeleteLook(const std::string& name) {
+    for (const Look& look : Looks()) {
+        if (look.name == name && !look.builtIn) {
+            std::error_code ec;
+            std::filesystem::remove(look.file, ec);
+        }
+    }
+    CVarSetString(CVAR_FX("LookPreset"), kNoLook);
+    CVarSave();
+    LoadLooks();
+}
+
 void ReadSettings(Fast::PostFxSettings& s) {
     const Fast::PostFxSettings d; // defaults
     s.bloom = CVarGetInteger(CVAR_FX("Bloom"), 0);
@@ -157,9 +346,10 @@ void ReadSettings(Fast::PostFxSettings& s) {
     s.hazeDistance = CVarGetFloat(CVAR_FX("HazeDistance"), d.hazeDistance);
     s.hazeStart = CVarGetFloat(CVAR_FX("HazeStart"), d.hazeStart);
 
-    // Casper's Look: the tuned grade, scaled as a whole by one dial.
-    s.grading = CVarGetInteger(CVAR_FX("Look"), 0);
-    const float look = CVarGetFloat(CVAR_FX("LookStrength"), 1.0f);
+    // The active look's share of Casper's tuned grade, scaled as a whole by Look Strength.
+    const float look = ActiveLook().grade * CVarGetFloat(CVAR_FX("LookStrength"), 1.0f);
+    s.grading = look > 0.0f;
+    s.modernSky = CVarGetInteger(CVAR_FX("ModernSky"), 0);
     s.saturation = 1.0f + (d.saturation - 1.0f) * look;
     s.warmth = d.warmth * look;
     s.vignette = d.vignette * look;
@@ -171,34 +361,29 @@ void ReadSettings(Fast::PostFxSettings& s) {
     s.goldenHour = look; // weighted by the clock below
     s.night = look;
 
-    // Lightroom-style adjustments (menu values -100..100, exposure in stops).
-    s.exposure = CVarGetFloat(CVAR_FX("Exposure"), 0.0f);
-    s.contrast = CVarGetFloat(CVAR_FX("Contrast"), 0.0f) / 100.0f;
-    s.highlightsAdjust = CVarGetFloat(CVAR_FX("AdjustHighlights"), 0.0f) / 100.0f;
-    s.shadows = CVarGetFloat(CVAR_FX("Shadows"), 0.0f) / 100.0f;
-    s.whites = CVarGetFloat(CVAR_FX("Whites"), 0.0f) / 100.0f;
-    s.blacks = CVarGetFloat(CVAR_FX("Blacks"), 0.0f) / 100.0f;
-    s.temperature = CVarGetFloat(CVAR_FX("Temperature"), 0.0f) / 100.0f;
-    s.tint = CVarGetFloat(CVAR_FX("Tint"), 0.0f) / 100.0f;
-    s.vibrance = CVarGetFloat(CVAR_FX("Vibrance"), 0.0f) / 100.0f;
-    s.saturationAdjust = CVarGetFloat(CVAR_FX("AdjustSaturation"), 0.0f) / 100.0f;
+    // Lightroom-style adjustments (menu values -100..100, exposure in stops): the active look's
+    // values plus the player's tweaks.
+    s.exposure = Combined(CVAR_FX("Exposure"));
+    s.contrast = Combined(CVAR_FX("Contrast")) / 100.0f;
+    s.highlightsAdjust = Combined(CVAR_FX("AdjustHighlights")) / 100.0f;
+    s.shadows = Combined(CVAR_FX("Shadows")) / 100.0f;
+    s.whites = Combined(CVAR_FX("Whites")) / 100.0f;
+    s.blacks = Combined(CVAR_FX("Blacks")) / 100.0f;
+    s.temperature = Combined(CVAR_FX("Temperature")) / 100.0f;
+    s.tint = Combined(CVAR_FX("Tint")) / 100.0f;
+    s.vibrance = Combined(CVAR_FX("Vibrance")) / 100.0f;
+    s.saturationAdjust = Combined(CVAR_FX("AdjustSaturation")) / 100.0f;
     // Like a photo editor: no switch, the adjustments apply as soon as one moves off 0.
     s.adjust = s.exposure != 0.0f || s.contrast != 0.0f || s.highlightsAdjust != 0.0f || s.shadows != 0.0f ||
                s.whites != 0.0f || s.blacks != 0.0f || s.temperature != 0.0f || s.tint != 0.0f ||
                s.vibrance != 0.0f || s.saturationAdjust != 0.0f;
     for (int i = 0; i < 8; i++) {
-        s.mixHue[i] = CVarGetFloat(kMixerCVars[0][i], 0.0f) / 100.0f;
-        s.mixSaturation[i] = CVarGetFloat(kMixerCVars[1][i], 0.0f) / 100.0f;
-        s.mixLuminance[i] = CVarGetFloat(kMixerCVars[2][i], 0.0f) / 100.0f;
+        s.mixHue[i] = Combined(kMixerCVars[0][i]) / 100.0f;
+        s.mixSaturation[i] = Combined(kMixerCVars[1][i]) / 100.0f;
+        s.mixLuminance[i] = Combined(kMixerCVars[2][i]) / 100.0f;
         s.adjust = s.adjust || s.mixHue[i] != 0.0f || s.mixSaturation[i] != 0.0f || s.mixLuminance[i] != 0.0f;
     }
 }
-
-const char* const kAdjustmentCVars[] = {
-    CVAR_FX("Exposure"), CVAR_FX("Contrast"),    CVAR_FX("AdjustHighlights"), CVAR_FX("Shadows"),
-    CVAR_FX("Whites"),   CVAR_FX("Blacks"),      CVAR_FX("Temperature"),      CVAR_FX("Tint"),
-    CVAR_FX("Vibrance"), CVAR_FX("AdjustSaturation"),
-};
 
 } // namespace
 
@@ -213,7 +398,7 @@ extern "C" void ArtistHubEffects_OnWorldDrawn(PlayState* play) {
     float hours = (float)gSaveContext.save.time * (24.0f / 65536.0f);
     float golden = HourWeight(hours, 17.5f, 1.5f);
     float dawn = HourWeight(hours, 6.5f, 1.25f);
-    s.skyAmount = s.grading ? s.goldenHour : 0.0f; // the Look strength, before the clock weights
+    s.skyAmount = s.modernSky ? 1.0f : 0.0f;
     s.goldenHour *= golden > dawn ? golden : dawn;
     s.night *= NightWeight(hours);
 
@@ -257,12 +442,12 @@ extern "C" void ArtistHubEffects_OnWorldDrawn(PlayState* play) {
 
 extern "C" int ArtistHubEffects_DrawsSky(void) {
     const Fast::PostFxSettings& s = Fast::GetPostFxSettings();
-    return (sSkyDrawn || s.skySnapshotFb >= 0) && s.Any() && s.grading && s.skyAmount > 0.0f && s.haveCamera;
+    return (sSkyDrawn || s.skySnapshotFb >= 0) && s.Any() && s.modernSky && s.skyAmount > 0.0f && s.haveCamera;
 }
 
 extern "C" void ArtistHubEffects_OnSkyDrawn(PlayState* play) {
     const Fast::PostFxSettings& s = Fast::GetPostFxSettings();
-    if (!s.Any() || !s.grading || gSaveContext.gameMode != GAMEMODE_NORMAL) {
+    if (!s.Any() || !s.modernSky || gSaveContext.gameMode != GAMEMODE_NORMAL) {
         return;
     }
     if (sSkySnapshotFb == -1) {
@@ -388,6 +573,77 @@ const std::unordered_map<int32_t, const char*> kMixerModes = {
     { MIXER_VIEW_LUMINANCE, "Luminance" },
 };
 
+// Look picker: None, Casper's Look, then the player's saved looks.
+void DrawLookPicker(WidgetInfo& info) {
+    const Look& active = ActiveLook();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Preset");
+    ImGui::SameLine();
+    UIWidgets::PushStyleCombobox(THEME_COLOR);
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    if (ImGui::BeginCombo("##LookPicker", active.name.c_str())) {
+        for (const Look& look : Looks()) {
+            const bool chosen = look.name == active.name;
+            if (ImGui::Selectable(look.name.c_str(), chosen)) {
+                CVarSetString(CVAR_FX("LookPreset"), look.name.c_str());
+                CVarSave();
+            }
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("%s", look.description.c_str());
+            }
+            if (chosen) {
+                ImGui::SetItemDefaultFocus();
+            }
+        }
+        ImGui::EndCombo();
+    }
+    UIWidgets::PopStyleCombobox();
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("%s\n\nYour Light, Colour and Colour Mixer sliders add on top of the preset.",
+                          active.description.c_str());
+    }
+}
+
+// Save the current picture as a look (name box + Save), and delete the active look if it's the
+// player's own.
+void DrawLookSaving(WidgetInfo& info) {
+    static char sName[48] = "";
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const char* saveLabel = "Save Preset";
+    const float saveW = ImGui::CalcTextSize(saveLabel).x + 20.0f;
+    UIWidgets::PushStyleInput(THEME_COLOR);
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - saveW - style.ItemSpacing.x);
+    ImGui::InputTextWithHint("##LookName", "Name your preset", sName, sizeof(sName));
+    UIWidgets::PopStyleInput();
+    std::string name = sName;
+    name.erase(0, name.find_first_not_of(' '));
+    name.erase(name.find_last_not_of(' ') + 1);
+    const bool reserved = name == kNoLook || name == kCaspersLook;
+    ImGui::SameLine();
+    UIWidgets::ButtonOptions saveOptions = UIWidgets::ButtonOptions().Size(UIWidgets::Sizes::Inline).Color(THEME_COLOR);
+    saveOptions.disabled = name.empty() || reserved;
+    saveOptions.disabledTooltip = reserved ? "That name belongs to a built-in preset." : "Type a name for your preset first.";
+    saveOptions.tooltip = "Saves what you see now (the preset plus your slider changes) as a new preset and switches "
+                          "to it. Saving with the name of one of your presets replaces it.";
+    if (UIWidgets::Button(saveLabel, saveOptions) && SaveLook(name)) {
+        sName[0] = '\0';
+    }
+
+    const Look& active = ActiveLook();
+    if (!active.builtIn) {
+        static std::string sDeleteLabel;
+        sDeleteLabel = "Delete \"" + active.name + "\"";
+        UIWidgets::ButtonOptions deleteOptions =
+            UIWidgets::ButtonOptions().Color(UIWidgets::Colors::Red).Tooltip("Deletes this preset's file.");
+        if (UIWidgets::Button(sDeleteLabel.c_str(), deleteOptions)) {
+            static std::string sToDelete;
+            sToDelete = active.name;
+            BenGui::RegisterPopup("Delete Preset", "Delete the preset \"" + sToDelete + "\"? This can't be undone.",
+                                  "Delete", "Cancel", []() { DeleteLook(sToDelete); }, nullptr, true);
+        }
+    }
+}
+
 // Row of 8 colour dots choosing the colour shown in the Colour view. The chosen dot is filled
 // with a light ring around it (the others are outlines), so the choice doesn't rely on colour.
 void DrawMixerColourDots(WidgetInfo& info) {
@@ -426,6 +682,242 @@ void DrawMixerColourDots(WidgetInfo& info) {
             dl->AddCircle(c, r, col, 0, 2.5f);
         }
         ImGui::PopID();
+    }
+}
+
+// ---- Title Cards ----
+static std::shared_ptr<Ship::GameOverlay> Overlay() {
+    auto gui = Ship::Context::GetRawInstance()->GetWindow()->GetGui();
+    return gui == nullptr ? nullptr : gui->GetGameOverlay();
+}
+
+// Font dropdown (each name shown in its own font) and a preview of an area title.
+void DrawTitleFontPicker(WidgetInfo& info) {
+    const TitleFonts::Entry& active = TitleFonts::Active();
+    const float em = ImGui::GetFontSize();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Title Card Font");
+    ImGui::SameLine();
+    UIWidgets::PushStyleCombobox(THEME_COLOR);
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    if (ImGui::BeginCombo("##TitleCardFont", active.label.c_str())) {
+        for (const TitleFonts::Entry& entry : TitleFonts::Entries()) {
+            const bool chosen = entry.id == active.id;
+            ImGui::PushID(entry.id.c_str());
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            if (ImGui::Selectable("##font", chosen, 0, ImVec2(0.0f, em * 1.5f))) {
+                CVarSetString(TitleFonts::kCVar, entry.id.c_str());
+                CVarSave();
+            }
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("%s", entry.overlayKey.empty()
+                                            ? "The game's own title card, with its banner."
+                                            : (entry.id.rfind("file:", 0) == 0 ? entry.id.substr(5).c_str()
+                                                                               : "Built in."));
+            }
+            // Each name in its own font (the game's letters are sized by cell, so drawn a bit larger).
+            const ImVec2 textAt(at.x + ImGui::GetStyle().FramePadding.x, at.y + em * 0.15f);
+            auto overlay = Overlay();
+            if (overlay != nullptr && overlay->HasFont(entry.overlayKey)) {
+                Ship::TextStyle plain;
+                plain.color = ImGui::GetStyleColorVec4(ImGuiCol_Text);
+                const bool bitmap = overlay->IsBitmapFont(entry.overlayKey);
+                overlay->DrawStyledLine(ImGui::GetWindowDrawList(), entry.overlayKey, em * (bitmap ? 1.3f : 1.15f),
+                                        ImVec2(textAt.x, textAt.y - (bitmap ? em * 0.1f : 0.0f)), entry.label,
+                                        plain);
+            } else {
+                ImGui::GetWindowDrawList()->AddText(textAt, ImGui::GetColorU32(ImGuiCol_Text), entry.label.c_str());
+            }
+            if (chosen) {
+                ImGui::SetItemDefaultFocus();
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndCombo();
+    }
+    UIWidgets::PopStyleCombobox();
+
+    // Preview: the day announcement in the chosen font and Text Style, on a dark panel.
+    const float width = ImGui::GetContentRegionAvail().x;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    auto overlay = Overlay();
+    const std::string& font = active.overlayKey;
+    if (overlay == nullptr || !overlay->HasFont(font)) {
+        const float height = em * 3.4f;
+        const ImVec2 min = ImGui::GetCursorScreenPos();
+        draw->AddRectFilled(min, ImVec2(min.x + width, min.y + height), IM_COL32(16, 18, 28, 255),
+                            ImGui::GetStyle().FrameRounding);
+        const char* text = "The game draws its own title card";
+        const ImVec2 textSize = ImGui::CalcTextSize(text);
+        draw->AddText(ImVec2(min.x + (width - textSize.x) * 0.5f, min.y + (height - textSize.y) * 0.5f),
+                      IM_COL32(255, 255, 255, 255), text);
+        ImGui::Dummy(ImVec2(width, height));
+        return;
+    }
+    const Ship::TextStyle style = TitleFonts::ReadStyle(TitleFonts::kTitleStyle);
+    const char* lines[] = { "Dawn of", "The First Day" };
+    float size = overlay->IsBitmapFont(font) ? em * 2.4f : em * 2.0f;
+    float widest = 0.0f;
+    for (const char* line : lines) {
+        widest = std::max(widest, overlay->MeasureStyledLine(font, size, line, style));
+    }
+    if (widest > width - em * 2.0f) { // keep wide fonts and big tracking inside the panel
+        size *= (width - em * 2.0f) / widest;
+    }
+    const float lineH = size * style.leading;
+    const float blockH = lineH + size;
+    // The banner at the same scale as the text: the preview stands for a screen this many pixels tall.
+    const TitleFonts::BannerImage& banner = TitleFonts::ActiveBannerImage();
+    const float screenH = size / (overlay->IsBitmapFont(font) ? 12.0f / 240.0f : 0.065f);
+    const float k = CVarGetFloat("gArtistHub.TitleCards.BannerSize", 100.0f) / 100.0f * screenH / 1080.0f;
+    const ImVec2 bannerSize(banner.width * k, banner.height * k);
+    const ImVec2 bannerOffset(CVarGetFloat("gArtistHub.TitleCards.BannerOffsetX", 0.0f) / 1000.0f * screenH,
+                              CVarGetFloat("gArtistHub.TitleCards.BannerOffsetY", 0.0f) / 1000.0f * screenH);
+    // Room for leading, baseline, shadow and banner without leaving the panel.
+    float height = std::max(em * 4.0f, blockH + em * 1.5f);
+    if (banner.texture != nullptr) {
+        height = std::min(std::max(height, bannerSize.y + std::abs(bannerOffset.y) * 2.0f + em), em * 14.0f);
+    }
+    const ImVec2 min = ImGui::GetCursorScreenPos();
+    draw->AddRectFilled(min, ImVec2(min.x + width, min.y + height), IM_COL32(16, 18, 28, 255),
+                        ImGui::GetStyle().FrameRounding);
+    draw->PushClipRect(min, ImVec2(min.x + width, min.y + height), true);
+    float y = min.y + (height - blockH) * 0.5f;
+    if (banner.texture != nullptr) {
+        const ImVec2 c(min.x + width * 0.5f + bannerOffset.x,
+                       y + blockH * 0.5f + bannerOffset.y);
+        draw->AddImage(banner.texture, ImVec2(c.x - bannerSize.x * 0.5f, c.y - bannerSize.y * 0.5f),
+                       ImVec2(c.x + bannerSize.x * 0.5f, c.y + bannerSize.y * 0.5f));
+    } else if (TitleFonts::ActiveBanner() == TitleFonts::kGameBanner) {
+        // A stand-in for the game's purple banner strip.
+        const float stripH = size * 2.3f;
+        const float cy = y + blockH * 0.5f;
+        draw->AddRectFilledMultiColor(ImVec2(min.x, cy - stripH * 0.5f), ImVec2(min.x + width, cy + stripH * 0.5f),
+                                      IM_COL32(140, 40, 160, 0), IM_COL32(140, 40, 160, 200),
+                                      IM_COL32(140, 40, 160, 200), IM_COL32(140, 40, 160, 0));
+    }
+    for (const char* line : lines) {
+        const float w = overlay->MeasureStyledLine(font, size, line, style);
+        overlay->DrawStyledLine(draw, font, size, ImVec2(min.x + (width - w) * 0.5f, y), line, style);
+        y += lineH;
+    }
+    draw->PopClipRect();
+    ImGui::Dummy(ImVec2(width, height));
+}
+
+// Banner dropdown: the game's banner, none, or a picture from the banners folder.
+void DrawBannerPicker(WidgetInfo& info) {
+    const std::string active = TitleFonts::ActiveBanner();
+    std::string activeLabel = active;
+    for (const auto& b : TitleFonts::Banners()) {
+        if (b.id == active) {
+            activeLabel = b.label;
+        }
+    }
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Banner");
+    ImGui::SameLine();
+    UIWidgets::PushStyleCombobox(THEME_COLOR);
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    if (ImGui::BeginCombo("##TitleBanner", activeLabel.c_str())) {
+        for (const auto& b : TitleFonts::Banners()) {
+            const bool chosen = b.id == active;
+            if (ImGui::Selectable(b.label.c_str(), chosen)) {
+                CVarSetString(TitleFonts::kBannerCVar, b.id.c_str());
+                CVarSave();
+            }
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("%s", b.id == TitleFonts::kGameBanner ? "The game's purple banner."
+                                        : b.id == TitleFonts::kNoBanner ? "No banner: just the text."
+                                                                        : b.id.substr(5).c_str());
+            }
+            if (chosen) {
+                ImGui::SetItemDefaultFocus();
+            }
+        }
+        ImGui::EndCombo();
+    }
+    UIWidgets::PopStyleCombobox();
+    const std::string& error = TitleFonts::ActiveBannerImage().error;
+    if (!error.empty()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.84f, 0.45f, 1.0f));
+        ImGui::TextWrapped("Can't use this picture: %s", error.c_str());
+        ImGui::PopStyleColor();
+    }
+}
+
+void DrawBannerNotes(WidgetInfo& info) {
+    ImGui::TextWrapped("Put PNG pictures in the banners folder (up to %d px on each side). A picture keeps its own "
+                       "shape and is centred on the title text. It's sized for a 1080-pixel-tall screen, so "
+                       "1920\xC3\x97" "200 spans a widescreen. Saving the file updates it in the game.",
+                       TitleFonts::kMaxBannerSide);
+}
+
+// Banner Size/Offset only mean something for a picture.
+void BannerPictureOnly(WidgetInfo& info) {
+    if (TitleFonts::ActiveBanner().rfind("file:", 0) != 0) {
+        info.options->disabled = true;
+        info.options->disabledTooltip = "Choose a picture as the Banner to change this.";
+    }
+}
+
+// Text colour pickers, keyed by the widget's CVar.
+void DrawStyleColour(WidgetInfo& info) {
+    const bool isShadow = strstr(info.cVar, "ShadowColour") != nullptr;
+    const std::string shadowCvar = std::string(TitleFonts::kTitleStyle) + ".Shadow";
+    const bool off = isShadow && !CVarGetInteger(shadowCvar.c_str(), 0);
+    ImGui::BeginDisabled(off);
+    UIWidgets::CVarColorPicker(isShadow ? "Shadow Colour" : "Text Colour", info.cVar,
+                               isShadow ? Color_RGBA8{ 0, 0, 0, 190 } : Color_RGBA8{ 255, 255, 255, 255 }, true);
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+        ImGui::SetTooltip("%s", off ? "Turn on Shadow to change this."
+                                    : (isShadow ? "Colour and opacity of the shadow."
+                                                : "Colour and opacity of the letters."));
+    }
+}
+
+// A text-style slider in whole menu units (percent or thousandths of an em).
+void StyleSlider(WidgetPath& path, const char* label, const char* cvar, float min, float max, float def,
+                 const char* format, const char* tooltip, const char* switchCvar = nullptr) {
+    auto& widget = BenGui::mBenMenu->AddWidget(path, label, WIDGET_CVAR_SLIDER_FLOAT)
+                       .CVar(cvar)
+                       .Options(FloatSliderOptions()
+                                    .Min(min)
+                                    .Max(max)
+                                    .DefaultValue(def)
+                                    .Step(1.0f)
+                                    .Format(format)
+                                    .Tooltip(tooltip));
+    if (switchCvar != nullptr) {
+        SectionSwitches()[cvar] = { switchCvar, "Turn on Shadow to change this." };
+        widget.PreFunc([](WidgetInfo& info) {
+            const auto& [switchCvar, offTooltip] = SectionSwitches().at(info.cVar);
+            if (!CVarGetInteger(switchCvar, 0)) {
+                info.options->disabled = true;
+                info.options->disabledTooltip = offTooltip;
+            }
+        });
+    }
+}
+
+// Where to put fonts, and what happened to the ones found there.
+void DrawTitleFontFolder(WidgetInfo& info) {
+    ImGui::TextWrapped("Put .ttf or .otf font files in the fonts folder, then restart the game. Up to %d fonts "
+                       "are loaded.",
+                       (int)TitleFonts::kMaxFonts);
+    const std::vector<std::string> fresh = TitleFonts::NewFiles();
+    if (!fresh.empty()) {
+        std::string names;
+        for (const auto& name : fresh) {
+            names += (names.empty() ? "" : ", ") + name;
+        }
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.84f, 0.45f, 1.0f));
+        ImGui::TextWrapped("New fonts found: restart the game to use them (%s).", names.c_str());
+        ImGui::PopStyleColor();
+    }
+    for (const auto& skipped : TitleFonts::Skipped()) {
+        ImGui::TextWrapped("Not loaded: %s", skipped.c_str());
     }
 }
 
@@ -470,12 +962,42 @@ void RegisterEffectsMenu() {
     // Colour: the finished look, then photo-editor adjustments grouped like Lightroom's.
     menu->AddSidebarEntry("Artist Hub", "Colour", 3);
     path = { "Artist Hub", "Colour", SECTION_COLUMN_1 };
-    Checkbox(path, "Casper's Look", CVAR_FX("Look"),
-             "A finished colour grade: richer colours, warm light at dusk and dawn, purple shadows at night. "
-             "Also replaces the sky with a more modern, appealing one: smooth colours through the day, "
-             "drifting clouds and a bright sun.");
-    Slider(path, "Look Strength", CVAR_FX("LookStrength"), 0.0f, 1.0f, 1.0f, "How much of the look to apply.", CVAR_FX("Look"),
-           "Turn on Casper's Look to change this.");
+    // Earlier builds had a Casper's Look switch whose sky came with it: carry both over once.
+    if (CVarGetString(CVAR_FX("LookPreset"), nullptr) == nullptr) {
+        const bool hadLook = CVarGetInteger(CVAR_FX("Look"), 0) != 0;
+        CVarSetString(CVAR_FX("LookPreset"), hadLook ? kCaspersLook : kNoLook);
+        if (hadLook && CVarGetInteger(CVAR_FX("ModernSky"), -1) == -1) {
+            CVarSetInteger(CVAR_FX("ModernSky"), 1);
+        }
+        CVarSave();
+    }
+    // The built-in was called "Casper's Look" before presets were renamed.
+    if (std::string(CVarGetString(CVAR_FX("LookPreset"), "")) == "Casper's Look") {
+        CVarSetString(CVAR_FX("LookPreset"), kCaspersLook);
+    }
+    menu->AddWidget(path, "Preset", WIDGET_SEPARATOR_TEXT);
+    menu->AddWidget(path, "Preset Picker", WIDGET_CUSTOM).CustomFunction(DrawLookPicker).HideInSearch(true);
+    menu->AddWidget(path, "Preset Strength", WIDGET_CVAR_SLIDER_FLOAT)
+        .CVar(CVAR_FX("LookStrength"))
+        .PreFunc([](WidgetInfo& info) {
+            if (ActiveLook().name == kNoLook) {
+                info.options->disabled = true;
+                info.options->disabledTooltip = "Choose a preset to change this.";
+            }
+        })
+        .Options(FloatSliderOptions()
+                     .Min(0.0f)
+                     .Max(1.0f)
+                     .DefaultValue(1.0f)
+                     .Step(0.01f)
+                     .Format("%.2f")
+                     .Tooltip("How much of the preset to apply: its colour grade and its slider values."));
+    menu->AddWidget(path, "Preset Saving", WIDGET_CUSTOM).CustomFunction(DrawLookSaving).HideInSearch(true);
+    menu->AddWidget(path, "Modern Sky", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_FX("ModernSky"))
+        .Options(CheckboxOptions().DefaultValue(false).Tooltip(
+            "Replaces the sky with a more modern, appealing one: smooth colours through the day, drifting "
+            "clouds, a bright sun and stars at night. Works with any preset, or none."));
     menu->AddWidget(path, "Colour", WIDGET_SEPARATOR_TEXT);
     const std::vector<ImVec4> greyToColour = GreyToSpectrum();
     Adjustment(path, "Temperature", CVAR_FX("Temperature"), "Above 0: warmer (orange). Below 0: cooler (blue).",
@@ -512,7 +1034,8 @@ void RegisterEffectsMenu() {
             }
             CVarSave();
         })
-        .Options(ButtonOptions().Tooltip("Sets every Light and Colour slider back to 0."));
+        .Options(ButtonOptions().Tooltip(
+            "Sets every Light and Colour slider back to 0 (the preset's own values stay)."));
 
     // Colour mixer: choose hue, saturation or luminance, then one slider per colour band.
     path.column = SECTION_COLUMN_3;
@@ -571,21 +1094,86 @@ void RegisterEffectsMenu() {
             }
             CVarSave();
         })
-        .Options(ButtonOptions().Tooltip("Sets every colour's hue, saturation and luminance back to 0."));
+        .Options(ButtonOptions().Tooltip(
+            "Sets every colour's hue, saturation and luminance back to 0 (the preset's own values stay)."));
 
     // Title cards.
-    menu->AddSidebarEntry("Artist Hub", "Title Cards", 1);
+    menu->AddSidebarEntry("Artist Hub", "Title Cards", 2);
     path = { "Artist Hub", "Title Cards", SECTION_COLUMN_1 };
-    menu->AddWidget(path, "Hylia Serif Title Cards", WIDGET_CVAR_CHECKBOX)
-        .CVar("gArtistHub.TitleCards.HyliaSerif")
-        .Options(CheckboxOptions()
-                     .Tooltip("Area names and \"Dawn of the First Day\" in the Hylia Serif font. Needs the font: put "
-                              "HyliaSerifBeta-Regular.otf in a fonts folder next to the game (or in a mod at "
-                              "fonts/HyliaSerifBeta-Regular.otf) and restart.")
-                     .DefaultValue(true));
-    menu->AddWidget(path, "Hide Title Banner", WIDGET_CVAR_CHECKBOX)
-        .CVar("gArtistHub.TitleCards.HideBanner")
-        .Options(CheckboxOptions().Tooltip("No purple banner behind Hylia Serif title cards.").DefaultValue(true));
+    menu->AddWidget(path, "Font", WIDGET_SEPARATOR_TEXT);
+    menu->AddWidget(path, "Title Card Font", WIDGET_CUSTOM).CustomFunction(DrawTitleFontPicker);
+    menu->AddWidget(path, "Open Fonts Folder", WIDGET_BUTTON)
+        .Callback([](WidgetInfo& info) {
+            const std::string folder = std::filesystem::absolute(TitleFonts::Folder()).string();
+            SDL_OpenURL(("file:///" + folder).c_str());
+        })
+        .Options(ButtonOptions().Tooltip("Opens the folder your own title card fonts go in."));
+    menu->AddWidget(path, "Font Folder Notes", WIDGET_CUSTOM).CustomFunction(DrawTitleFontFolder).HideInSearch(true);
+
+    menu->AddWidget(path, "Banner", WIDGET_SEPARATOR_TEXT);
+    menu->AddWidget(path, "Title Banner", WIDGET_CUSTOM).CustomFunction(DrawBannerPicker);
+    menu->AddWidget(path, "Banner Size", WIDGET_CVAR_SLIDER_FLOAT)
+        .CVar("gArtistHub.TitleCards.BannerSize")
+        .PreFunc(BannerPictureOnly)
+        .Options(FloatSliderOptions().Min(10.0f).Max(400.0f).DefaultValue(100.0f).Step(1.0f).Format("%.0f%%").Tooltip(
+            "Scales the picture, keeping its shape. 100% is its pixel size on a 1080-pixel-tall screen."));
+    menu->AddWidget(path, "Banner Offset X", WIDGET_CVAR_SLIDER_FLOAT)
+        .CVar("gArtistHub.TitleCards.BannerOffsetX")
+        .PreFunc(BannerPictureOnly)
+        .Options(FloatSliderOptions().Min(-500.0f).Max(500.0f).DefaultValue(0.0f).Step(1.0f).Format("%.0f").Tooltip(
+            "Moves the picture right (positive) or left from the text's centre, in thousandths of the screen "
+            "height. Handy for speech-bubble tails."));
+    menu->AddWidget(path, "Banner Offset Y", WIDGET_CVAR_SLIDER_FLOAT)
+        .CVar("gArtistHub.TitleCards.BannerOffsetY")
+        .PreFunc(BannerPictureOnly)
+        .Options(FloatSliderOptions().Min(-500.0f).Max(500.0f).DefaultValue(0.0f).Step(1.0f).Format("%.0f").Tooltip(
+            "Moves the picture down (positive) or up from the text's centre, in thousandths of the screen height."));
+    menu->AddWidget(path, "Open Banners Folder", WIDGET_BUTTON)
+        .Callback([](WidgetInfo& info) {
+            const std::string folder = std::filesystem::absolute(TitleFonts::BannerFolder()).string();
+            SDL_OpenURL(("file:///" + folder).c_str());
+        })
+        .Options(ButtonOptions().Tooltip("Opens the folder your banner pictures go in."));
+    menu->AddWidget(path, "Banner Notes", WIDGET_CUSTOM).CustomFunction(DrawBannerNotes).HideInSearch(true);
+
+    // Text Style: how the chosen font is drawn (not used by the game's own title card).
+    path.column = SECTION_COLUMN_2;
+    menu->AddWidget(path, "Text Style", WIDGET_SEPARATOR_TEXT);
+    menu->AddWidget(path, "Text Colour", WIDGET_CUSTOM)
+        .CVar("gArtistHub.TitleCards.Style.Colour")
+        .CustomFunction(DrawStyleColour);
+    StyleSlider(path, "Kerning", "gArtistHub.TitleCards.Style.Kerning", 0.0f, 200.0f, 100.0f, "%.0f%%",
+                "How much of the font's own spacing between letter pairs (like \"AV\") to use. 100% is the "
+                "font as designed, 0% turns it off. Fonts without kerning data don't change.");
+    StyleSlider(path, "Tracking", "gArtistHub.TitleCards.Style.Tracking", -200.0f, 500.0f, 0.0f, "%.0f",
+                "Even space added between every letter, in thousandths of the font size. Negative tightens.");
+    StyleSlider(path, "Leading", "gArtistHub.TitleCards.Style.Leading", 50.0f, 250.0f, 100.0f, "%.0f%%",
+                "Space from one line to the next, like \"Dawn of\" to \"The First Day\". 100% is the font's "
+                "own line height.");
+    StyleSlider(path, "Baseline", "gArtistHub.TitleCards.Style.Baseline", -500.0f, 500.0f, 0.0f, "%.0f",
+                "Moves the text up (positive) or down (negative), in thousandths of the font size. Handy for "
+                "fonts that sit too high or low.");
+    Checkbox(path, "Shadow", "gArtistHub.TitleCards.Style.Shadow", "A shadow behind the letters.");
+    menu->AddWidget(path, "Shadow Colour", WIDGET_CUSTOM)
+        .CVar("gArtistHub.TitleCards.Style.ShadowColour")
+        .CustomFunction(DrawStyleColour);
+    StyleSlider(path, "Shadow Distance", "gArtistHub.TitleCards.Style.ShadowDistance", 0.0f, 300.0f, 50.0f, "%.0f",
+                "How far the shadow falls from the letters, in thousandths of the font size.",
+                "gArtistHub.TitleCards.Style.Shadow");
+    StyleSlider(path, "Shadow Angle", "gArtistHub.TitleCards.Style.ShadowAngle", 0.0f, 359.0f, 45.0f,
+                "%.0f\xC2\xB0", "Direction the shadow falls: 0 is right, 90 is down, 180 is left, 270 is up.",
+                "gArtistHub.TitleCards.Style.Shadow");
+    StyleSlider(path, "Shadow Softness", "gArtistHub.TitleCards.Style.ShadowSoftness", 0.0f, 200.0f, 0.0f, "%.0f",
+                "Blurs the shadow's edges. 0 is a sharp shadow.", "gArtistHub.TitleCards.Style.Shadow");
+    menu->AddWidget(path, "Reset Text Style", WIDGET_BUTTON)
+        .Callback([](WidgetInfo& info) {
+            for (const char* name : { "Colour", "Kerning", "Tracking", "Leading", "Baseline", "Shadow",
+                                      "ShadowColour", "ShadowDistance", "ShadowAngle", "ShadowSoftness" }) {
+                CVarClear((std::string(TitleFonts::kTitleStyle) + "." + name).c_str());
+            }
+            CVarSave();
+        })
+        .Options(ButtonOptions().Tooltip("Puts every Text Style setting back to its default."));
 }
 
 RegisterMenuInitFunc sInitEffectsMenu(RegisterEffectsMenu);

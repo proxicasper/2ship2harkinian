@@ -68,6 +68,7 @@ CrowdControl* CrowdControl::Instance;
 #include "2s2h/ShipUtils.h"
 #include "2s2h/ShipInit.hpp"
 #include "2s2h/PresetManager/PresetManager.h"
+#include "2s2h/ArtistHub/TitleFonts.h"
 #include "2s2h/config/ConfigUpdaters.h"
 
 // Resource Types/Factories
@@ -183,8 +184,8 @@ OTRGlobals::OTRGlobals() {
         auto overlay = context->GetRawInstance()->GetWindow()->GetGui()->GetGameOverlay();
         overlay->LoadFont("Press Start 2P", 12.0f, "fonts/PressStart2P-Regular.ttf");
         overlay->LoadFont("Fipps", 32.0f, "fonts/Fipps-Regular.otf");
-        // Hylia Serif for scene title cards (see fonts/HyliaSerif-NOTICE.txt).
-        overlay->LoadFont("Hylia Serif", 96.0f, "fonts/HyliaSerifBeta-Regular.otf");
+        // Title card fonts: Hylia Serif and the player's own (Artist Hub > Title Cards).
+        TitleFonts::LoadAll(*overlay);
         overlay->SetCurrentFont(CVarGetString(CVAR_GAME_OVERLAY_FONT, "Press Start 2P"));
 
         fontMono = CreateFontWithSize(16.0f, "fonts/LiberationMono-Regular.ttf");
@@ -2303,7 +2304,7 @@ extern "C" int AudioPlayer_GetDesiredBuffered(void) {
     return AudioPlayerGetDesiredBuffered();
 }
 
-// Scene title cards in Hylia Serif (Artist Hub). Called from z_message.c.
+// Scene title cards in the Artist Hub font (TitleFonts). Called from z_message.c.
 static std::shared_ptr<Ship::GameOverlay> TitleCardOverlay() {
     auto gui = Ship::Context::GetRawInstance()->GetWindow()->GetGui();
     return gui == nullptr ? nullptr : gui->GetGameOverlay();
@@ -2311,12 +2312,13 @@ static std::shared_ptr<Ship::GameOverlay> TitleCardOverlay() {
 
 extern "C" s32 OTR_TitleCard_UseFont(void) {
     auto overlay = TitleCardOverlay();
-    return overlay != nullptr && CVarGetInteger("gArtistHub.TitleCards.HyliaSerif", 1) &&
-           overlay->HasFont("Hylia Serif");
+    const std::string& key = TitleFonts::Active().overlayKey;
+    return overlay != nullptr && !key.empty() && overlay->HasFont(key);
 }
 
 extern "C" s32 OTR_TitleCard_HideBanner(void) {
-    return OTR_TitleCard_UseFont() && CVarGetInteger("gArtistHub.TitleCards.HideBanner", 1);
+    // Off for None and for pictures (those are drawn by the overlay instead).
+    return TitleFonts::ActiveBanner() != TitleFonts::kGameBanner;
 }
 
 extern "C" s32 OTR_TitleCard_Set(const char* text, f32 alpha, s32 centered) {
@@ -2324,7 +2326,13 @@ extern "C" s32 OTR_TitleCard_Set(const char* text, f32 alpha, s32 centered) {
     if (overlay == nullptr || !OTR_TitleCard_UseFont()) {
         return 0;
     }
-    return overlay->SetTitleCard("Hylia Serif", text, alpha, centered != 0) ? 1 : 0;
+    overlay->SetTitleCardStyle(TitleFonts::ReadStyle(TitleFonts::kTitleStyle));
+    const TitleFonts::BannerImage& banner = TitleFonts::ActiveBannerImage();
+    overlay->SetTitleCardBanner(banner.texture, ImVec2(banner.width, banner.height),
+                                CVarGetFloat("gArtistHub.TitleCards.BannerSize", 100.0f) / 100.0f,
+                                ImVec2(CVarGetFloat("gArtistHub.TitleCards.BannerOffsetX", 0.0f) / 1000.0f,
+                                       CVarGetFloat("gArtistHub.TitleCards.BannerOffsetY", 0.0f) / 1000.0f));
+    return overlay->SetTitleCard(TitleFonts::Active().overlayKey, text, alpha, centered != 0) ? 1 : 0;
 }
 
 extern "C" void AudioPlayer_Play(const uint8_t* buf, uint32_t len) {

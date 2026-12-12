@@ -4,6 +4,28 @@
 #include <string>
 #include "UIWidgets.hpp"
 #include "BenGui.hpp"
+#include "BenPort.h"
+#include <algorithm>
+
+// Same font and size as the menu's pages (Settings > Accessibility > Menu Text Size), so a popup
+// is never smaller than the text around it. Returns whether a font was pushed.
+static bool PushModalFont() {
+    ImFont* normal = OTRGlobals::Instance->fontMonoLarger;
+    ImFont* big = OTRGlobals::Instance->fontMonoLargerBig;
+    if (normal == nullptr) {
+        return false;
+    }
+    const float textScale = std::clamp(CVarGetInteger("gSettings.Menu.TextScale", 100), 80, 200) / 100.0f;
+    ImFont* font = normal;
+    if (big != nullptr && textScale > 1.25f) {
+        big->Scale = textScale * 0.5f;
+        font = big;
+    } else {
+        normal->Scale = textScale;
+    }
+    ImGui::PushFont(font);
+    return true;
+}
 
 struct BenModal {
     std::string title_;
@@ -12,6 +34,7 @@ struct BenModal {
     std::string button2_;
     std::function<void()> button1callback_;
     std::function<void()> button2callback_;
+    bool destructive_ = false; // first button deletes or overwrites something: shown in red
 };
 std::vector<BenModal> modals;
 
@@ -38,12 +61,20 @@ void BenModalWindow::DrawElement() {
             closePopup = false;
         }
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+        // Pushed before the window opens so its title bar uses the same size as its message.
+        const bool pushedFont = PushModalFont();
+        // Room around the text, sized from the font so it grows with Menu Text Size.
+        const float em = ImGui::GetFontSize();
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(em * 1.0f, em * 0.85f));
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(em * 0.7f, em * 0.4f));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(em * 0.6f, em * 0.6f));
         if (ImGui::BeginPopupModal(curModal.title_.c_str(), NULL,
                                    ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoResize |
                                        ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
                                        ImGuiWindowFlags_NoSavedSettings)) {
             ImGui::Text("%s", curModal.message_.c_str());
-            UIWidgets::PushStyleButton(THEME_COLOR);
+            ImGui::Dummy(ImVec2(0.0f, em * 0.25f));
+            UIWidgets::PushStyleButton(curModal.destructive_ ? UIWidgets::Colors::Red : THEME_COLOR);
             if (ImGui::Button(curModal.button1_.c_str())) {
                 if (curModal.button1callback_ != nullptr) {
                     curModal.button1callback_();
@@ -66,12 +97,17 @@ void BenModalWindow::DrawElement() {
             }
             ImGui::EndPopup();
         }
+        ImGui::PopStyleVar(3);
+        if (pushedFont) {
+            ImGui::PopFont();
+        }
     }
 }
 
 void BenModalWindow::RegisterPopup(std::string title, std::string message, std::string button1, std::string button2,
-                                   std::function<void()> button1callback, std::function<void()> button2callback) {
-    modals.push_back({ title, message, button1, button2, button1callback, button2callback });
+                                   std::function<void()> button1callback, std::function<void()> button2callback,
+                                   bool destructive) {
+    modals.push_back({ title, message, button1, button2, button1callback, button2callback, destructive });
 }
 
 size_t BenModalWindow::PopupsQueued() {

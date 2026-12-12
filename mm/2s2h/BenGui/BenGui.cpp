@@ -217,8 +217,8 @@ void Destroy() {
 }
 
 void RegisterPopup(std::string title, std::string message, std::string button1, std::string button2,
-                   std::function<void()> button1callback, std::function<void()> button2callback) {
-    mModalWindow->RegisterPopup(title, message, button1, button2, button1callback, button2callback);
+                   std::function<void()> button1callback, std::function<void()> button2callback, bool destructive) {
+    mModalWindow->RegisterPopup(title, message, button1, button2, button1callback, button2callback, destructive);
 }
 
 size_t PopupsQueued() {
