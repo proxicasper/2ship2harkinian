@@ -926,11 +926,42 @@ void func_801496C8(PlayState* play) {
     }
 }
 
+// Artist Hub: custom dialogue text. Message_DrawTextNES notes each character just before drawing
+// it; when the overlay takes the character (its own font and style), the game doesn't draw it.
+// The advance passed is the game's own whole-pixel step, so any other gap (spaces, shifts) is exact.
+s32 OTR_Dialogue_Capture(u8 character, f32 x, f32 y, u8 r, u8 g, u8 b, u8 a, f32 cell, f32 advance, s32 centred,
+                         f32 lineCentreX, f32 rightLimit, u32 frame);
+extern f32 sNESFontWidths[160];
+extern s16 sTextboxWidth;
+static s16 sArtistHubChar = -1;
+static s32 sArtistHubCentred = 0;
+
+void Message_ArtistHubNoteChar(u8 character, s32 centred) {
+    sArtistHubChar = character;
+    sArtistHubCentred = centred;
+}
+
 void Message_DrawTextChar(PlayState* play, TexturePtr texture, Gfx** gfxP) {
     MessageContext* msgCtx = &play->msgCtx;
     Gfx* gfx = *gfxP;
     s16 x = msgCtx->textPosX;
     s16 y = msgCtx->textPosY;
+
+    if (sArtistHubChar >= 0) {
+        const s16 character = sArtistHubChar;
+        sArtistHubChar = -1;
+        // Title cards have their own font setting.
+        const s32 isTitleCard = (msgCtx->msgMode >= MSGMODE_SCENE_TITLE_CARD_FADE_IN_BACKGROUND) &&
+                                (msgCtx->msgMode <= MSGMODE_SCENE_TITLE_CARD_FADE_OUT_BACKGROUND);
+        if (!isTitleCard && (character >= ' ') && (character - ' ' < 160) &&
+            OTR_Dialogue_Capture((u8)character, x, y, msgCtx->textColorR, msgCtx->textColorG, msgCtx->textColorB,
+                                 msgCtx->textColorAlpha, (f32)sCharTexSize,
+                                 (f32)(s32)(sNESFontWidths[character - ' '] * msgCtx->textCharScale), sArtistHubCentred,
+                                 msgCtx->textPosXTarget + 128.0f * msgCtx->textCharScale,
+                                 (f32)(msgCtx->textboxX + sTextboxWidth - 6), (u32)play->state.frames)) {
+            return;
+        }
+    }
 
     gDPPipeSync(gfx++);
 

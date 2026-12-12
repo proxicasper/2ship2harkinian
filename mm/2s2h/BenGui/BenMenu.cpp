@@ -231,10 +231,12 @@ void FreeLookPitchMinMax() {
 
 using namespace UIWidgets;
 
-void BenMenu::AddSidebarEntry(std::string sectionName, std::string sidebarName, uint32_t columnCount) {
+void BenMenu::AddSidebarEntry(std::string sectionName, std::string sidebarName, uint32_t columnCount,
+                              std::string group) {
     assert(!sectionName.empty());
     assert(!sidebarName.empty());
-    menuEntries.at(sectionName).sidebars.emplace(sidebarName, SidebarEntry{ .columnCount = columnCount });
+    menuEntries.at(sectionName)
+        .sidebars.emplace(sidebarName, SidebarEntry{ .columnCount = columnCount, .group = group });
     menuEntries.at(sectionName).sidebarOrder.push_back(sidebarName);
 }
 

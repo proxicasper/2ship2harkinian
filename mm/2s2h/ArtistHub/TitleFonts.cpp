@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstring>
 #include <cmath>
 #include <set>
 #include <libultraship/libultraship.h>
@@ -134,11 +135,17 @@ const std::vector<Entry>& Entries() {
     return sEntries;
 }
 
-const Entry& Active() {
-    // Earlier builds had a Hylia Serif on/off switch.
-    const char* stored = CVarGetString(kCVar, nullptr);
-    std::string id = stored != nullptr ? stored
-                                       : (CVarGetInteger("gArtistHub.TitleCards.HyliaSerif", 1) ? kHylia : kGameFont);
+const Entry& Active(const char* cvar) {
+    const char* stored = CVarGetString(cvar, nullptr);
+    std::string id;
+    if (stored != nullptr) {
+        id = stored;
+    } else if (strcmp(cvar, kCVar) == 0) {
+        // Earlier builds had a Hylia Serif on/off switch.
+        id = CVarGetInteger("gArtistHub.TitleCards.HyliaSerif", 1) ? kHylia : kGameFont;
+    } else {
+        id = kGameFont;
+    }
     for (const Entry& e : sEntries) {
         if (e.id == id) {
             return e;
@@ -279,8 +286,39 @@ const BannerImage& ActiveBannerImage() {
     return sImage;
 }
 
+StyleDefaults DefaultsFor(const char* prefix) {
+    StyleDefaults d;
+    if (strcmp(prefix, kDialogueStyle) == 0) {
+        // Like the game's own dialogue: a solid shadow one game pixel down and right.
+        d.shadow = true;
+        d.shadowDistance = 118.0f;
+        d.shadowAngle = 45.0f;
+        d.shadowAlpha = 255;
+    }
+    return d;
+}
+
+unsigned int GameCharToUnicode(unsigned char c) {
+    // 0x7F..0xAF, from the names of the game's letter pictures.
+    static const unsigned short kAccents[] = {
+        0x00BA, 0x00C0, 0x00C1, 0x00C2, 0x00C4, 0x00C7, 0x00C8, 0x00C9, 0x00CA, 0x00CB, 0x00CC, 0x00CD, 0x00CE,
+        0x00CF, 0x00D1, 0x00D2, 0x00D3, 0x00D4, 0x00D6, 0x00D9, 0x00DA, 0x00DB, 0x00DC, 0x00DF, 0x00E0, 0x00E1,
+        0x00E2, 0x00E4, 0x00E7, 0x00E8, 0x00E9, 0x00EA, 0x00EB, 0x00EC, 0x00ED, 0x00EE, 0x00EF, 0x00F1, 0x00F2,
+        0x00F3, 0x00F4, 0x00F6, 0x00F9, 0x00FA, 0x00FB, 0x00FC, 0x00A1, 0x00BF, 0x00AA,
+    };
+    if (c >= 0x7F && c <= 0xAF) {
+        return kAccents[c - 0x7F];
+    }
+    return c;
+}
+
+const char* GameFontKey() {
+    return kGameFontKey;
+}
+
 Ship::TextStyle ReadStyle(const char* prefix) {
     const std::string p = prefix;
+    const StyleDefaults d = DefaultsFor(prefix);
     auto f = [&](const char* name, float def) { return CVarGetFloat((p + "." + name).c_str(), def); };
     auto colour = [&](const char* name, Color_RGBA8 def) {
         const Color_RGBA8 c = CVarGetColor((p + "." + name).c_str(), def);
@@ -288,11 +326,11 @@ Ship::TextStyle ReadStyle(const char* prefix) {
     };
     Ship::TextStyle s;
     s.color = colour("Colour", { 255, 255, 255, 255 });
-    s.shadow = CVarGetInteger((p + ".Shadow").c_str(), 0) != 0;
-    s.shadowColor = colour("ShadowColour", { 0, 0, 0, 190 });
+    s.shadow = CVarGetInteger((p + ".Shadow").c_str(), d.shadow ? 1 : 0) != 0;
+    s.shadowColor = colour("ShadowColour", { 0, 0, 0, d.shadowAlpha });
     // Distance (thousandths of an em) and angle (degrees, 0 = right, 90 = down).
-    const float dist = f("ShadowDistance", 50.0f) / 1000.0f;
-    const float angle = f("ShadowAngle", 45.0f) * 3.14159265f / 180.0f;
+    const float dist = f("ShadowDistance", d.shadowDistance) / 1000.0f;
+    const float angle = f("ShadowAngle", d.shadowAngle) * 3.14159265f / 180.0f;
     s.shadowOffset = ImVec2(std::cos(angle) * dist, std::sin(angle) * dist);
     s.shadowSoftness = f("ShadowSoftness", 0.0f) / 1000.0f;
     s.kerning = f("Kerning", 100.0f) / 100.0f;

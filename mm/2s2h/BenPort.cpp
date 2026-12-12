@@ -198,6 +198,8 @@ OTRGlobals::OTRGlobals() {
         fontMonoLargerBig = CreateFontWithSize(40.0f, "fonts/LiberationMono-Regular.ttf");
         fontMonoBold = CreateFontWithSize(20.0f, "fonts/LiberationMono-Bold.ttf");
         fontMonoBoldBig = CreateFontWithSize(40.0f, "fonts/LiberationMono-Bold.ttf");
+        fontStandardBold = CreateFontWithSize(24.0f, "fonts/LiberationMono-Bold.ttf");
+        fontStandardBoldBig = CreateFontWithSize(48.0f, "fonts/LiberationMono-Bold.ttf");
         ImGui::GetIO().FontDefault = fontStandardLarger;
     }
 
@@ -2333,6 +2335,43 @@ extern "C" s32 OTR_TitleCard_Set(const char* text, f32 alpha, s32 centered) {
                                 ImVec2(CVarGetFloat("gArtistHub.TitleCards.BannerOffsetX", 0.0f) / 1000.0f,
                                        CVarGetFloat("gArtistHub.TitleCards.BannerOffsetY", 0.0f) / 1000.0f));
     return overlay->SetTitleCard(TitleFonts::Active().overlayKey, text, alpha, centered != 0) ? 1 : 0;
+}
+
+// Custom dialogue text (Artist Hub > Dialogue). Called from Message_DrawTextChar in z_message.c for
+// every dialogue character; returns 1 when the overlay draws it instead of the game.
+extern "C" s32 OTR_Dialogue_Capture(u8 character, f32 x, f32 y, u8 r, u8 g, u8 b, u8 a, f32 cell, f32 advance,
+                                    s32 centred, f32 lineCentreX, f32 rightLimit, u32 frame) {
+    if (!CVarGetInteger(TitleFonts::kDialogueOn, 0)) {
+        return 0;
+    }
+    auto overlay = TitleCardOverlay();
+    const std::string& font = TitleFonts::Active(TitleFonts::kDialogueCVar).overlayKey;
+    if (overlay == nullptr || font.empty() || !overlay->HasFont(font)) {
+        return 0;
+    }
+    // Settings once per game frame, not per character.
+    static u32 sSettingsFrame = 0xFFFFFFFF;
+    if (frame != sSettingsFrame) {
+        sSettingsFrame = frame;
+        Ship::DialogueSettings settings;
+        settings.font = font;
+        settings.iconFont = TitleFonts::GameFontKey();
+        settings.style = TitleFonts::ReadStyle(TitleFonts::kDialogueStyle);
+        settings.size = CVarGetFloat(TitleFonts::kDialogueSize, 100.0f) / 100.0f;
+        overlay->SetDialogueSettings(settings);
+    }
+    Ship::DialogueChar c;
+    c.icon = character >= 0xB0 && character <= 0xBB;
+    c.code = (c.icon || overlay->IsBitmapFont(font)) ? character : TitleFonts::GameCharToUnicode(character);
+    c.pos = ImVec2(x, y);
+    c.colour = ImVec4(r / 255.0f, g / 255.0f, b / 255.0f, a / 255.0f);
+    c.cell = cell;
+    c.advance = advance;
+    c.centred = centred != 0;
+    c.lineCentreX = lineCentreX;
+    c.rightLimit = rightLimit;
+    overlay->AddDialogueChar(c, frame);
+    return 1;
 }
 
 extern "C" void AudioPlayer_Play(const uint8_t* buf, uint32_t len) {

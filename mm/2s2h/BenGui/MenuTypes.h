@@ -267,6 +267,9 @@ struct disabledInfo {
 struct SidebarEntry {
     uint32_t columnCount;
     std::vector<std::vector<WidgetInfo>> columnWidgets;
+    // Pages with the same group sit indented under one sidebar entry named after the group,
+    // shown while one of them is open (empty: an ordinary page).
+    std::string group = "";
 };
 
 struct SearchWidget {

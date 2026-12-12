@@ -59,6 +59,9 @@ class OTRGlobals {
     // Liberation Mono Bold for section headings (UIWidgets::SeparatorText), normal and double size.
     ImFont* fontMonoBold = nullptr;
     ImFont* fontMonoBoldBig = nullptr;
+    // Menu header and sidebar titles (24 px, and 48 px for big text).
+    ImFont* fontStandardBold = nullptr;
+    ImFont* fontStandardBoldBig = nullptr;
 
     Ship::Context* context = nullptr;
 

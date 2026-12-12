@@ -6,6 +6,7 @@
 #include <string>
 #include <algorithm>
 #include <filesystem>
+#include <deque>
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <fast/PostFx.h>
@@ -691,27 +692,27 @@ static std::shared_ptr<Ship::GameOverlay> Overlay() {
     return gui == nullptr ? nullptr : gui->GetGameOverlay();
 }
 
-// Font dropdown (each name shown in its own font) and a preview of an area title.
-void DrawTitleFontPicker(WidgetInfo& info) {
-    const TitleFonts::Entry& active = TitleFonts::Active();
+// Font dropdown for a font setting, each name shown in its own font.
+static void FontCombo(const char* label, const char* comboId, const char* cvar) {
+    const TitleFonts::Entry& active = TitleFonts::Active(cvar);
     const float em = ImGui::GetFontSize();
     ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted("Title Card Font");
+    ImGui::TextUnformatted(label);
     ImGui::SameLine();
     UIWidgets::PushStyleCombobox(THEME_COLOR);
     ImGui::SetNextItemWidth(-FLT_MIN);
-    if (ImGui::BeginCombo("##TitleCardFont", active.label.c_str())) {
+    if (ImGui::BeginCombo(comboId, active.label.c_str())) {
         for (const TitleFonts::Entry& entry : TitleFonts::Entries()) {
             const bool chosen = entry.id == active.id;
             ImGui::PushID(entry.id.c_str());
             const ImVec2 at = ImGui::GetCursorScreenPos();
             if (ImGui::Selectable("##font", chosen, 0, ImVec2(0.0f, em * 1.5f))) {
-                CVarSetString(TitleFonts::kCVar, entry.id.c_str());
+                CVarSetString(cvar, entry.id.c_str());
                 CVarSave();
             }
             if (ImGui::IsItemHovered()) {
                 ImGui::SetTooltip("%s", entry.overlayKey.empty()
-                                            ? "The game's own title card, with its banner."
+                                            ? "The game's own letters."
                                             : (entry.id.rfind("file:", 0) == 0 ? entry.id.substr(5).c_str()
                                                                                : "Built in."));
             }
@@ -736,6 +737,13 @@ void DrawTitleFontPicker(WidgetInfo& info) {
         ImGui::EndCombo();
     }
     UIWidgets::PopStyleCombobox();
+}
+
+// Font dropdown and a preview of a day announcement.
+void DrawTitleFontPicker(WidgetInfo& info) {
+    const TitleFonts::Entry& active = TitleFonts::Active();
+    const float em = ImGui::GetFontSize();
+    FontCombo("Title Card Font", "##TitleCardFont", TitleFonts::kCVar);
 
     // Preview: the day announcement in the chosen font and Text Style, on a dark panel.
     const float width = ImGui::GetContentRegionAvail().x;
@@ -805,6 +813,81 @@ void DrawTitleFontPicker(WidgetInfo& info) {
     ImGui::Dummy(ImVec2(width, height));
 }
 
+// ---- Dialogue ----
+void DrawDialogueFontPicker(WidgetInfo& info) {
+    const bool on = CVarGetInteger(TitleFonts::kDialogueOn, 0) != 0;
+    ImGui::BeginDisabled(!on);
+    FontCombo("Dialogue Font", "##DialogueFont", TitleFonts::kDialogueCVar);
+    ImGui::EndDisabled();
+    if (!on && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+        ImGui::SetTooltip("Turn on Custom Dialogue Text to change this.");
+    }
+}
+
+// A made-up text box: the chosen font, size and Text Style, a coloured word and a button icon.
+void DrawDialoguePreview(WidgetInfo& info) {
+    const float em = ImGui::GetFontSize();
+    const float width = ImGui::GetContentRegionAvail().x;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    auto overlay = Overlay();
+    const bool on = CVarGetInteger(TitleFonts::kDialogueOn, 0) != 0;
+    const std::string& font = TitleFonts::Active(TitleFonts::kDialogueCVar).overlayKey;
+    const Ship::TextStyle style = TitleFonts::ReadStyle(TitleFonts::kDialogueStyle);
+    const float cell = em * 1.2f; // stands for the game's 12-pixel letter cell
+    const float height = std::max(em * 5.0f, cell * (1.0f + style.leading * 2.0f) + em * 1.6f);
+    const ImVec2 min = ImGui::GetCursorScreenPos();
+    const ImVec2 max(min.x + width, min.y + height);
+    draw->AddRectFilled(min, max, IM_COL32(16, 18, 28, 255), ImGui::GetStyle().FrameRounding);
+    // The text box itself: the game's translucent black box.
+    const ImVec2 boxMin(min.x + em * 0.6f, min.y + em * 0.5f), boxMax(max.x - em * 0.6f, max.y - em * 0.5f);
+    draw->AddRectFilled(boxMin, boxMax, IM_COL32(0, 0, 0, 200), em * 0.6f);
+    if (!on || overlay == nullptr || !overlay->HasFont(font)) {
+        const char* text = "The game draws its own dialogue";
+        const ImVec2 textSize = ImGui::CalcTextSize(text);
+        draw->AddText(ImVec2(min.x + (width - textSize.x) * 0.5f, min.y + (height - textSize.y) * 0.5f),
+                      IM_COL32(255, 255, 255, 255), text);
+        ImGui::Dummy(ImVec2(width, height));
+        return;
+    }
+    const bool bitmap = overlay->IsBitmapFont(font);
+    const float size = cell * (CVarGetFloat(TitleFonts::kDialogueSize, 100.0f) / 100.0f) * (bitmap ? 1.0f : 1.15f);
+    struct Run {
+        const char* text;
+        ImVec4 colour; // alpha 0: the style's own colour
+        bool icon;
+    };
+    const ImVec4 kRed(1.0f, 0.24f, 0.24f, 1.0f), kBlue(0.39f, 0.59f, 1.0f, 1.0f), kDefault(0, 0, 0, 0);
+    const std::vector<std::vector<Run>> lines = {
+        { { "Hey, you there! Have you", kDefault, false } },
+        { { "seen my ", kDefault, false }, { "Mask", kRed, false }, { "? Press ", kDefault, false },
+          { "Â°", kBlue, true } },
+        { { "Ã bientÃ´t, fairy boy...", kDefault, false } },
+    };
+    draw->PushClipRect(boxMin, boxMax, true);
+    float y = boxMin.y + em * 0.5f;
+    for (const auto& line : lines) {
+        float x = boxMin.x + em * 0.8f;
+        for (const Run& run : line) {
+            Ship::TextStyle runStyle = style;
+            if (run.colour.w > 0.0f) {
+                runStyle.color = ImVec4(run.colour.x, run.colour.y, run.colour.z, style.color.w);
+            }
+            if (run.icon) {
+                runStyle.baseline = 0.0f;
+                runStyle.color = run.colour;
+                overlay->DrawStyledLine(draw, TitleFonts::GameFontKey(), cell, ImVec2(x, y), run.text, runStyle);
+                x += overlay->MeasureStyledLine(TitleFonts::GameFontKey(), cell, run.text, runStyle);
+            } else {
+                overlay->DrawStyledLine(draw, font, size, ImVec2(x, y), run.text, runStyle);
+                x += overlay->MeasureStyledLine(font, size, run.text, runStyle) + style.tracking * size;
+            }
+        }
+        y += cell * style.leading;
+    }
+    draw->PopClipRect();
+    ImGui::Dummy(ImVec2(width, height));
+}
+
 // Banner dropdown: the game's banner, none, or a picture from the banners folder.
 void DrawBannerPicker(WidgetInfo& info) {
     const std::string active = TitleFonts::ActiveBanner();
@@ -861,14 +944,28 @@ void BannerPictureOnly(WidgetInfo& info) {
     }
 }
 
-// Text colour pickers, keyed by the widget's CVar.
+// Keeps generated CVar names alive (widgets store a pointer to their CVar name).
+static const char* Intern(const std::string& text) {
+    static std::deque<std::string> sNames;
+    for (const auto& name : sNames) {
+        if (name == text) {
+            return name.c_str();
+        }
+    }
+    return sNames.emplace_back(text).c_str();
+}
+
+// Text colour pickers, keyed by the widget's CVar ("<style prefix>.Colour" or ".ShadowColour").
 void DrawStyleColour(WidgetInfo& info) {
-    const bool isShadow = strstr(info.cVar, "ShadowColour") != nullptr;
-    const std::string shadowCvar = std::string(TitleFonts::kTitleStyle) + ".Shadow";
-    const bool off = isShadow && !CVarGetInteger(shadowCvar.c_str(), 0);
+    const std::string cvar = info.cVar;
+    const bool isShadow = cvar.size() > 13 && cvar.compare(cvar.size() - 13, 13, ".ShadowColour") == 0;
+    const std::string prefix = cvar.substr(0, cvar.rfind('.'));
+    const TitleFonts::StyleDefaults d = TitleFonts::DefaultsFor(prefix.c_str());
+    const bool off = isShadow && !CVarGetInteger((prefix + ".Shadow").c_str(), d.shadow ? 1 : 0);
     ImGui::BeginDisabled(off);
     UIWidgets::CVarColorPicker(isShadow ? "Shadow Colour" : "Text Colour", info.cVar,
-                               isShadow ? Color_RGBA8{ 0, 0, 0, 190 } : Color_RGBA8{ 255, 255, 255, 255 }, true);
+                               isShadow ? Color_RGBA8{ 0, 0, 0, d.shadowAlpha } : Color_RGBA8{ 255, 255, 255, 255 },
+                               true);
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
         ImGui::SetTooltip("%s", off ? "Turn on Shadow to change this."
@@ -878,8 +975,15 @@ void DrawStyleColour(WidgetInfo& info) {
 }
 
 // A text-style slider in whole menu units (percent or thousandths of an em).
+// Default of each style's Shadow switch, keyed by the switch's CVar.
+static std::unordered_map<std::string, bool>& SwitchDefaults() {
+    static std::unordered_map<std::string, bool> sDefaults;
+    return sDefaults;
+}
+
 void StyleSlider(WidgetPath& path, const char* label, const char* cvar, float min, float max, float def,
-                 const char* format, const char* tooltip, const char* switchCvar = nullptr) {
+                 const char* format, const char* tooltip, const char* switchCvar = nullptr,
+                 bool switchDefault = false) {
     auto& widget = BenGui::mBenMenu->AddWidget(path, label, WIDGET_CVAR_SLIDER_FLOAT)
                        .CVar(cvar)
                        .Options(FloatSliderOptions()
@@ -891,9 +995,10 @@ void StyleSlider(WidgetPath& path, const char* label, const char* cvar, float mi
                                     .Tooltip(tooltip));
     if (switchCvar != nullptr) {
         SectionSwitches()[cvar] = { switchCvar, "Turn on Shadow to change this." };
+        SwitchDefaults()[switchCvar] = switchDefault;
         widget.PreFunc([](WidgetInfo& info) {
             const auto& [switchCvar, offTooltip] = SectionSwitches().at(info.cVar);
-            if (!CVarGetInteger(switchCvar, 0)) {
+            if (!CVarGetInteger(switchCvar, SwitchDefaults()[switchCvar] ? 1 : 0)) {
                 info.options->disabled = true;
                 info.options->disabledTooltip = offTooltip;
             }
@@ -919,6 +1024,52 @@ void DrawTitleFontFolder(WidgetInfo& info) {
     for (const auto& skipped : TitleFonts::Skipped()) {
         ImGui::TextWrapped("Not loaded: %s", skipped.c_str());
     }
+}
+
+// Text Style controls for one style prefix (title cards or dialogue).
+void AddTextStyleWidgets(WidgetPath& path, const char* prefix, const char* leadingExample) {
+    auto& menu = BenGui::mBenMenu;
+    const std::string p = prefix;
+    const TitleFonts::StyleDefaults d = TitleFonts::DefaultsFor(prefix);
+    const char* shadowCvar = Intern(p + ".Shadow");
+    menu->AddWidget(path, "Text Colour", WIDGET_CUSTOM).CVar(Intern(p + ".Colour")).CustomFunction(DrawStyleColour);
+    StyleSlider(path, "Kerning", Intern(p + ".Kerning"), 0.0f, 200.0f, 100.0f, "%.0f%%",
+                "How much of the font's own spacing between letter pairs (like \"AV\") to use. 100% is the "
+                "font as designed, 0% turns it off. Fonts without kerning data don't change.");
+    StyleSlider(path, "Tracking", Intern(p + ".Tracking"), -200.0f, 500.0f, 0.0f, "%.0f",
+                "Even space added between every letter, in thousandths of the font size. Negative tightens.");
+    StyleSlider(path, "Leading", Intern(p + ".Leading"), 50.0f, 250.0f, 100.0f, "%.0f%%",
+                Intern("Space from one line to the next, like \"" + std::string(leadingExample) +
+                       "\". 100% is the normal spacing."));
+    StyleSlider(path, "Baseline", Intern(p + ".Baseline"), -500.0f, 500.0f, 0.0f, "%.0f",
+                "Moves the text up (positive) or down (negative), in thousandths of the font size. Handy for "
+                "fonts that sit too high or low.");
+    menu->AddWidget(path, "Shadow", WIDGET_CVAR_CHECKBOX)
+        .CVar(shadowCvar)
+        .PreFunc([](WidgetInfo& info) { ImGui::Dummy(ImVec2(0.0f, ImGui::GetFontSize() * 1.2f)); })
+        .Options(CheckboxOptions().Tooltip("A shadow behind the letters.").DefaultValue(d.shadow));
+    menu->AddWidget(path, "Shadow Colour", WIDGET_CUSTOM)
+        .CVar(Intern(p + ".ShadowColour"))
+        .CustomFunction(DrawStyleColour);
+    StyleSlider(path, "Shadow Distance", Intern(p + ".ShadowDistance"), 0.0f, 300.0f, d.shadowDistance, "%.0f",
+                "How far the shadow falls from the letters, in thousandths of the font size.", shadowCvar,
+                d.shadow);
+    StyleSlider(path, "Shadow Angle", Intern(p + ".ShadowAngle"), 0.0f, 359.0f, d.shadowAngle, "%.0f\xC2\xB0",
+                "Direction the shadow falls: 0 is right, 90 is down, 180 is left, 270 is up.", shadowCvar, d.shadow);
+    StyleSlider(path, "Shadow Softness", Intern(p + ".ShadowSoftness"), 0.0f, 200.0f, 0.0f, "%.0f",
+                "Blurs the shadow's edges. 0 is a sharp shadow.", shadowCvar, d.shadow);
+    menu->AddWidget(path, "Reset Text Style", WIDGET_BUTTON)
+        .CVar(Intern(p + ".Reset"))
+        .Callback([](WidgetInfo& info) {
+            const std::string resetCvar = info.cVar;
+            const std::string prefix = resetCvar.substr(0, resetCvar.rfind('.'));
+            for (const char* name : { "Colour", "Kerning", "Tracking", "Leading", "Baseline", "Shadow",
+                                      "ShadowColour", "ShadowDistance", "ShadowAngle", "ShadowSoftness" }) {
+                CVarClear((prefix + "." + name).c_str());
+            }
+            CVarSave();
+        })
+        .Options(ButtonOptions().Tooltip("Puts every Text Style setting on this page back to its default."));
 }
 
 void RegisterEffectsMenu() {
@@ -1098,7 +1249,7 @@ void RegisterEffectsMenu() {
             "Sets every colour's hue, saturation and luminance back to 0 (the preset's own values stay)."));
 
     // Title cards.
-    menu->AddSidebarEntry("Artist Hub", "Title Cards", 2);
+    menu->AddSidebarEntry("Artist Hub", "Title Cards", 2, "Fonts");
     path = { "Artist Hub", "Title Cards", SECTION_COLUMN_1 };
     menu->AddWidget(path, "Font", WIDGET_SEPARATOR_TEXT);
     menu->AddWidget(path, "Title Card Font", WIDGET_CUSTOM).CustomFunction(DrawTitleFontPicker);
@@ -1139,41 +1290,33 @@ void RegisterEffectsMenu() {
     // Text Style: how the chosen font is drawn (not used by the game's own title card).
     path.column = SECTION_COLUMN_2;
     menu->AddWidget(path, "Text Style", WIDGET_SEPARATOR_TEXT);
-    menu->AddWidget(path, "Text Colour", WIDGET_CUSTOM)
-        .CVar("gArtistHub.TitleCards.Style.Colour")
-        .CustomFunction(DrawStyleColour);
-    StyleSlider(path, "Kerning", "gArtistHub.TitleCards.Style.Kerning", 0.0f, 200.0f, 100.0f, "%.0f%%",
-                "How much of the font's own spacing between letter pairs (like \"AV\") to use. 100% is the "
-                "font as designed, 0% turns it off. Fonts without kerning data don't change.");
-    StyleSlider(path, "Tracking", "gArtistHub.TitleCards.Style.Tracking", -200.0f, 500.0f, 0.0f, "%.0f",
-                "Even space added between every letter, in thousandths of the font size. Negative tightens.");
-    StyleSlider(path, "Leading", "gArtistHub.TitleCards.Style.Leading", 50.0f, 250.0f, 100.0f, "%.0f%%",
-                "Space from one line to the next, like \"Dawn of\" to \"The First Day\". 100% is the font's "
-                "own line height.");
-    StyleSlider(path, "Baseline", "gArtistHub.TitleCards.Style.Baseline", -500.0f, 500.0f, 0.0f, "%.0f",
-                "Moves the text up (positive) or down (negative), in thousandths of the font size. Handy for "
-                "fonts that sit too high or low.");
-    Checkbox(path, "Shadow", "gArtistHub.TitleCards.Style.Shadow", "A shadow behind the letters.");
-    menu->AddWidget(path, "Shadow Colour", WIDGET_CUSTOM)
-        .CVar("gArtistHub.TitleCards.Style.ShadowColour")
-        .CustomFunction(DrawStyleColour);
-    StyleSlider(path, "Shadow Distance", "gArtistHub.TitleCards.Style.ShadowDistance", 0.0f, 300.0f, 50.0f, "%.0f",
-                "How far the shadow falls from the letters, in thousandths of the font size.",
-                "gArtistHub.TitleCards.Style.Shadow");
-    StyleSlider(path, "Shadow Angle", "gArtistHub.TitleCards.Style.ShadowAngle", 0.0f, 359.0f, 45.0f,
-                "%.0f\xC2\xB0", "Direction the shadow falls: 0 is right, 90 is down, 180 is left, 270 is up.",
-                "gArtistHub.TitleCards.Style.Shadow");
-    StyleSlider(path, "Shadow Softness", "gArtistHub.TitleCards.Style.ShadowSoftness", 0.0f, 200.0f, 0.0f, "%.0f",
-                "Blurs the shadow's edges. 0 is a sharp shadow.", "gArtistHub.TitleCards.Style.Shadow");
-    menu->AddWidget(path, "Reset Text Style", WIDGET_BUTTON)
-        .Callback([](WidgetInfo& info) {
-            for (const char* name : { "Colour", "Kerning", "Tracking", "Leading", "Baseline", "Shadow",
-                                      "ShadowColour", "ShadowDistance", "ShadowAngle", "ShadowSoftness" }) {
-                CVarClear((std::string(TitleFonts::kTitleStyle) + "." + name).c_str());
+    AddTextStyleWidgets(path, TitleFonts::kTitleStyle, "Dawn of\" to \"The First Day");
+
+    // Dialogue: what characters say, in a font of your own (the text boxes stay the game's).
+    menu->AddSidebarEntry("Artist Hub", "Dialogue", 2, "Fonts");
+    path = { "Artist Hub", "Dialogue", SECTION_COLUMN_1 };
+    menu->AddWidget(path, "Font", WIDGET_SEPARATOR_TEXT);
+    menu->AddWidget(path, "Custom Dialogue Text", WIDGET_CVAR_CHECKBOX)
+        .CVar(TitleFonts::kDialogueOn)
+        .Options(CheckboxOptions().DefaultValue(false).Tooltip(
+            "Draws what characters say in the font, size and Text Style below. Coloured words and button "
+            "icons keep the game's colours. Off: the game draws its own dialogue."));
+    menu->AddWidget(path, "Dialogue Font", WIDGET_CUSTOM).CustomFunction(DrawDialogueFontPicker);
+    menu->AddWidget(path, "Text Size", WIDGET_CVAR_SLIDER_FLOAT)
+        .CVar(TitleFonts::kDialogueSize)
+        .PreFunc([](WidgetInfo& info) {
+            if (!CVarGetInteger(TitleFonts::kDialogueOn, 0)) {
+                info.options->disabled = true;
+                info.options->disabledTooltip = "Turn on Custom Dialogue Text to change this.";
             }
-            CVarSave();
         })
-        .Options(ButtonOptions().Tooltip("Puts every Text Style setting back to its default."));
+        .Options(FloatSliderOptions().Min(60.0f).Max(160.0f).DefaultValue(100.0f).Step(1.0f).Format("%.0f%%").Tooltip(
+            "Letter size, times the game's own. A line that would run past the text box shrinks to fit."));
+    menu->AddWidget(path, "Dialogue Preview", WIDGET_CUSTOM).CustomFunction(DrawDialoguePreview).HideInSearch(true);
+    menu->AddWidget(path, "Fonts come from the same fonts folder as Title Cards.", WIDGET_TEXT).HideInSearch(true);
+    path.column = SECTION_COLUMN_2;
+    menu->AddWidget(path, "Text Style", WIDGET_SEPARATOR_TEXT);
+    AddTextStyleWidgets(path, TitleFonts::kDialogueStyle, "one line of dialogue to the next");
 }
 
 RegisterMenuInitFunc sInitEffectsMenu(RegisterEffectsMenu);

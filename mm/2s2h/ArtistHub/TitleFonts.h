@@ -36,8 +36,8 @@ std::filesystem::path Folder();
 void LoadAll(Ship::GameOverlay& overlay);
 // Game's own font first, then every font that loaded.
 const std::vector<Entry>& Entries();
-// The chosen entry (the game's own font if the chosen file is gone).
-const Entry& Active();
+// The chosen entry for a font setting (the game's own font if the chosen file is gone).
+const Entry& Active(const char* cvar = kCVar);
 // Font files in the folder that weren't there at startup (checked at most once a second).
 std::vector<std::string> NewFiles();
 // Font files that couldn't be loaded at startup, with the reason.
@@ -70,8 +70,27 @@ const BannerImage& ActiveBannerImage();
 
 // CVar prefix of a text style ("gArtistHub.TitleCards.Style").
 constexpr const char* kTitleStyle = "gArtistHub.TitleCards.Style";
+
+// Default values of a text style, in menu units.
+struct StyleDefaults {
+    bool shadow = false;
+    float shadowDistance = 50.0f; // thousandths of an em
+    float shadowAngle = 45.0f;    // degrees
+    uint8_t shadowAlpha = 190;
+};
+StyleDefaults DefaultsFor(const char* prefix);
 // Reads a text style from its CVars (menu units: percent, thousandths of an em).
 Ship::TextStyle ReadStyle(const char* prefix);
+
+// ---- Dialogue ----
+constexpr const char* kDialogueOn = "gArtistHub.Dialogue.Custom";
+constexpr const char* kDialogueCVar = "gArtistHub.Dialogue.Font";
+constexpr const char* kDialogueStyle = "gArtistHub.Dialogue.Style";
+constexpr const char* kDialogueSize = "gArtistHub.Dialogue.Size"; // percent of the game's letter size
+// The game's dialogue character codes above 0x7E are its own accented set: their Unicode letters.
+unsigned int GameCharToUnicode(unsigned char c);
+// Overlay font name of the game's own letters (also holds the button icons).
+const char* GameFontKey();
 
 } // namespace TitleFonts
 

@@ -18,7 +18,8 @@ class BenMenu : public Ship::Menu {
     void UpdateElement() override;
     void Draw() override;
 
-    void AddSidebarEntry(std::string sectionName, std::string sidbarName, uint32_t columnCount);
+    void AddSidebarEntry(std::string sectionName, std::string sidbarName, uint32_t columnCount,
+                         std::string group = "");
     WidgetInfo& AddWidget(WidgetPath& pathInfo, std::string widgetName, WidgetType widgetType);
     void AddMenuElements();
     void AddSettings();

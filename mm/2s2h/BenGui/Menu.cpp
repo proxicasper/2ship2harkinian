@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <unordered_set>
 #include "Menu.h"
 #include "UIWidgets.hpp"
 #include "BenPort.h"
@@ -140,15 +141,30 @@ void Menu::UpdateElement() {
     menuThemeIndex = static_cast<UIWidgets::Colors>(CVarGetInteger("gSettings.Menu.Theme", defaultThemeIndex));
 }
 
-bool ModernMenuSidebarEntry(std::string label) {
+// indent: pages inside a sidebar group are centred in the space right of this many pixels.
+// arrow: a group entry's arrow after the label (-1 none, 0 closed, 1 open).
+bool ModernMenuSidebarEntry(std::string label, float indent = 0.0f, int arrow = -1) {
     ImGuiContext& g = *GImGui;
     ImGuiWindow* window = g.CurrentWindow;
     ImGuiStyle& style = ImGui::GetStyle();
     ImVec2 pos = window->DC.CursorPos;
     const ImGuiID sidebarId = window->GetID(std::string(label + "##Sidebar").c_str());
     ImVec2 labelSize = ImGui::CalcTextSize(label.c_str(), ImGui::FindRenderedTextEnd(label.c_str()), true);
+    const float textWidth = labelSize.x;
+    const float arrowSize = ImGui::GetFontSize();
+    if (arrow >= 0) {
+        labelSize.x += style.ItemInnerSpacing.x + arrowSize;
+    }
     pos.y += style.FramePadding.y;
-    pos.x = window->WorkRect.GetCenter().x - labelSize.x / 2;
+    pos.x = window->WorkRect.GetCenter().x + indent * 0.5f - labelSize.x / 2;
+    if (indent > 0.0f) {
+        // A guide line down the left of the group's pages.
+        const float lineX = window->WorkRect.Min.x + indent * 0.45f;
+        window->DrawList->AddRectFilled(ImVec2(lineX, pos.y - style.FramePadding.y - style.ItemSpacing.y * 0.5f),
+                                        ImVec2(lineX + 2.0f, pos.y + labelSize.y + style.FramePadding.y +
+                                                                 style.ItemSpacing.y * 0.5f),
+                                        ImGui::GetColorU32(ImVec4(0.45f, 0.46f, 0.60f, 1.0f)));
+    }
     ImRect bb = { pos - style.FramePadding, pos + labelSize + style.FramePadding };
     ImGui::ItemSize(bb, style.FramePadding.y);
     ImGui::ItemAdd(bb, sidebarId);
@@ -163,6 +179,10 @@ bool ModernMenuSidebarEntry(std::string label) {
                                                                          : ImGuiCol_Button),
                                     3.0f);
     UIWidgets::RenderText(pos, label.c_str(), ImGui::FindRenderedTextEnd(label.c_str()), true);
+    if (arrow >= 0) {
+        ImGui::RenderArrow(window->DrawList, ImVec2(pos.x + textWidth + style.ItemInnerSpacing.x, pos.y),
+                           ImGui::GetColorU32(ImGuiCol_Text), arrow == 1 ? ImGuiDir_Down : ImGuiDir_Right, 1.0f);
+    }
     return pressed;
 }
 
@@ -617,9 +637,16 @@ void Menu::DrawElement() {
     static float sMenuFade = 1.0f;
     // Only while a value is really changing: pressing a greyed-out slider makes ImGui treat the
     // press as a drag on the window background, which edits nothing.
+    // Only on the pages that change the picture (Screen Effects, Colour): the font pages have
+    // their own previews, so fading there just hides the slider.
+    bool picturePage = false;
+    if (std::string(CVarGetString("gSettings.Menu.ActiveHeader", "")) == "Artist Hub" &&
+        menuEntries.contains("Artist Hub")) {
+        const std::string page = CVarGetString(menuEntries.at("Artist Hub").sidebarCvar, "");
+        picturePage = page == "Screen Effects" || page == "Colour";
+    }
     const bool draggingLook = ImGui::IsAnyItemActive() && GImGui->ActiveIdHasBeenEditedBefore &&
-                              ImGui::IsMouseDragging(ImGuiMouseButton_Left, 2.0f) &&
-                              std::string(CVarGetString("gSettings.Menu.ActiveHeader", "")) == "Artist Hub";
+                              ImGui::IsMouseDragging(ImGuiMouseButton_Left, 2.0f) && picturePage;
     const float fadeTarget = draggingLook ? 0.08f : 1.0f;
     static double sLastMenuDraw = -1.0;
     if (ImGui::GetTime() - sLastMenuDraw > 0.2 && !reduceMotion) {
@@ -663,8 +690,12 @@ void Menu::DrawElement() {
         ImGui::End();
         return;
     }
-    ImGui::PushFont(MenuFont(OTRGlobals::Instance->fontStandardLargest, OTRGlobals::Instance->fontStandardLargestBig,
-                             textScale));
+    // Header and sidebar titles in bold (the search box switches back to regular).
+    ImGui::PushFont(OTRGlobals::Instance->fontStandardBold != nullptr
+                        ? MenuFont(OTRGlobals::Instance->fontStandardBold, OTRGlobals::Instance->fontStandardBoldBig,
+                                   textScale)
+                        : MenuFont(OTRGlobals::Instance->fontStandardLargest,
+                                   OTRGlobals::Instance->fontStandardLargestBig, textScale));
     ImGuiContext& g = *GImGui;
     ImGuiWindow* window = g.CurrentWindow;
     ImGuiStyle& style = ImGui::GetStyle();
@@ -800,6 +831,12 @@ void Menu::DrawElement() {
         color.w = 0.6f;
         ImGui::PushStyleColor(ImGuiCol_FrameBg, color);
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 3.0f);
+        // Typed text in the regular font, at the headers' current size.
+        ImFont* searchFont = MenuFont(OTRGlobals::Instance->fontStandardLargest,
+                                      OTRGlobals::Instance->fontStandardLargestBig, textScale);
+        const float searchFontScale = searchFont->Scale;
+        searchFont->Scale = searchFontScale * headerFit;
+        ImGui::PushFont(searchFont);
         menuSearch.Draw("##search", searchWidth);
         menuSearchText = menuSearch.InputBuf;
         menuSearchText.erase(std::remove(menuSearchText.begin(), menuSearchText.end(), ' '), menuSearchText.end());
@@ -813,6 +850,8 @@ void Menu::DrawElement() {
                                      nullptr, ImVec2(0.0f, 0.5f));
             ImGui::PopStyleColor();
         }
+        ImGui::PopFont();
+        searchFont->Scale = searchFontScale;
         ImGui::PopStyleVar();
         ImGui::PopStyleColor();
     }
@@ -883,9 +922,22 @@ void Menu::DrawElement() {
     ImGui::SetNextWindowPos(pos + style.ItemSpacing * 2);
     // Wide enough for the longest entry (fonts differ in width), within a third of the menu.
     float sidebarWidth = 200 - style.ItemSpacing.x;
+    const float groupIndent = ImGui::GetFontSize() * 1.5f;
+    auto groupOf = [&](const std::string& label) -> std::string {
+        const auto& sidebars = menuEntries.at(headerIndex).sidebars;
+        auto it = sidebars.find(label);
+        return it == sidebars.end() ? "" : it->second.group;
+    };
     for (auto& label : menuEntries.at(headerIndex).sidebarOrder) {
-        sidebarWidth = std::fmaxf(sidebarWidth, ImGui::CalcTextSize(label.c_str()).x + style.FramePadding.x * 2 +
-                                                     style.WindowPadding.x * 2 + style.ItemSpacing.x);
+        const std::string group = groupOf(label);
+        const float extra = group.empty() ? 0.0f : groupIndent;
+        sidebarWidth = std::fmaxf(sidebarWidth, ImGui::CalcTextSize(label.c_str()).x + extra +
+                                                     style.FramePadding.x * 2 + style.WindowPadding.x * 2 +
+                                                     style.ItemSpacing.x);
+        if (!group.empty()) {
+            sidebarWidth = std::fmaxf(sidebarWidth, ImGui::CalcTextSize(group.c_str()).x + style.FramePadding.x * 2 +
+                                                         style.WindowPadding.x * 2 + style.ItemSpacing.x);
+        }
     }
     sidebarWidth = std::fminf(sidebarWidth, menuSize.x / 3.0f);
 
@@ -901,13 +953,55 @@ void Menu::DrawElement() {
     ImGui::SetNextWindowSizeConstraints({ sidebarWidth, 0 }, { sidebarWidth, columnHeight });
     ImGui::BeginChild((menuEntries.at(headerIndex).label + " Section").c_str(), { sidebarWidth, columnHeight * 3 },
                       ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysAutoResize, ImGuiWindowFlags_NoTitleBar);
+    const std::string openGroup = groupOf(sectionIndex);
+    // Groups closed by clicking them while open (their page stays shown; the group is highlighted).
+    static std::unordered_set<std::string> sCollapsedGroups;
+    std::string lastGroup = "";
     for (auto& sidebarLabel : menuEntries.at(headerIndex).sidebarOrder) {
         std::string nextIndex = "";
+        const std::string group = groupOf(sidebarLabel);
+        if (!group.empty() && group != lastGroup) {
+            // The group's own entry: opens its first page; clicking it again folds its pages away.
+            const bool active = group == openGroup;
+            const bool expanded = active && !sCollapsedGroups.contains(group);
+            UIWidgets::PushStyleButton(menuThemeIndex);
+            if (!(active && !expanded)) {
+                ImGui::PushStyleColor(ImGuiCol_Button, { 0, 0, 0, 0 }); // highlighted only when folded over the open page
+            }
+            if (ModernMenuSidebarEntry(group, 0.0f, expanded ? 1 : 0)) {
+                if (active) {
+                    if (expanded) {
+                        sCollapsedGroups.insert(group);
+                    } else {
+                        sCollapsedGroups.erase(group);
+                    }
+                } else {
+                    if (headerSearch) {
+                        menuSearch.Clear();
+                    }
+                    sCollapsedGroups.erase(group);
+                    CVarSetString(sidebarCvar, sidebarLabel.c_str());
+                    CVarSave();
+                    nextIndex = sidebarLabel;
+                }
+            }
+            if (!(active && !expanded)) {
+                ImGui::PopStyleColor();
+            }
+            UIWidgets::PopStyleButton();
+        }
+        lastGroup = group;
+        if (!group.empty() && (group != openGroup || sCollapsedGroups.contains(group))) {
+            if (nextIndex != "") {
+                sectionIndex = nextIndex;
+            }
+            continue;
+        }
         UIWidgets::PushStyleButton(menuThemeIndex);
         if (sectionIndex != sidebarLabel) {
             ImGui::PushStyleColor(ImGuiCol_Button, { 0, 0, 0, 0 });
         }
-        if (ModernMenuSidebarEntry(sidebarLabel)) {
+        if (ModernMenuSidebarEntry(sidebarLabel, group.empty() ? 0.0f : groupIndent)) {
             if (headerSearch) {
                 menuSearch.Clear();
             }
