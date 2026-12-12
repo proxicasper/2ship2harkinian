@@ -10,6 +10,7 @@
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <fast/PostFx.h>
+#include <fast/CelShading.h>
 #include <libultraship/bridge/consolevariablebridge.h>
 #include "2s2h/BenGui/BenMenu.h"
 #include "2s2h/BenGui/MenuTypes.h"
@@ -386,11 +387,23 @@ void ReadSettings(Fast::PostFxSettings& s) {
     }
 }
 
+void ReadCelShading(Fast::CelShadingSettings& s) {
+    const Fast::CelShadingSettings d; // defaults
+    s.enabled = CVarGetInteger(CVAR_FX("CelShading"), 0);
+    s.scenery = CVarGetInteger(CVAR_FX("CelScenery"), 0);
+    s.edge = CVarGetFloat(CVAR_FX("CelEdge"), d.edge);
+    s.softness = CVarGetFloat(CVAR_FX("CelSoftness"), d.softness);
+    s.shadow = CVarGetFloat(CVAR_FX("CelShadow"), d.shadow);
+    s.rim = CVarGetFloat(CVAR_FX("CelRim"), d.rim);
+    s.highlight = CVarGetFloat(CVAR_FX("CelHighlight"), d.highlight);
+}
+
 } // namespace
 
 extern "C" void ArtistHubEffects_OnWorldDrawn(PlayState* play) {
     Fast::PostFxSettings& s = Fast::GetPostFxSettings();
     ReadSettings(s);
+    ReadCelShading(Fast::GetCelShadingSettings());
     s.worldFrame++;
     s.active = true;
     s.freezeDepth = R_PAUSE_BG_PRERENDER_STATE == PAUSE_BG_PRERENDER_PROCESS ||
@@ -1387,6 +1400,39 @@ void RegisterEffectsMenu() {
                                "bright sun and stars at night. Works with any colour preset, or none.");
         })
         .HideInSearch(true);
+
+    // Shading: how light falls on models, before any of the screen effects.
+    menu->AddSidebarEntry("Artist Hub", "Shading", 2);
+    path = { "Artist Hub", "Shading", SECTION_COLUMN_1 };
+    const Fast::CelShadingSettings cel;
+    const char* celOff = "Turn on Cel Shading to change this.";
+    Checkbox(path, "Cel Shading", CVAR_FX("CelShading"),
+             "Light falls in flat shapes with a crisp edge, like a drawing, with bright outlines and brushed "
+             "highlights.");
+    Slider(path, "Shadow Darkness", CVAR_FX("CelShadow"), 0.0f, 1.0f, cel.shadow,
+           "How dark the shadow side gets. At 0 it's as bright as the game's own shadows.", CVAR_FX("CelShading"),
+           celOff);
+    Slider(path, "Shadow Size", CVAR_FX("CelEdge"), -0.5f, 0.8f, cel.edge,
+           "Where light turns to shadow. Higher: shadows cover more of each model.", CVAR_FX("CelShading"), celOff);
+    Slider(path, "Edge Softness", CVAR_FX("CelSoftness"), 0.0f, 0.5f, cel.softness,
+           "How soft the line between light and shadow is. At 0 it's perfectly crisp.", CVAR_FX("CelShading"), celOff);
+    Slider(path, "Rim Light", CVAR_FX("CelRim"), 0.0f, 1.0f, cel.rim,
+           "Light along the outlines of characters. Strongest when you look towards the sun.", CVAR_FX("CelShading"),
+           celOff);
+    Slider(path, "Brushed Highlights", CVAR_FX("CelHighlight"), 0.0f, 1.0f, cel.highlight,
+           "Painted strokes of light where the sun reflects.", CVAR_FX("CelShading"), celOff);
+    menu->AddWidget(path, "Include Scenery", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_FX("CelScenery"))
+        .PreFunc([](WidgetInfo& info) {
+            if (!CVarGetInteger(CVAR_FX("CelShading"), 0)) {
+                info.options->disabled = true;
+                info.options->disabledTooltip = "Turn on Cel Shading to change this.";
+            }
+        })
+        .Options(CheckboxOptions()
+                     .Tooltip("Also shade the ground and buildings, not just characters and objects. Places whose "
+                              "lighting is painted on don't change.")
+                     .DefaultValue(false));
 
     // Colour: the finished look, then photo-editor adjustments grouped like Lightroom's.
     menu->AddSidebarEntry("Artist Hub", "Colour", 3);

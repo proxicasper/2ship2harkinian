@@ -1406,11 +1406,18 @@ void Play_DrawMain(PlayState* this) {
                         gSPSetExtraGeometryMode(POLY_XLU_DISP++, G_EX_ALWAYS_EXECUTE_BRANCH);
                     }
 
+                    // Artist Hub: cel shading tells rooms apart from characters and objects.
+                    gSPSetExtraGeometryMode(POLY_OPA_DISP++, G_EX_SCENERY);
+                    gSPSetExtraGeometryMode(POLY_XLU_DISP++, G_EX_SCENERY);
+
                     Scene_Draw(this);
                     if (this->roomCtx.unk78) {
                         Room_Draw(this, &this->roomCtx.curRoom, roomDrawFlags & 3);
                         Room_Draw(this, &this->roomCtx.prevRoom, roomDrawFlags & 3);
                     }
+
+                    gSPClearExtraGeometryMode(POLY_OPA_DISP++, G_EX_SCENERY);
+                    gSPClearExtraGeometryMode(POLY_XLU_DISP++, G_EX_SCENERY);
 
                     if (CVarGetInteger("gEnhancements.Graphics.DisableSceneGeometryDistanceCheck", 0)) {
                         gSPClearExtraGeometryMode(POLY_OPA_DISP++, G_EX_ALWAYS_EXECUTE_BRANCH);
