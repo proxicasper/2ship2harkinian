@@ -209,7 +209,7 @@ void LoadLooks() {
     looks.push_back({ kCaspersLook,
                       "Casper's colour grade: richer colours, warm light at dusk and dawn, purple shadows at "
                       "night. Colour only: Bloom, Ambient Occlusion and Distance Haze are switched on "
-                      "separately on Screen Effects. Pairs well with Modern Sky.",
+                      "separately on the Effects page. Pairs well with Modern Sky, also there.",
                       true, 1.0f });
     std::error_code ec;
     if (!std::filesystem::is_directory(LooksFolder(), ec)) {
@@ -1337,9 +1337,9 @@ void RegisterEffectsMenu() {
     auto& menu = BenGui::mBenMenu;
     menu->AddMenuEntry("Artist Hub", "gSettings.Menu.ArtistHubSidebarSection");
 
-    // Screen effects: one effect per column; its switch heads the column.
-    menu->AddSidebarEntry("Artist Hub", "Screen Effects", 3);
-    WidgetPath path = { "Artist Hub", "Screen Effects", SECTION_COLUMN_1 };
+    // Effects: one effect per column; its switch heads the column.
+    menu->AddSidebarEntry("Artist Hub", "Effects", 3);
+    WidgetPath path = { "Artist Hub", "Effects", SECTION_COLUMN_1 };
     Checkbox(path, "Bloom", CVAR_FX("Bloom"), "A soft glow around bright parts of the world. The HUD never glows.");
     Slider(path, "Glow Strength", CVAR_FX("BloomStrength"), 0.0f, 1.0f, d.bloomStrength, "How bright the glow is.", CVAR_FX("Bloom"),
            "Turn on Bloom to change this.");
@@ -1369,6 +1369,24 @@ void RegisterEffectsMenu() {
     Slider(path, "Haze Falloff", CVAR_FX("HazeDistance"), 100.0f, 12000.0f, d.hazeDistance,
            "How gradually the haze thickens past its start. Higher: more gradual.", CVAR_FX("Haze"),
            "Turn on Distance Haze to change this.");
+
+    // The sky is replaced rather than treated, so it has its own headed section: below the other
+    // effects, or in whichever column has room.
+    path.column = SECTION_COLUMN_4;
+    menu->AddWidget(path, "Sky", WIDGET_SEPARATOR_TEXT).PreFunc([](WidgetInfo& info) {
+        if (ImGui::GetCursorPosY() > ImGui::GetStyle().WindowPadding.y + 1.0f) {
+            ImGui::Dummy(ImVec2(0.0f, ImGui::GetFontSize() * 2.0f));
+        }
+    });
+    menu->AddWidget(path, "Modern Sky", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_FX("ModernSky"))
+        .Options(CheckboxOptions().DefaultValue(false));
+    menu->AddWidget(path, "Modern Sky Description", WIDGET_CUSTOM)
+        .CustomFunction([](WidgetInfo& info) {
+            ImGui::TextWrapped("Replaces the game's sky with smooth colours through the day, drifting clouds, a "
+                               "bright sun and stars at night. Works with any colour preset, or none.");
+        })
+        .HideInSearch(true);
 
     // Colour: the finished look, then photo-editor adjustments grouped like Lightroom's.
     menu->AddSidebarEntry("Artist Hub", "Colour", 3);
@@ -1404,11 +1422,6 @@ void RegisterEffectsMenu() {
                      .Format("%.2f")
                      .Tooltip("How much of the preset to apply: its colour grade and its slider values."));
     menu->AddWidget(path, "Preset Saving", WIDGET_CUSTOM).CustomFunction(DrawLookSaving).HideInSearch(true);
-    menu->AddWidget(path, "Modern Sky", WIDGET_CVAR_CHECKBOX)
-        .CVar(CVAR_FX("ModernSky"))
-        .Options(CheckboxOptions().DefaultValue(false).Tooltip(
-            "Replaces the sky with a more modern, appealing one: smooth colours through the day, drifting "
-            "clouds, a bright sun and stars at night. Works with any preset, or none."));
     menu->AddWidget(path, "Colour", WIDGET_SEPARATOR_TEXT);
     const std::vector<ImVec4> greyToColour = GreyToSpectrum();
     Adjustment(path, "Temperature", CVAR_FX("Temperature"), "Above 0: warmer (orange). Below 0: cooler (blue).",

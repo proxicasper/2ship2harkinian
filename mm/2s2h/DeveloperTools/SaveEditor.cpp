@@ -1,3 +1,4 @@
+#include <string_view>
 #include "SaveEditor.h"
 #include "2s2h/BenGui/UIWidgets.hpp"
 #include "2s2h/GameInteractor/GameInteractor.h"
@@ -123,7 +124,7 @@ char z2ASCII(int code) {
         ret = code + 0x3D;
     } else if (code == 62) { // Space
         ret = code - 0x1E;
-    } else if (code == 63 || code == 64) { // _ and .
+    } else if (code == 63 || code == 64) { // - and .
         ret = code - 0x12;
     } else {
         ret = code;
@@ -141,7 +142,7 @@ char ASCII2z(int code) {
         ret = code - 0x3D;
     } else if (code == 0x20 || code == 0x0) { // Space
         ret = 62;
-    } else if (code == 0x5F || code == 0x2E) { // _ and .
+    } else if (code == 0x2D || code == 0x2E) { // - and .
         ret = code + 0x12;
     } else {
         ret = code;
@@ -149,20 +150,36 @@ char ASCII2z(int code) {
     return char(ret);
 }
 
+// The game pads names with spaces; they are left out here so there is room to type.
 char* getPlayerName(char* playerNameBuf) {
+    int length = 0;
     for (int i = 0; i < 8; i++) {
         playerNameBuf[i] = z2ASCII(gSaveContext.save.saveInfo.playerData.playerName[i]);
+        if (playerNameBuf[i] != ' ') {
+            length = i + 1;
+        }
     }
-    playerNameBuf[8] = '\0';
+    playerNameBuf[length] = '\0';
     return playerNameBuf;
 }
 
 int setPlayerName(ImGuiInputTextCallbackData* data) {
+    if (data->EventFlag == ImGuiInputTextFlags_CallbackCharFilter) {
+        // Only the characters the game has for names.
+        const ImWchar c = data->EventChar;
+        const bool allowed = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == ' ' ||
+                             c == '-' || c == '.';
+        return allowed ? 0 : 1;
+    }
+    // While the field is blank the old name stays, so clearing it by accident loses nothing.
+    if (std::string_view(data->Buf, data->BufTextLen).find_first_not_of(' ') == std::string_view::npos) {
+        return 0;
+    }
     for (int i = 0; i < 8; i++) {
-        gSaveContext.save.saveInfo.playerData.playerName[i] = ASCII2z(data->Buf[i]);
+        gSaveContext.save.saveInfo.playerData.playerName[i] = ASCII2z(i < data->BufTextLen ? data->Buf[i] : ' ');
     }
     return 0;
-};
+}
 
 EnTest4* FindEnTest4Actor() {
     if (gPlayState == NULL) {
@@ -387,10 +404,13 @@ void DrawGeneralTab() {
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 3.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.0f, 8.0f));
     static char playerNameBuf[9];
-    ImGui::InputText("##playerNameInput", getPlayerName(playerNameBuf), 9,
-                     ImGuiInputTextFlags_CallbackAlways | ImGuiInputTextFlags_AutoSelectAll, setPlayerName);
+    ImGui::PushStyleColor(ImGuiCol_TextDisabled, ImVec4(1.0f, 1.0f, 1.0f, 0.88f));
+    ImGui::InputTextWithHint("##playerNameInput", "Type a name", getPlayerName(playerNameBuf), 9,
+                             ImGuiInputTextFlags_CallbackEdit | ImGuiInputTextFlags_CallbackCharFilter |
+                                 ImGuiInputTextFlags_AutoSelectAll,
+                             setPlayerName);
     ImGui::PopStyleVar(2);
-    ImGui::PopStyleColor(1);
+    ImGui::PopStyleColor(2);
 
     ImGui::Spacing();
     ImGui::Text("Bombers Code: %d %d %d %d %d", gSaveContext.save.saveInfo.bomberCode[0],

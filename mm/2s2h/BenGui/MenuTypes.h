@@ -71,6 +71,7 @@ typedef enum {
     SECTION_COLUMN_1,
     SECTION_COLUMN_2,
     SECTION_COLUMN_3,
+    SECTION_COLUMN_4, // pages draw at most their column count side by side; more are stacked
 } SectionColumns;
 
 typedef enum {
