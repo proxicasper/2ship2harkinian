@@ -43,6 +43,13 @@ std::string WrappedText(const std::string& text, unsigned int charactersPerLine 
 void PaddedSeparator(bool padTop = true, bool padBottom = true, float extraVerticalTopPadding = 0.0f,
                      float extraVerticalBottomPadding = 0.0f);
 void Tooltip(const char* text);
+// Tooltip for the last item: wrapped to a readable width that always fits the window, and kept
+// inside the game window. Hidden while something is being dragged. With Reduce Motion it stays
+// put beside its item instead of following the pointer.
+void ShowTooltip(const std::string& text);
+// Call right before opening a dropdown: in the game window, the list stays inside it instead of
+// becoming a desktop window of its own (which the desktop may animate).
+void KeepPopupInWindow();
 
 // mostly in order for colors usable by the menu without custom text color
 enum Colors {
@@ -721,6 +728,7 @@ bool Combobox(const char* label, T* value, const std::unordered_map<T, const cha
         }
     }
     ImGui::SetNextItemWidth(comboWidth);
+    KeepPopupInWindow();
     if (ImGui::BeginCombo(invisibleLabel, comboMap->at(*value), options.flags)) {
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10.0f, 10.0f));
         for (const auto& pair : *comboMap) {
@@ -751,9 +759,9 @@ bool Combobox(const char* label, T* value, const std::unordered_map<T, const cha
     ImGui::EndGroup();
     if (options.disabled && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) &&
         !Ship_IsCStringEmpty(options.disabledTooltip)) {
-        ImGui::SetTooltip("%s", WrappedText(options.disabledTooltip).c_str());
+        ShowTooltip(options.disabledTooltip);
     } else if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && !Ship_IsCStringEmpty(options.tooltip)) {
-        ImGui::SetTooltip("%s", WrappedText(options.tooltip).c_str());
+        ShowTooltip(options.tooltip);
     }
     ImGui::PopID();
     return dirty;
@@ -806,6 +814,7 @@ bool Combobox(const char* label, T* value, const std::vector<const char*>& combo
     }
 
     ImGui::SetNextItemWidth(comboWidth);
+    KeepPopupInWindow();
     if (ImGui::BeginCombo(invisibleLabel, comboVector.at(currentValueIndex), options.flags)) {
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10.0f, 10.0f));
         for (size_t i = 0; i < comboVector.size(); ++i) {
@@ -839,9 +848,9 @@ bool Combobox(const char* label, T* value, const std::vector<const char*>& combo
     ImGui::EndGroup();
     if (options.disabled && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) &&
         !Ship_IsCStringEmpty(options.disabledTooltip)) {
-        ImGui::SetTooltip("%s", WrappedText(options.disabledTooltip).c_str());
+        ShowTooltip(options.disabledTooltip);
     } else if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && !Ship_IsCStringEmpty(options.tooltip)) {
-        ImGui::SetTooltip("%s", WrappedText(options.tooltip).c_str());
+        ShowTooltip(options.tooltip);
     }
     ImGui::PopID();
     return dirty;
@@ -894,6 +903,7 @@ bool Combobox(const char* label, T* value, const std::vector<std::string>& combo
     }
 
     ImGui::SetNextItemWidth(comboWidth);
+    KeepPopupInWindow();
     if (ImGui::BeginCombo(invisibleLabel, comboVector.at(currentValueIndex).c_str(), options.flags)) {
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10.0f, 10.0f));
         for (size_t i = 0; i < comboVector.size(); ++i) {
@@ -928,9 +938,9 @@ bool Combobox(const char* label, T* value, const std::vector<std::string>& combo
     ImGui::EndGroup();
     if (options.disabled && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) &&
         !Ship_IsCStringEmpty(options.disabledTooltip)) {
-        ImGui::SetTooltip("%s", WrappedText(options.disabledTooltip).c_str());
+        ShowTooltip(options.disabledTooltip);
     } else if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && !Ship_IsCStringEmpty(options.tooltip)) {
-        ImGui::SetTooltip("%s", WrappedText(options.tooltip).c_str());
+        ShowTooltip(options.tooltip);
     }
     ImGui::PopID();
     return dirty;
@@ -985,6 +995,7 @@ bool Combobox(const char* label, T* value, const char* (&comboArray)[N], const C
     }
 
     ImGui::SetNextItemWidth(comboWidth);
+    KeepPopupInWindow();
     if (ImGui::BeginCombo(invisibleLabel, comboArray[currentValueIndex], options.flags)) {
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10.0f, 10.0f));
         for (size_t i = 0; i < N; ++i) {
@@ -1018,9 +1029,9 @@ bool Combobox(const char* label, T* value, const char* (&comboArray)[N], const C
     ImGui::EndGroup();
     if (options.disabled && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) &&
         !Ship_IsCStringEmpty(options.disabledTooltip)) {
-        ImGui::SetTooltip("%s", WrappedText(options.disabledTooltip).c_str());
+        ShowTooltip(options.disabledTooltip);
     } else if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && !Ship_IsCStringEmpty(options.tooltip)) {
-        ImGui::SetTooltip("%s", WrappedText(options.tooltip).c_str());
+        ShowTooltip(options.tooltip);
     }
     ImGui::PopID();
     return dirty;
@@ -1118,6 +1129,7 @@ bool ComboboxWithSearch(const char* label, T* value, const std::unordered_map<T,
     }
     
     ImGui::SetNextItemWidth(options.width.value_or(comboWidth));
+    KeepPopupInWindow();
     if (ImGui::BeginCombo(invisibleLabel, comboMap->at(*value), options.flags)) {
         // Use static map to maintain filter state per combobox instance
         static std::unordered_map<ImGuiID, ImGuiTextFilter> filters;
@@ -1167,9 +1179,9 @@ bool ComboboxWithSearch(const char* label, T* value, const std::unordered_map<T,
     ImGui::EndGroup();
     if (options.disabled && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) &&
         !Ship_IsCStringEmpty(options.disabledTooltip)) {
-        ImGui::SetTooltip("%s", WrappedText(options.disabledTooltip).c_str());
+        ShowTooltip(options.disabledTooltip);
     } else if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && !Ship_IsCStringEmpty(options.tooltip)) {
-        ImGui::SetTooltip("%s", WrappedText(options.tooltip).c_str());
+        ShowTooltip(options.tooltip);
     }
     ImGui::PopID();
     return dirty;

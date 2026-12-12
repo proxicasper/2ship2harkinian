@@ -521,6 +521,16 @@ void BenMenu::AddSettings() {
             "Makes the text in this 2Ship menu bigger or smaller.\n\nFor now this changes this menu only: "
             "other windows, trackers and the game's own text keep their size."));
     AddWidget(path, "For now, Menu Text Size changes this menu only.", WIDGET_TEXT);
+    AddWidget(path, "Sidebar Width", WIDGET_CVAR_SLIDER_FLOAT)
+        .CVar("gSettings.Menu.SidebarWidth")
+        .PreFunc([](WidgetInfo& info) {
+            std::static_pointer_cast<FloatSliderOptions>(info.options)->format =
+                CVarGetFloat("gSettings.Menu.SidebarWidth", 0.0f) < 0.5f ? "Automatic" : "%.0f%%";
+        })
+        .Options(FloatSliderOptions().Min(0.0f).Max(65.0f).DefaultValue(0.0f).Step(1.0f).Format("%.0f%%").Tooltip(
+            "How much of the menu the list of pages on the left takes up. Automatic fits it to the text. It never "
+            "gets too narrow for its longest word. You can also drag the line beside the list, or double-click "
+            "that line to go back to Automatic."));
     AddWidget(path, "Colour-Blind Friendly Colours", WIDGET_CVAR_CHECKBOX)
         .CVar("gSettings.Menu.ColourBlind")
         .Callback([](WidgetInfo& info) { UIWidgets::UsePalette(CVarGetInteger("gSettings.Menu.ColourBlind", 0)); })
@@ -530,7 +540,8 @@ void BenMenu::AddSettings() {
     AddWidget(path, "Reduce Motion", WIDGET_CVAR_CHECKBOX)
         .CVar("gSettings.Menu.ReduceMotion")
         .Options(CheckboxOptions().Tooltip(
-            "Turns off the menu's fades and sliding page changes, so everything changes at once."));
+            "Turns off the menu's fades and sliding page changes, so everything changes at once. Descriptions "
+            "like this one stay beside their setting instead of following the pointer."));
 
     // Audio Settings
     path.sidebarName = "Audio";

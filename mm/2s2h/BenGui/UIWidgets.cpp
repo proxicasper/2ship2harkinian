@@ -131,8 +131,75 @@ void PaddedSeparator(bool padTop, bool padBottom, float extraVerticalTopPadding,
 
 void Tooltip(const char* text) {
     if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("%s", WrappedText(text).c_str());
+        ShowTooltip(text);
     }
+}
+
+void KeepPopupInWindow() {
+    if (ImGui::GetWindowViewport() == ImGui::GetMainViewport()) {
+        ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
+    }
+}
+
+void ShowTooltip(const std::string& text) {
+    if (text.empty() || (ImGui::IsAnyItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left))) {
+        return;
+    }
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const ImGuiViewport* viewport = ImGui::GetWindowViewport();
+    const float em = ImGui::GetFontSize();
+    const float margin = 4.0f;
+    const ImVec2 room(viewport->WorkSize.x - margin * 2.0f, viewport->WorkSize.y - margin * 2.0f);
+    // About 60 characters per line, or what the window has room for.
+    const float wrap = std::max(std::min(em * 36.0f, room.x - style.WindowPadding.x * 2.0f), em);
+    const ImVec2 textSize = ImGui::CalcTextSize(text.c_str(), nullptr, false, wrap);
+    const ImVec2 size(textSize.x + style.WindowPadding.x * 2.0f, textSize.y + style.WindowPadding.y * 2.0f);
+    if (viewport == ImGui::GetMainViewport() || (size.x <= room.x && size.y <= room.y)) {
+        ImGui::SetNextWindowViewport(viewport->ID);
+    }
+    if (CVarGetInteger("gSettings.Menu.ReduceMotion", 0)) {
+        const ImVec2 itemMin = ImGui::GetItemRectMin();
+        const ImVec2 itemMax = ImGui::GetItemRectMax();
+        const ImVec2 lo(viewport->WorkPos.x + margin, viewport->WorkPos.y + margin);
+        const ImVec2 hi(lo.x + room.x, lo.y + room.y);
+        const float gap = em * 0.3f;
+        ImVec2 at(std::clamp(itemMin.x, lo.x, std::max(lo.x, hi.x - size.x)), itemMax.y + gap);
+        if (at.y + size.y > hi.y) {
+            // No room below: above, or against the roomier edge when neither side fits.
+            const bool above = itemMin.y - gap - size.y >= lo.y || itemMin.y - lo.y > hi.y - itemMax.y;
+            at.y = above ? std::max(lo.y, itemMin.y - gap - size.y) : std::max(lo.y, hi.y - size.y);
+        }
+        ImGui::SetNextWindowPos(ImVec2(std::floor(at.x), std::floor(at.y)));
+    }
+    if (ImGui::BeginTooltipEx(ImGuiTooltipFlags_OverridePrevious, ImGuiWindowFlags_None)) {
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrap);
+        ImGui::TextUnformatted(text.c_str());
+        ImGui::PopTextWrapPos();
+        ImGui::EndTooltip();
+    }
+}
+
+// A slider's value sits in the middle of its track, where the light handle can cover it. The part
+// under the handle is drawn again in dark, so the number reads at every position.
+static void DrawValueOverGrab(float ratio, float range, bool wholeNumbers, const char* text) {
+    const ImRect track(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+    const ImGuiStyle& style = ImGui::GetStyle();
+    // The handle's place, exactly as ImGui works it out (SliderBehaviorT).
+    const float usable = track.GetWidth() - 4.0f;
+    float grab = style.GrabMinSize;
+    if (wholeNumbers) {
+        grab = std::max(usable / (range + 1.0f), grab);
+    }
+    grab = std::min(grab, usable);
+    const float centre = track.Min.x + 2.0f + grab * 0.5f + (usable - grab) * std::clamp(ratio, 0.0f, 1.0f);
+    const ImVec2 size = ImGui::CalcTextSize(text);
+    const ImVec2 at(track.Min.x + std::max(0.0f, (track.GetWidth() - size.x) * 0.5f),
+                    track.Min.y + std::max(0.0f, (track.GetHeight() - size.y) * 0.5f));
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->PushClipRect(ImVec2(centre - grab * 0.5f, track.Min.y + 2.0f),
+                       ImVec2(centre + grab * 0.5f, track.Max.y - 2.0f), true);
+    draw->AddText(at, ImGui::GetColorU32(kDarkText), text);
+    draw->PopClipRect();
 }
 
 void PushStyleMenu(const ImVec4& color) {
@@ -267,9 +334,9 @@ bool Button(const char* label, const ButtonOptions& options) {
     ImGui::EndDisabled();
     if (options.disabled && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) &&
         !Ship_IsCStringEmpty(options.disabledTooltip)) {
-        ImGui::SetTooltip("%s", WrappedText(options.disabledTooltip).c_str());
+        ShowTooltip(options.disabledTooltip);
     } else if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && !Ship_IsCStringEmpty(options.tooltip)) {
-        ImGui::SetTooltip("%s", WrappedText(options.tooltip).c_str());
+        ShowTooltip(options.tooltip);
     }
     return dirty;
 }
@@ -606,9 +673,9 @@ bool Checkbox(const char* _label, bool* value, const CheckboxOptions& options) {
     ImGui::EndDisabled();
     if (options.disabled && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) &&
         !Ship_IsCStringEmpty(options.disabledTooltip)) {
-        ImGui::SetTooltip("%s", WrappedText(options.disabledTooltip).c_str());
+        ShowTooltip(options.disabledTooltip);
     } else if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && !Ship_IsCStringEmpty(options.tooltip)) {
-        ImGui::SetTooltip("%s", WrappedText(options.tooltip).c_str());
+        ShowTooltip(options.tooltip);
     }
     return pressed;
 }
@@ -816,6 +883,12 @@ bool SliderInt(const char* label, int32_t* value, const IntSliderOptions& option
         }
         dirty = true;
     }
+    if (!(options.flags & ImGuiSliderFlags_Logarithmic) && options.max > options.min) {
+        char text[64];
+        ImFormatString(text, IM_ARRAYSIZE(text), options.format, *value);
+        const float range = (float)(options.max - options.min);
+        DrawValueOverGrab((*value - options.min) / range, range, true, text);
+    }
     if (options.showAdjustmentButtons) {
         ImGui::SameLine(0, 3.0f);
         ImGui::SetNextItemWidth(ImGui::CalcTextSize("+").x);
@@ -852,9 +925,9 @@ bool SliderInt(const char* label, int32_t* value, const IntSliderOptions& option
     ImGui::EndGroup();
     if (options.disabled && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) &&
         !Ship_IsCStringEmpty(options.disabledTooltip)) {
-        ImGui::SetTooltip("%s", WrappedText(options.disabledTooltip).c_str());
+        ShowTooltip(options.disabledTooltip);
     } else if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && !Ship_IsCStringEmpty(options.tooltip)) {
-        ImGui::SetTooltip("%s\n%s", WrappedText(options.tooltip).c_str(), "Edit (Ctrl + Left Click)");
+        ShowTooltip(std::string(options.tooltip) + "\nEdit (Ctrl + Left Click)");
     }
     ImGui::PopID();
     return dirty;
@@ -1056,6 +1129,11 @@ bool SliderFloat(const char* label, float* value, const FloatSliderOptions& opti
         ImGui::SetNextItemWidth(width - buttonsWidth);
         sliderChanged = ImGui::SliderScalar(invisibleLabel, ImGuiDataType_Float, &valueToDisplay, &minToDisplay,
                                             &maxToDisplay, options.format, options.flags);
+        if (!(options.flags & ImGuiSliderFlags_Logarithmic) && maxToDisplay > minToDisplay) {
+            char text[64];
+            ImFormatString(text, IM_ARRAYSIZE(text), options.format, valueToDisplay);
+            DrawValueOverGrab((valueToDisplay - minToDisplay) / (maxToDisplay - minToDisplay), 0.0f, false, text);
+        }
     }
     if (sliderChanged) {
         *value = options.isPercentage ? valueToDisplay / 100.0f : valueToDisplay;
@@ -1098,9 +1176,9 @@ bool SliderFloat(const char* label, float* value, const FloatSliderOptions& opti
     ImGui::EndGroup();
     if (options.disabled && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) &&
         !Ship_IsCStringEmpty(options.disabledTooltip)) {
-        ImGui::SetTooltip("%s", WrappedText(options.disabledTooltip).c_str());
+        ShowTooltip(options.disabledTooltip);
     } else if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && !Ship_IsCStringEmpty(options.tooltip)) {
-        ImGui::SetTooltip("%s\n%s", WrappedText(options.tooltip).c_str(), "Edit (Ctrl + Left Click)");
+        ShowTooltip(std::string(options.tooltip) + "\nEdit (Ctrl + Left Click)");
     }
     ImGui::PopID();
     return dirty;
@@ -1169,12 +1247,12 @@ bool InputString(const char* label, std::string* value, const InputOptions& opti
     ImGui::EndGroup();
     if (options.hasError && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) &&
         !Ship_IsCStringEmpty(options.errorText)) {
-        ImGui::SetTooltip("%s", WrappedText(options.errorText).c_str());
+        ShowTooltip(options.errorText);
     } else if (options.disabled && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) &&
                !Ship_IsCStringEmpty(options.disabledTooltip)) {
-        ImGui::SetTooltip("%s", WrappedText(options.disabledTooltip).c_str());
+        ShowTooltip(options.disabledTooltip);
     } else if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && !Ship_IsCStringEmpty(options.tooltip)) {
-        ImGui::SetTooltip("%s", WrappedText(options.tooltip).c_str());
+        ShowTooltip(options.tooltip);
     }
     ImGui::PopID();
     return dirty;
@@ -1223,9 +1301,9 @@ bool InputInt(const char* label, int32_t* value, const InputOptions& options) {
     ImGui::EndGroup();
     if (options.disabled && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) &&
         !Ship_IsCStringEmpty(options.disabledTooltip)) {
-        ImGui::SetTooltip("%s", WrappedText(options.disabledTooltip).c_str());
+        ShowTooltip(options.disabledTooltip);
     } else if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && !Ship_IsCStringEmpty(options.tooltip)) {
-        ImGui::SetTooltip("%s", WrappedText(options.tooltip).c_str());
+        ShowTooltip(options.tooltip);
     }
     ImGui::PopID();
     return dirty;
@@ -1348,7 +1426,7 @@ bool CVarRadioButton(const char* text, const char* cvarName, int32_t id, const R
     ImGui::Text("%s", text);
     PopStyleCheckbox();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && !Ship_IsCStringEmpty(options.tooltip)) {
-        ImGui::SetTooltip("%s", WrappedText(options.tooltip).c_str());
+        ShowTooltip(options.tooltip);
     }
 
     return ret;
@@ -1375,7 +1453,7 @@ void DrawFlagArray32(const std::string& name, uint32_t& flags, Colors color) {
         }
         if (ImGui::IsItemHovered()) {
             std::string label = fmt::format("0x{:02X} ({})", flagIndex, flagIndex);
-            ImGui::SetTooltip("%s", label.c_str());
+            ShowTooltip(label);
         }
         ImGui::PopStyleVar();
         PopStyleCheckbox();
@@ -1405,7 +1483,7 @@ void DrawFlagArray16(const std::string& name, uint16_t& flags, Colors color) {
         }
         if (ImGui::IsItemHovered()) {
             std::string label = fmt::format("0x{:02X} ({})", flagIndex, flagIndex);
-            ImGui::SetTooltip("%s", label.c_str());
+            ShowTooltip(label);
         }
         ImGui::PopStyleVar();
         PopStyleCheckbox();
@@ -1439,7 +1517,7 @@ void DrawFlagTableArray16(const FlagTable& flagTable, uint16_t& flags) {
             if (!label.size()) {
                 label = fmt::format("0x{:02X} ({})", flagIndex, flagIndex);
             }
-            ImGui::SetTooltip("%s", label.c_str());
+            ShowTooltip(label);
         }
         ImGui::PopStyleVar();
         PopStyleCheckbox();
@@ -1479,7 +1557,7 @@ template <typename T> static void DrawFlagTableArrayRowImpl(const FlagTable& fla
             if (!label.size()) {
                 label = fmt::format("0x{:02X} ({})", flagIndex, flagIndex);
             }
-            ImGui::SetTooltip("%s", label.c_str());
+            ShowTooltip(label);
         }
         ImGui::PopStyleVar();
         PopStyleCheckbox();
@@ -1519,7 +1597,7 @@ void DrawFlagTableArray8Mask(const FlagTable& flagTable, uint16_t row, uint8_t& 
         if (ImGui::IsItemHovered()) {
             std::string label = WrappedText(flagEntry.description, 60).c_str();
             label += fmt::format("{}0x{:02X} ({})", label.size() ? "\n" : "", bitMask, flagIndex);
-            ImGui::SetTooltip("%s", label.c_str());
+            ShowTooltip(label);
         }
         ImGui::PopStyleVar();
         PopStyleCheckbox();

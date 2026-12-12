@@ -574,14 +574,25 @@ const std::unordered_map<int32_t, const char*> kMixerModes = {
     { MIXER_VIEW_LUMINANCE, "Luminance" },
 };
 
+// A label with its dropdown beside it, or below it when there isn't room for both.
+static void LabelForDropdown(const char* label) {
+    const float em = ImGui::GetFontSize();
+    ImGui::AlignTextToFramePadding();
+    const bool beside =
+        ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(label).x - ImGui::GetStyle().ItemSpacing.x >= em * 9.0f;
+    ImGui::TextUnformatted(label);
+    if (beside) {
+        ImGui::SameLine();
+    }
+}
+
 // Look picker: None, Casper's Look, then the player's saved looks.
 void DrawLookPicker(WidgetInfo& info) {
     const Look& active = ActiveLook();
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted("Preset");
-    ImGui::SameLine();
+    LabelForDropdown("Preset");
     UIWidgets::PushStyleCombobox(THEME_COLOR);
     ImGui::SetNextItemWidth(-FLT_MIN);
+    UIWidgets::KeepPopupInWindow();
     if (ImGui::BeginCombo("##LookPicker", active.name.c_str())) {
         for (const Look& look : Looks()) {
             const bool chosen = look.name == active.name;
@@ -590,7 +601,7 @@ void DrawLookPicker(WidgetInfo& info) {
                 CVarSave();
             }
             if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("%s", look.description.c_str());
+                UIWidgets::ShowTooltip(look.description);
             }
             if (chosen) {
                 ImGui::SetItemDefaultFocus();
@@ -600,8 +611,8 @@ void DrawLookPicker(WidgetInfo& info) {
     }
     UIWidgets::PopStyleCombobox();
     if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("%s\n\nYour Light, Colour and Colour Mixer sliders add on top of the preset.",
-                          active.description.c_str());
+        UIWidgets::ShowTooltip(active.description +
+                               "\n\nYour Light, Colour and Colour Mixer sliders add on top of the preset.");
     }
 }
 
@@ -613,14 +624,19 @@ void DrawLookSaving(WidgetInfo& info) {
     const char* saveLabel = "Save Preset";
     const float saveW = ImGui::CalcTextSize(saveLabel).x + 20.0f;
     UIWidgets::PushStyleInput(THEME_COLOR);
-    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - saveW - style.ItemSpacing.x);
+    // Name and button side by side, or one above the other when the name would get too little room.
+    const float nameW = ImGui::GetContentRegionAvail().x - saveW - style.ItemSpacing.x;
+    const bool beside = nameW >= ImGui::GetFontSize() * 8.0f;
+    ImGui::SetNextItemWidth(beside ? nameW : -FLT_MIN);
     ImGui::InputTextWithHint("##LookName", "Name your preset", sName, sizeof(sName));
     UIWidgets::PopStyleInput();
     std::string name = sName;
     name.erase(0, name.find_first_not_of(' '));
     name.erase(name.find_last_not_of(' ') + 1);
     const bool reserved = name == kNoLook || name == kCaspersLook;
-    ImGui::SameLine();
+    if (beside) {
+        ImGui::SameLine();
+    }
     UIWidgets::ButtonOptions saveOptions = UIWidgets::ButtonOptions().Size(UIWidgets::Sizes::Inline).Color(THEME_COLOR);
     saveOptions.disabled = name.empty() || reserved;
     saveOptions.disabledTooltip = reserved ? "That name belongs to a built-in preset." : "Type a name for your preset first.";
@@ -633,7 +649,8 @@ void DrawLookSaving(WidgetInfo& info) {
     const Look& active = ActiveLook();
     if (!active.builtIn) {
         static std::string sDeleteLabel;
-        sDeleteLabel = "Delete \"" + active.name + "\"";
+        const float letters = (ImGui::GetContentRegionAvail().x - 20.0f) / std::max(ImGui::CalcTextSize("0").x, 1.0f);
+        sDeleteLabel = UIWidgets::WrappedText("Delete \"" + active.name + "\"", (unsigned int)std::max(letters, 4.0f));
         UIWidgets::ButtonOptions deleteOptions =
             UIWidgets::ButtonOptions().Color(UIWidgets::Colors::Red).Tooltip("Deletes this preset's file.");
         if (UIWidgets::Button(sDeleteLabel.c_str(), deleteOptions)) {
@@ -652,8 +669,8 @@ void DrawMixerColourDots(WidgetInfo& info) {
         return;
     }
     const int chosen = CVarGetInteger(CVAR_FX("MixerColour"), 0);
-    const float size = ImGui::GetFrameHeight();
     const float avail = ImGui::GetContentRegionAvail().x;
+    const float size = std::clamp((avail - 4.0f * 7.0f) / 8.0f, 24.0f, std::max(ImGui::GetFrameHeight(), 24.0f));
     const float gap = ImMax((avail - size * 8.0f) / 7.0f, 4.0f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     for (int i = 0; i < 8; i++) {
@@ -668,7 +685,7 @@ void DrawMixerColourDots(WidgetInfo& info) {
         }
         const bool hovered = ImGui::IsItemHovered();
         if (hovered) {
-            ImGui::SetTooltip("%s", kMixerColours[i]);
+            UIWidgets::ShowTooltip(kMixerColours[i]);
         }
         const ImVec2 c(p.x + size * 0.5f, p.y + size * 0.5f);
         const float r = size * 0.32f;
@@ -696,11 +713,10 @@ static std::shared_ptr<Ship::GameOverlay> Overlay() {
 static void FontCombo(const char* label, const char* comboId, const char* cvar) {
     const TitleFonts::Entry& active = TitleFonts::Active(cvar);
     const float em = ImGui::GetFontSize();
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted(label);
-    ImGui::SameLine();
+    LabelForDropdown(label);
     UIWidgets::PushStyleCombobox(THEME_COLOR);
     ImGui::SetNextItemWidth(-FLT_MIN);
+    UIWidgets::KeepPopupInWindow();
     if (ImGui::BeginCombo(comboId, active.label.c_str())) {
         for (const TitleFonts::Entry& entry : TitleFonts::Entries()) {
             const bool chosen = entry.id == active.id;
@@ -711,7 +727,7 @@ static void FontCombo(const char* label, const char* comboId, const char* cvar) 
                 CVarSave();
             }
             if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("%s", entry.overlayKey.empty()
+                UIWidgets::ShowTooltip(entry.overlayKey.empty()
                                             ? "The game's own letters."
                                             : (entry.id.rfind("file:", 0) == 0 ? entry.id.substr(5).c_str()
                                                                                : "Built in."));
@@ -739,28 +755,52 @@ static void FontCombo(const char* label, const char* comboId, const char* cvar) 
     UIWidgets::PopStyleCombobox();
 }
 
-// Font dropdown and a preview of a day announcement.
-void DrawTitleFontPicker(WidgetInfo& info) {
-    const TitleFonts::Entry& active = TitleFonts::Active();
-    const float em = ImGui::GetFontSize();
-    FontCombo("Title Card Font", "##TitleCardFont", TitleFonts::kCVar);
+// ---- Font previews ----
+// A preview draws itself at a place and size and returns its height; with no draw list it only
+// measures. Sizes follow em, so the same preview works on the page and in the floating card.
+using PreviewFunc = float (*)(ImDrawList* draw, ImVec2 min, float width, float em);
 
-    // Preview: the day announcement in the chosen font and Text Style, on a dark panel.
+static void DrawPreviewMessage(ImDrawList* draw, ImVec2 min, float width, float height, float em, const char* text) {
+    draw->AddRectFilled(min, ImVec2(min.x + width, min.y + height), IM_COL32(16, 18, 28, 255),
+                        ImGui::GetStyle().FrameRounding);
+    ImFont* font = ImGui::GetFont();
+    float size = em;
+    ImVec2 textSize = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
+    if (textSize.x > width - em) {
+        size *= std::max(width - em, 1.0f) / textSize.x;
+        textSize = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
+    }
+    draw->AddText(font, size, ImVec2(min.x + (width - textSize.x) * 0.5f, min.y + (height - textSize.y) * 0.5f),
+                  IM_COL32(255, 255, 255, 255), text);
+}
+
+// Where the page's own preview is, so the floating card can stay out of its way.
+static ImRect sInlinePreview;        // whole panel
+static ImRect sInlinePreviewVisible; // the part not scrolled away
+static int sInlinePreviewFrame = -10;
+
+static void DrawInlinePreview(PreviewFunc preview) {
+    const ImVec2 min = ImGui::GetCursorScreenPos();
     const float width = ImGui::GetContentRegionAvail().x;
-    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const float height = preview(ImGui::GetWindowDrawList(), min, width, ImGui::GetFontSize());
+    sInlinePreview = ImRect(min, ImVec2(min.x + width, min.y + height));
+    sInlinePreviewVisible = sInlinePreview;
+    sInlinePreviewVisible.ClipWithFull(ImGui::GetCurrentWindow()->ClipRect);
+    sInlinePreviewFrame = ImGui::GetFrameCount();
+    ImGui::Dummy(ImVec2(width, height));
+}
+
+// Preview: the day announcement in the chosen font and Text Style, on a dark panel.
+float DrawTitlePreview(ImDrawList* draw, ImVec2 min, float width, float em) {
+    const TitleFonts::Entry& active = TitleFonts::Active();
     auto overlay = Overlay();
     const std::string& font = active.overlayKey;
     if (overlay == nullptr || !overlay->HasFont(font)) {
         const float height = em * 3.4f;
-        const ImVec2 min = ImGui::GetCursorScreenPos();
-        draw->AddRectFilled(min, ImVec2(min.x + width, min.y + height), IM_COL32(16, 18, 28, 255),
-                            ImGui::GetStyle().FrameRounding);
-        const char* text = "The game draws its own title card";
-        const ImVec2 textSize = ImGui::CalcTextSize(text);
-        draw->AddText(ImVec2(min.x + (width - textSize.x) * 0.5f, min.y + (height - textSize.y) * 0.5f),
-                      IM_COL32(255, 255, 255, 255), text);
-        ImGui::Dummy(ImVec2(width, height));
-        return;
+        if (draw != nullptr) {
+            DrawPreviewMessage(draw, min, width, height, em, "The game draws its own title card");
+        }
+        return height;
     }
     const Ship::TextStyle style = TitleFonts::ReadStyle(TitleFonts::kTitleStyle);
     const char* lines[] = { "Dawn of", "The First Day" };
@@ -786,7 +826,9 @@ void DrawTitleFontPicker(WidgetInfo& info) {
     if (banner.texture != nullptr) {
         height = std::min(std::max(height, bannerSize.y + std::abs(bannerOffset.y) * 2.0f + em), em * 14.0f);
     }
-    const ImVec2 min = ImGui::GetCursorScreenPos();
+    if (draw == nullptr) {
+        return height;
+    }
     draw->AddRectFilled(min, ImVec2(min.x + width, min.y + height), IM_COL32(16, 18, 28, 255),
                         ImGui::GetStyle().FrameRounding);
     draw->PushClipRect(min, ImVec2(min.x + width, min.y + height), true);
@@ -810,7 +852,12 @@ void DrawTitleFontPicker(WidgetInfo& info) {
         y += lineH;
     }
     draw->PopClipRect();
-    ImGui::Dummy(ImVec2(width, height));
+    return height;
+}
+
+void DrawTitleFontPicker(WidgetInfo& info) {
+    FontCombo("Title Card Font", "##TitleCardFont", TitleFonts::kCVar);
+    DrawInlinePreview(DrawTitlePreview);
 }
 
 // ---- Dialogue ----
@@ -820,34 +867,29 @@ void DrawDialogueFontPicker(WidgetInfo& info) {
     FontCombo("Dialogue Font", "##DialogueFont", TitleFonts::kDialogueCVar);
     ImGui::EndDisabled();
     if (!on && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-        ImGui::SetTooltip("Turn on Custom Dialogue Text to change this.");
+        UIWidgets::ShowTooltip("Turn on Custom Dialogue Text to change this.");
     }
 }
 
 // A made-up text box: the chosen font, size and Text Style, a coloured word and a button icon.
-void DrawDialoguePreview(WidgetInfo& info) {
-    const float em = ImGui::GetFontSize();
-    const float width = ImGui::GetContentRegionAvail().x;
-    ImDrawList* draw = ImGui::GetWindowDrawList();
+float DrawDialogueBox(ImDrawList* draw, ImVec2 min, float width, float em) {
     auto overlay = Overlay();
     const bool on = CVarGetInteger(TitleFonts::kDialogueOn, 0) != 0;
     const std::string& font = TitleFonts::Active(TitleFonts::kDialogueCVar).overlayKey;
     const Ship::TextStyle style = TitleFonts::ReadStyle(TitleFonts::kDialogueStyle);
     const float cell = em * 1.2f; // stands for the game's 12-pixel letter cell
     const float height = std::max(em * 5.0f, cell * (1.0f + style.leading * 2.0f) + em * 1.6f);
-    const ImVec2 min = ImGui::GetCursorScreenPos();
+    if (draw == nullptr) {
+        return height;
+    }
     const ImVec2 max(min.x + width, min.y + height);
     draw->AddRectFilled(min, max, IM_COL32(16, 18, 28, 255), ImGui::GetStyle().FrameRounding);
     // The text box itself: the game's translucent black box.
     const ImVec2 boxMin(min.x + em * 0.6f, min.y + em * 0.5f), boxMax(max.x - em * 0.6f, max.y - em * 0.5f);
     draw->AddRectFilled(boxMin, boxMax, IM_COL32(0, 0, 0, 200), em * 0.6f);
     if (!on || overlay == nullptr || !overlay->HasFont(font)) {
-        const char* text = "The game draws its own dialogue";
-        const ImVec2 textSize = ImGui::CalcTextSize(text);
-        draw->AddText(ImVec2(min.x + (width - textSize.x) * 0.5f, min.y + (height - textSize.y) * 0.5f),
-                      IM_COL32(255, 255, 255, 255), text);
-        ImGui::Dummy(ImVec2(width, height));
-        return;
+        DrawPreviewMessage(draw, min, width, height, em, "The game draws its own dialogue");
+        return height;
     }
     const bool bitmap = overlay->IsBitmapFont(font);
     const float size = cell * (CVarGetFloat(TitleFonts::kDialogueSize, 100.0f) / 100.0f) * (bitmap ? 1.0f : 1.15f);
@@ -860,8 +902,10 @@ void DrawDialoguePreview(WidgetInfo& info) {
     const std::vector<std::vector<Run>> lines = {
         { { "Hey, you there! Have you", kDefault, false } },
         { { "seen my ", kDefault, false }, { "Mask", kRed, false }, { "? Press ", kDefault, false },
-          { "Â°", kBlue, true } },
-        { { "Ã bientÃ´t, fairy boy...", kDefault, false } },
+          { "\xC2\xB0", kBlue, true } },
+        // The game's own letters have their own codes for accents.
+        { { bitmap ? "\xC2\x80 bient\xC2\xA7t, fairy boy..." : "\xC3\x80 bient\xC3\xB4t, fairy boy...", kDefault,
+            false } },
     };
     draw->PushClipRect(boxMin, boxMax, true);
     float y = boxMin.y + em * 0.5f;
@@ -885,7 +929,148 @@ void DrawDialoguePreview(WidgetInfo& info) {
         y += cell * style.leading;
     }
     draw->PopClipRect();
-    ImGui::Dummy(ImVec2(width, height));
+    return height;
+}
+
+void DrawDialoguePreview(WidgetInfo& info) {
+    DrawInlinePreview(DrawDialogueBox);
+}
+
+// ---- Floating preview ----
+// While a font setting changes and the page's preview is scrolled out of view, a copy of it fades
+// in beside the control being used. Runs after each of those controls (PostFunc). It watches the
+// value itself, so mouse, keyboard, controller and the -/+ buttons all count.
+static std::unordered_map<std::string, std::string>& PreviewValues() {
+    static std::unordered_map<std::string, std::string> sValues;
+    return sValues;
+}
+
+void PreviewWhileChanging(WidgetInfo& info) {
+    // One card at a time, owned by the control that changed last.
+    static std::string sOwner;
+    static double sUntil = 0.0;
+    static float sAlpha = 0.0f;
+    static bool sAbove = true;
+
+    const ImGuiContext& g = *GImGui;
+    const double now = ImGui::GetTime();
+    const std::string cvar = info.cVar;
+    const bool dialogue = cvar.rfind("gArtistHub.Dialogue.", 0) == 0;
+    const ImRect control(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+    const float em = ImGui::GetFontSize();
+
+    std::string value;
+    if (info.type == WIDGET_CUSTOM) {
+        const Color_RGBA8 c = CVarGetColor(info.cVar, { 1, 2, 3, 4 });
+        value = std::to_string(c.r) + "," + std::to_string(c.g) + "," + std::to_string(c.b) + "," +
+                std::to_string(c.a);
+    } else if (info.type == WIDGET_CVAR_CHECKBOX) {
+        value = std::to_string(CVarGetInteger(info.cVar, -1));
+    } else {
+        value = std::to_string(CVarGetFloat(info.cVar, -99999.0f));
+    }
+    auto [known, firstSeen] = PreviewValues().try_emplace(cvar, value);
+    const bool changed = !firstSeen && known->second != value;
+    known->second = value;
+
+    const bool inlineDrawn = ImGui::GetFrameCount() - sInlinePreviewFrame <= 1;
+    const bool hasVisiblePart = inlineDrawn && sInlinePreviewVisible.GetHeight() > 0.0f;
+    if (changed) {
+        const bool showing = sOwner == cvar && now < sUntil;
+        // Decided once per adjustment: changing Leading resizes the page's preview, which must not
+        // make the card come and go mid-drag. Seeing most of the page's preview is enough.
+        const bool inView =
+            hasVisiblePart && sInlinePreviewVisible.GetHeight() >= sInlinePreview.GetHeight() * 0.9f;
+        if (showing || !inView) {
+            if (sOwner != cvar && now >= sUntil) {
+                sAlpha = 0.0f;
+            }
+            sOwner = cvar;
+            // A drag lasts as long as it is held; a single press of - or + needs time to be seen.
+            sUntil = now + (ImGui::IsItemActive() ? 0.1 : 0.5);
+        }
+    }
+    if (sOwner != cvar) {
+        return;
+    }
+    if (now < sUntil && ImGui::IsItemActive()) {
+        sUntil = std::max(sUntil, now + 0.1); // holding still mid-drag keeps it
+    }
+    const bool wanted = now < sUntil;
+    if (CVarGetInteger("gSettings.Menu.ReduceMotion", 0)) {
+        sAlpha = wanted ? 1.0f : 0.0f;
+    } else {
+        const float step = g.IO.DeltaTime / (wanted ? 0.12f : 0.10f);
+        sAlpha = std::clamp(sAlpha + (wanted ? step : -step), 0.0f, 1.0f);
+    }
+    if (sAlpha <= 0.0f) {
+        if (!wanted) {
+            sOwner.clear();
+        }
+        return;
+    }
+
+    // Keep clear of the control, and of the colour picker when it's open.
+    ImRect avoid = control;
+    for (const ImGuiPopupData& popup : g.OpenPopupStack) {
+        if (popup.Window != nullptr && popup.Window->WasActive) {
+            avoid.Add(popup.Window->Rect());
+        }
+    }
+    const PreviewFunc preview = dialogue ? DrawDialogueBox : DrawTitlePreview;
+    const ImRect area = ImGui::GetCurrentWindow()->RootWindow->Rect();
+    const float gap = em * 0.5f;
+    const float pad = em * 0.4f;
+    const float width = std::min(std::max(control.GetWidth(), em * 18.0f), area.GetWidth() - gap * 2.0f);
+    const float x = std::clamp(control.Min.x, area.Min.x + gap, std::max(area.Min.x + gap, area.Max.x - gap - width));
+    auto heightAt = [&](float size) { return preview(nullptr, ImVec2(0, 0), width - pad * 2.0f, size) + pad * 2.0f; };
+
+    // Room above and below, stopping at whatever part of the page's preview still shows.
+    float top = area.Min.y + gap, bottom = area.Max.y - gap;
+    if (hasVisiblePart && sInlinePreviewVisible.Min.x < x + width && sInlinePreviewVisible.Max.x > x) {
+        if (sInlinePreviewVisible.GetCenter().y < avoid.Min.y) {
+            top = std::max(top, sInlinePreviewVisible.Max.y + gap);
+        } else if (sInlinePreviewVisible.GetCenter().y > avoid.Max.y) {
+            bottom = std::min(bottom, sInlinePreviewVisible.Min.y - gap);
+        }
+    }
+    const float roomAbove = avoid.Min.y - gap - top;
+    const float roomBelow = bottom - avoid.Max.y - gap;
+    float size = em;
+    float height = heightAt(size);
+    if (sAlpha < 0.2f || (sAbove ? roomAbove : roomBelow) < em * 3.0f) {
+        // Above by preference (tooltips open below); below when only that side fits or has more room.
+        sAbove = roomAbove >= height || roomAbove >= roomBelow;
+    }
+    const float room = sAbove ? roomAbove : roomBelow;
+    if (room < em * 2.0f) {
+        return; // nowhere to put it without covering the control
+    }
+    for (int i = 0; i < 4 && height > room; i++) { // too tall: shrink until it fits
+        size *= std::max(room / height, 0.3f) * 0.99f;
+        height = heightAt(size);
+    }
+    if (height > room) {
+        return;
+    }
+    const ImVec2 min(x, sAbove ? avoid.Min.y - gap - height : avoid.Max.y + gap);
+    const ImVec2 max(x + width, min.y + height);
+
+    // On top of the menu, but only drawn: it takes no clicks and no keyboard focus.
+    ImDrawList* draw = ImGui::GetForegroundDrawList(ImGui::GetWindowViewport());
+    const int firstVertex = draw->VtxBuffer.Size;
+    const float rounding = ImGui::GetStyle().FrameRounding + pad * 0.5f;
+    draw->AddRectFilled(ImVec2(min.x + em * 0.12f, min.y + em * 0.15f), ImVec2(max.x + em * 0.12f, max.y + em * 0.15f),
+                        IM_COL32(0, 0, 0, 130), rounding);
+    draw->AddRectFilled(min, max, IM_COL32(16, 18, 28, 255), rounding);
+    preview(draw, ImVec2(min.x + pad, min.y + pad), width - pad * 2.0f, size);
+    draw->AddRect(min, max, IM_COL32(190, 196, 225, 255), rounding, 0, std::max(1.5f, em * 0.08f));
+    // Fade the whole card together.
+    for (int i = firstVertex; i < draw->VtxBuffer.Size; i++) {
+        ImU32& col = draw->VtxBuffer[i].col;
+        const ImU32 alpha = (ImU32)(((col >> IM_COL32_A_SHIFT) & 0xFF) * sAlpha);
+        col = (col & ~IM_COL32_A_MASK) | (alpha << IM_COL32_A_SHIFT);
+    }
 }
 
 // Banner dropdown: the game's banner, none, or a picture from the banners folder.
@@ -897,11 +1082,10 @@ void DrawBannerPicker(WidgetInfo& info) {
             activeLabel = b.label;
         }
     }
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted("Banner");
-    ImGui::SameLine();
+    LabelForDropdown("Banner");
     UIWidgets::PushStyleCombobox(THEME_COLOR);
     ImGui::SetNextItemWidth(-FLT_MIN);
+    UIWidgets::KeepPopupInWindow();
     if (ImGui::BeginCombo("##TitleBanner", activeLabel.c_str())) {
         for (const auto& b : TitleFonts::Banners()) {
             const bool chosen = b.id == active;
@@ -910,7 +1094,7 @@ void DrawBannerPicker(WidgetInfo& info) {
                 CVarSave();
             }
             if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("%s", b.id == TitleFonts::kGameBanner ? "The game's purple banner."
+                UIWidgets::ShowTooltip(b.id == TitleFonts::kGameBanner ? "The game's purple banner."
                                         : b.id == TitleFonts::kNoBanner ? "No banner: just the text."
                                                                         : b.id.substr(5).c_str());
             }
@@ -968,7 +1152,7 @@ void DrawStyleColour(WidgetInfo& info) {
                                true);
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-        ImGui::SetTooltip("%s", off ? "Turn on Shadow to change this."
+        UIWidgets::ShowTooltip(off ? "Turn on Shadow to change this."
                                     : (isShadow ? "Colour and opacity of the shadow."
                                                 : "Colour and opacity of the letters."));
     }
@@ -981,7 +1165,70 @@ static std::unordered_map<std::string, bool>& SwitchDefaults() {
     return sDefaults;
 }
 
-void StyleSlider(WidgetPath& path, const char* label, const char* cvar, float min, float max, float def,
+// Which font a Text Style CVar's page is using.
+static const std::string& FontOfStyle(const char* cvar) {
+    const bool dialogue = std::string(cvar).rfind("gArtistHub.Dialogue.", 0) == 0;
+    return TitleFonts::Active(dialogue ? TitleFonts::kDialogueCVar : TitleFonts::kCVar).overlayKey;
+}
+
+// Kerning only does something when the font has kerned letter pairs.
+void KerningNeedsPairs(WidgetInfo& info) {
+    auto overlay = Overlay();
+    if (overlay != nullptr && overlay->KernedPairs(FontOfStyle(info.cVar)).empty()) {
+        info.options->disabled = true;
+        info.options->disabledTooltip = "This font has no kerning of its own. Use Tracking to space its letters.";
+    }
+}
+
+// Under the Kerning slider, for fonts that kern only a few pairs: says so, and shows those pairs
+// in the font as the slider moves, since ordinary text (and the preview) won't change.
+void DrawKerningPairs(WidgetInfo& info) {
+    auto overlay = Overlay();
+    if (overlay == nullptr) {
+        return;
+    }
+    const std::string& font = FontOfStyle(info.cVar);
+    const std::vector<std::string>& pairs = overlay->KernedPairs(font);
+    if (pairs.empty()) {
+        ImGui::TextWrapped("This font has no kerning of its own. Use Tracking to space its letters.");
+        return;
+    }
+    Ship::TextStyle off, full;
+    off.kerning = 0.0f;
+    float change = 0.0f;
+    for (const char* text : { "Hey, you there! Have you", "seen my Mask? Press", "Dawn of The First Day" }) {
+        change += std::abs(overlay->MeasureStyledLine(font, 1.0f, text, full) -
+                           overlay->MeasureStyledLine(font, 1.0f, text, off));
+    }
+    if (change > 0.01f) {
+        return; // the preview already shows it
+    }
+    ImGui::TextWrapped("This font only kerns a few letter pairs, shown here. Most text won't change: use "
+                       "Tracking to space every letter.");
+    const float em = ImGui::GetFontSize();
+    const float size = em * 1.8f;
+    const ImVec2 min = ImGui::GetCursorScreenPos();
+    const ImVec2 max(min.x + ImGui::GetContentRegionAvail().x, min.y + size * 1.4f);
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->AddRectFilled(min, max, IM_COL32(16, 18, 28, 255), ImGui::GetStyle().FrameRounding);
+    Ship::TextStyle style = full;
+    style.color = ImVec4(1.0f, 1.0f, 1.0f, 1.0f);
+    style.kerning = CVarGetFloat(info.cVar, 100.0f) / 100.0f;
+    float x = min.x + em * 0.6f;
+    for (const std::string& pair : pairs) {
+        // Placed by the widest the pair can be, so the pairs after it stay put.
+        const float width = std::max(overlay->MeasureStyledLine(font, size, pair, off),
+                                     overlay->MeasureStyledLine(font, size, pair, style));
+        if (x + width > max.x - em * 0.6f) {
+            break;
+        }
+        overlay->DrawStyledLine(draw, font, size, ImVec2(x, min.y + size * 0.2f), pair, style);
+        x += overlay->MeasureStyledLine(font, size, pair, off) + em * 0.9f;
+    }
+    ImGui::Dummy(ImVec2(max.x - min.x, max.y - min.y));
+}
+
+WidgetInfo& StyleSlider(WidgetPath& path, const char* label, const char* cvar, float min, float max, float def,
                  const char* format, const char* tooltip, const char* switchCvar = nullptr,
                  bool switchDefault = false) {
     auto& widget = BenGui::mBenMenu->AddWidget(path, label, WIDGET_CVAR_SLIDER_FLOAT)
@@ -993,6 +1240,7 @@ void StyleSlider(WidgetPath& path, const char* label, const char* cvar, float mi
                                     .Step(1.0f)
                                     .Format(format)
                                     .Tooltip(tooltip));
+    widget.PostFunc(PreviewWhileChanging);
     if (switchCvar != nullptr) {
         SectionSwitches()[cvar] = { switchCvar, "Turn on Shadow to change this." };
         SwitchDefaults()[switchCvar] = switchDefault;
@@ -1004,6 +1252,7 @@ void StyleSlider(WidgetPath& path, const char* label, const char* cvar, float mi
             }
         });
     }
+    return widget;
 }
 
 // Where to put fonts, and what happened to the ones found there.
@@ -1032,10 +1281,18 @@ void AddTextStyleWidgets(WidgetPath& path, const char* prefix, const char* leadi
     const std::string p = prefix;
     const TitleFonts::StyleDefaults d = TitleFonts::DefaultsFor(prefix);
     const char* shadowCvar = Intern(p + ".Shadow");
-    menu->AddWidget(path, "Text Colour", WIDGET_CUSTOM).CVar(Intern(p + ".Colour")).CustomFunction(DrawStyleColour);
+    menu->AddWidget(path, "Text Colour", WIDGET_CUSTOM)
+        .CVar(Intern(p + ".Colour"))
+        .CustomFunction(DrawStyleColour)
+        .PostFunc(PreviewWhileChanging);
     StyleSlider(path, "Kerning", Intern(p + ".Kerning"), 0.0f, 200.0f, 100.0f, "%.0f%%",
                 "How much of the font's own spacing between letter pairs (like \"AV\") to use. 100% is the "
-                "font as designed, 0% turns it off. Fonts without kerning data don't change.");
+                "font as designed, 0% turns it off.")
+        .PreFunc(KerningNeedsPairs);
+    menu->AddWidget(path, "Kerned Pairs", WIDGET_CUSTOM)
+        .CVar(Intern(p + ".Kerning"))
+        .CustomFunction(DrawKerningPairs)
+        .HideInSearch(true);
     StyleSlider(path, "Tracking", Intern(p + ".Tracking"), -200.0f, 500.0f, 0.0f, "%.0f",
                 "Even space added between every letter, in thousandths of the font size. Negative tightens.");
     StyleSlider(path, "Leading", Intern(p + ".Leading"), 50.0f, 250.0f, 100.0f, "%.0f%%",
@@ -1046,11 +1303,13 @@ void AddTextStyleWidgets(WidgetPath& path, const char* prefix, const char* leadi
                 "fonts that sit too high or low.");
     menu->AddWidget(path, "Shadow", WIDGET_CVAR_CHECKBOX)
         .CVar(shadowCvar)
+        .PostFunc(PreviewWhileChanging)
         .PreFunc([](WidgetInfo& info) { ImGui::Dummy(ImVec2(0.0f, ImGui::GetFontSize() * 1.2f)); })
         .Options(CheckboxOptions().Tooltip("A shadow behind the letters.").DefaultValue(d.shadow));
     menu->AddWidget(path, "Shadow Colour", WIDGET_CUSTOM)
         .CVar(Intern(p + ".ShadowColour"))
-        .CustomFunction(DrawStyleColour);
+        .CustomFunction(DrawStyleColour)
+        .PostFunc(PreviewWhileChanging);
     StyleSlider(path, "Shadow Distance", Intern(p + ".ShadowDistance"), 0.0f, 300.0f, d.shadowDistance, "%.0f",
                 "How far the shadow falls from the letters, in thousandths of the font size.", shadowCvar,
                 d.shadow);
@@ -1067,6 +1326,7 @@ void AddTextStyleWidgets(WidgetPath& path, const char* prefix, const char* leadi
                                       "ShadowColour", "ShadowDistance", "ShadowAngle", "ShadowSoftness" }) {
                 CVarClear((prefix + "." + name).c_str());
             }
+            PreviewValues().clear(); // a reset isn't an adjustment: no floating preview
             CVarSave();
         })
         .Options(ButtonOptions().Tooltip("Puts every Text Style setting on this page back to its default."));
@@ -1266,17 +1526,20 @@ void RegisterEffectsMenu() {
     menu->AddWidget(path, "Banner Size", WIDGET_CVAR_SLIDER_FLOAT)
         .CVar("gArtistHub.TitleCards.BannerSize")
         .PreFunc(BannerPictureOnly)
+        .PostFunc(PreviewWhileChanging)
         .Options(FloatSliderOptions().Min(10.0f).Max(400.0f).DefaultValue(100.0f).Step(1.0f).Format("%.0f%%").Tooltip(
             "Scales the picture, keeping its shape. 100% is its pixel size on a 1080-pixel-tall screen."));
     menu->AddWidget(path, "Banner Offset X", WIDGET_CVAR_SLIDER_FLOAT)
         .CVar("gArtistHub.TitleCards.BannerOffsetX")
         .PreFunc(BannerPictureOnly)
+        .PostFunc(PreviewWhileChanging)
         .Options(FloatSliderOptions().Min(-500.0f).Max(500.0f).DefaultValue(0.0f).Step(1.0f).Format("%.0f").Tooltip(
             "Moves the picture right (positive) or left from the text's centre, in thousandths of the screen "
             "height. Handy for speech-bubble tails."));
     menu->AddWidget(path, "Banner Offset Y", WIDGET_CVAR_SLIDER_FLOAT)
         .CVar("gArtistHub.TitleCards.BannerOffsetY")
         .PreFunc(BannerPictureOnly)
+        .PostFunc(PreviewWhileChanging)
         .Options(FloatSliderOptions().Min(-500.0f).Max(500.0f).DefaultValue(0.0f).Step(1.0f).Format("%.0f").Tooltip(
             "Moves the picture down (positive) or up from the text's centre, in thousandths of the screen height."));
     menu->AddWidget(path, "Open Banners Folder", WIDGET_BUTTON)
@@ -1304,6 +1567,7 @@ void RegisterEffectsMenu() {
     menu->AddWidget(path, "Dialogue Font", WIDGET_CUSTOM).CustomFunction(DrawDialogueFontPicker);
     menu->AddWidget(path, "Text Size", WIDGET_CVAR_SLIDER_FLOAT)
         .CVar(TitleFonts::kDialogueSize)
+        .PostFunc(PreviewWhileChanging)
         .PreFunc([](WidgetInfo& info) {
             if (!CVarGetInteger(TitleFonts::kDialogueOn, 0)) {
                 info.options->disabled = true;

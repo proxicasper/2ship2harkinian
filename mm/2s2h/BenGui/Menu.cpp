@@ -141,46 +141,88 @@ void Menu::UpdateElement() {
     menuThemeIndex = static_cast<UIWidgets::Colors>(CVarGetInteger("gSettings.Menu.Theme", defaultThemeIndex));
 }
 
+// Splits a label into lines no wider than maxWidth, breaking only between words.
+static std::vector<std::string> LabelLines(const std::string& label, float maxWidth) {
+    std::vector<std::string> lines;
+    std::string line;
+    size_t at = 0;
+    while (at < label.size()) {
+        const size_t end = std::min(label.find(' ', at), label.size());
+        const std::string word = label.substr(at, end - at);
+        const std::string longer = line.empty() ? word : line + " " + word;
+        if (!line.empty() && ImGui::CalcTextSize(longer.c_str()).x > maxWidth) {
+            lines.push_back(line);
+            line = word;
+        } else {
+            line = longer;
+        }
+        at = end + 1;
+    }
+    lines.push_back(line);
+    return lines;
+}
+
+static float LongestWord(const std::string& label) {
+    float widest = 0.0f;
+    for (size_t at = 0; at < label.size();) {
+        const size_t end = std::min(label.find(' ', at), label.size());
+        widest = std::max(widest, ImGui::CalcTextSize(label.substr(at, end - at).c_str()).x);
+        at = end + 1;
+    }
+    return widest;
+}
+
 // indent: pages inside a sidebar group are centred in the space right of this many pixels.
 // arrow: a group entry's arrow after the label (-1 none, 0 closed, 1 open).
+// A label too long for the sidebar continues on the next line, so it is never cut off.
 bool ModernMenuSidebarEntry(std::string label, float indent = 0.0f, int arrow = -1) {
     ImGuiContext& g = *GImGui;
     ImGuiWindow* window = g.CurrentWindow;
     ImGuiStyle& style = ImGui::GetStyle();
-    ImVec2 pos = window->DC.CursorPos;
     const ImGuiID sidebarId = window->GetID(std::string(label + "##Sidebar").c_str());
-    ImVec2 labelSize = ImGui::CalcTextSize(label.c_str(), ImGui::FindRenderedTextEnd(label.c_str()), true);
-    const float textWidth = labelSize.x;
-    const float arrowSize = ImGui::GetFontSize();
-    if (arrow >= 0) {
-        labelSize.x += style.ItemInnerSpacing.x + arrowSize;
+    const float arrowExtra = arrow >= 0 ? style.ItemInnerSpacing.x + ImGui::GetFontSize() : 0.0f;
+    const float room = window->WorkRect.GetWidth() - indent - style.FramePadding.x * 2.0f;
+    const std::vector<std::string> lines = LabelLines(label, room - arrowExtra);
+    const float lineHeight = ImGui::GetFontSize();
+    float textWidth = 0.0f;
+    for (const std::string& line : lines) {
+        textWidth = std::max(textWidth, ImGui::CalcTextSize(line.c_str()).x);
     }
-    pos.y += style.FramePadding.y;
-    pos.x = window->WorkRect.GetCenter().x + indent * 0.5f - labelSize.x / 2;
+    const ImVec2 labelSize(textWidth + arrowExtra, lineHeight * lines.size());
+    ImVec2 pos = window->DC.CursorPos;
+    pos.y = std::floor(pos.y + style.FramePadding.y);
+    pos.x = std::floor(window->WorkRect.GetCenter().x + indent * 0.5f - labelSize.x * 0.5f);
     if (indent > 0.0f) {
         // A guide line down the left of the group's pages.
-        const float lineX = window->WorkRect.Min.x + indent * 0.45f;
+        const float lineX = std::floor(window->WorkRect.Min.x + indent * 0.45f);
         window->DrawList->AddRectFilled(ImVec2(lineX, pos.y - style.FramePadding.y - style.ItemSpacing.y * 0.5f),
                                         ImVec2(lineX + 2.0f, pos.y + labelSize.y + style.FramePadding.y +
                                                                  style.ItemSpacing.y * 0.5f),
                                         ImGui::GetColorU32(ImVec4(0.45f, 0.46f, 0.60f, 1.0f)));
     }
-    ImRect bb = { pos - style.FramePadding, pos + labelSize + style.FramePadding };
-    ImGui::ItemSize(bb, style.FramePadding.y);
+    const ImRect bb = { pos - style.FramePadding, pos + labelSize + style.FramePadding };
+    ImGui::ItemSize(bb.GetSize(), style.FramePadding.y);
     ImGui::ItemAdd(bb, sidebarId);
     bool hovered, held;
     bool pressed = ImGui::ButtonBehavior(bb, sidebarId, &hovered, &held);
     if (pressed) {
         ImGui::MarkItemEdited(sidebarId);
     }
-    window->DrawList->AddRectFilled(pos - style.FramePadding, pos + labelSize + style.FramePadding,
+    window->DrawList->AddRectFilled(bb.Min, bb.Max,
                                     ImGui::GetColorU32((held && hovered) ? ImGuiCol_ButtonActive
                                                        : hovered         ? ImGuiCol_ButtonHovered
                                                                          : ImGuiCol_Button),
                                     3.0f);
-    UIWidgets::RenderText(pos, label.c_str(), ImGui::FindRenderedTextEnd(label.c_str()), true);
+    ImGui::RenderNavCursor(bb, sidebarId);
+    for (size_t i = 0; i < lines.size(); i++) {
+        const float width = ImGui::CalcTextSize(lines[i].c_str()).x;
+        const ImVec2 at(std::floor(pos.x + (textWidth - width) * 0.5f), pos.y + lineHeight * i);
+        UIWidgets::RenderText(at, lines[i].c_str(), nullptr, true);
+    }
     if (arrow >= 0) {
-        ImGui::RenderArrow(window->DrawList, ImVec2(pos.x + textWidth + style.ItemInnerSpacing.x, pos.y),
+        ImGui::RenderArrow(window->DrawList,
+                           ImVec2(pos.x + textWidth + style.ItemInnerSpacing.x,
+                                  pos.y + (labelSize.y - lineHeight) * 0.5f),
                            ImGui::GetColorU32(ImGuiCol_Text), arrow == 1 ? ImGuiDir_Down : ImGuiDir_Right, 1.0f);
     }
     return pressed;
@@ -203,6 +245,7 @@ bool ModernMenuHeaderEntry(std::string label) {
                                                        : hovered         ? ImGuiCol_ButtonHovered
                                                                          : ImGuiCol_Button),
                                     3.0f);
+    ImGui::RenderNavCursor(bb, headerId);
     pos += style.FramePadding;
     UIWidgets::RenderText(pos, label.c_str(), ImGui::FindRenderedTextEnd(label.c_str()), true);
     return pressed;
@@ -299,6 +342,28 @@ void Menu::MenuDrawItem(WidgetInfo& widget, uint32_t width, UIWidgets::Colors me
         ImGui::SameLine();
     }
 
+    // Labels wrap to the width on screen instead of running past it. Custom widgets lay out their
+    // own text. (An object, because some cases below return early.)
+    struct WrapLabels {
+        explicit WrapLabels(bool on) : on(on) {
+            if (on) {
+                ImGui::PushTextWrapPos(0.0f);
+            }
+        }
+        ~WrapLabels() {
+            if (on) {
+                ImGui::PopTextWrapPos();
+            }
+        }
+        bool on;
+    } wrapLabels(widget.type != WIDGET_CUSTOM && widget.type != WIDGET_SEARCH);
+    // How many characters of a label fit after `taken` pixels of box or padding (the menu's font
+    // is monospaced).
+    auto fitCharacters = [](float taken) {
+        const float room = ImGui::GetContentRegionAvail().x - taken;
+        return (uint32_t)std::max(room / std::max(ImGui::CalcTextSize("0").x, 1.0f), 4.0f);
+    };
+
     try {
         switch (widget.type) {
             case WIDGET_CHECKBOX: {
@@ -310,7 +375,8 @@ void Menu::MenuDrawItem(WidgetInfo& widget, uint32_t width, UIWidgets::Colors me
                 }
                 auto options = std::static_pointer_cast<UIWidgets::CheckboxOptions>(widget.options);
                 options->color = menuThemeIndex;
-                if (UIWidgets::Checkbox(UIWidgets::WrappedText(widget.name.c_str(), width).c_str(), pointer,
+                const uint32_t fits = std::min(width, fitCharacters(ImGui::GetFontSize() + 16.0f + 24.0f));
+                if (UIWidgets::Checkbox(UIWidgets::WrappedText(widget.name.c_str(), fits).c_str(), pointer,
                                         *options)) {
                     if (widget.callback != nullptr) {
                         widget.callback(widget);
@@ -320,7 +386,8 @@ void Menu::MenuDrawItem(WidgetInfo& widget, uint32_t width, UIWidgets::Colors me
             case WIDGET_CVAR_CHECKBOX: {
                 auto options = std::static_pointer_cast<UIWidgets::CheckboxOptions>(widget.options);
                 options->color = menuThemeIndex;
-                if (UIWidgets::CVarCheckbox(UIWidgets::WrappedText(widget.name.c_str(), width).c_str(), widget.cVar,
+                const uint32_t fits = std::min(width, fitCharacters(ImGui::GetFontSize() + 16.0f + 24.0f));
+                if (UIWidgets::CVarCheckbox(UIWidgets::WrappedText(widget.name.c_str(), fits).c_str(), widget.cVar,
                                             *options)) {
                     if (widget.callback != nullptr) {
                         widget.callback(widget);
@@ -477,7 +544,8 @@ void Menu::MenuDrawItem(WidgetInfo& widget, uint32_t width, UIWidgets::Colors me
             case WIDGET_BUTTON: {
                 auto options = std::static_pointer_cast<UIWidgets::ButtonOptions>(widget.options);
                 options->color = menuThemeIndex;
-                if (UIWidgets::Button(widget.name.c_str(), *options)) {
+                const std::string label = UIWidgets::WrappedText(widget.name, fitCharacters(options->padding.x * 2.0f));
+                if (UIWidgets::Button(label.c_str(), *options)) {
                     if (widget.callback != nullptr) {
                         widget.callback(widget);
                     }
@@ -722,79 +790,84 @@ void Menu::DrawElement() {
         headerIndex = menuOrder.at(0);
     }
     ImVec2 pos = window->DC.CursorPos;
-    float centerX = pos.x + windowWidth / 2 - (style.ItemSpacing.x * (menuEntries.size() + 1));
-    std::vector<ImVec2> headerSizes;
-    // The header row's real width: the child window's padding, each entry, and the gap
-    // between entries (it is used as the row's maximum width, so it must not come up short).
-    float headerWidth = style.WindowPadding.x * 2;
-    float headerTextWidth = 0.0f; // the part of headerWidth that grows with the text size
-    bool headerSearch = !CVarGetInteger("gSettings.Menu.SidebarSearch", 0);
-    for (auto& label : menuOrder) {
-        ImVec2 size = ImGui::CalcTextSize(label.c_str());
-        headerSizes.push_back(size);
-        headerWidth += size.x + style.FramePadding.x * 2;
-        headerTextWidth += size.x;
-        if (headerSizes.size() > 1) {
-            headerWidth += style.ItemSpacing.x;
-        }
-    }
+    const bool headerSearch = !CVarGetInteger("gSettings.Menu.SidebarSearch", 0);
     // Full screen menu with widths below 1280, heights below 800.
     // 5% of screen width/height padding on both sides above those resolutions.
     // Menu width will never exceed a 16:9 aspect ratio.
     ImVec2 menuSize = { windowWidth, windowHeight };
     if (windowWidth > 1280) {
-        menuSize.x = std::fminf(windowWidth * 0.9f, (windowHeight * 1.77f));
+        // Never below 1280, so the menu doesn't jump narrower as the window grows past it.
+        menuSize.x = std::fmaxf(1280.0f, std::fminf(windowWidth * 0.9f, (windowHeight * 1.77f)));
     }
     if (windowHeight > 800) {
-        menuSize.y = windowHeight * 0.9f;
+        menuSize.y = std::fmaxf(800.0f, windowHeight * 0.9f);
     }
-    pos += window->WorkRect.GetSize() / 2 - menuSize / 2;
+    menuSize = ImFloor(menuSize);
+    pos = ImFloor(window->WorkRect.Min + (window->WorkRect.GetSize() - menuSize) * 0.5f);
+    const ImRect block(pos, pos + menuSize);
     ImGui::SetNextWindowPos(pos);
     // ImGui rounds a scroll bar's track only on the window's outer corners; inside the menu its
     // track is hidden and a full pill is drawn behind it instead (see the end of DrawElement).
     ImGui::PushStyleColor(ImGuiCol_ScrollbarBg, ImVec4(0, 0, 0, 0));
-    ImGui::BeginChild("Menu Block", menuSize,
-                      ImGuiChildFlags_AutoResizeX | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysAutoResize,
+    ImGui::BeginChild("Menu Block", menuSize, ImGuiChildFlags_None,
                       ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
     std::unordered_map<std::string, SidebarEntry>* sidebar;
-    float headerHeight = headerSizes.at(0).y + style.FramePadding.y * 2;
-    ImVec2 buttonSize = ImGui::CalcTextSize(ICON_FA_TIMES_CIRCLE) + style.FramePadding * 2;
-    // The search box takes the room the headers leave (up to 200), so the header row fits
-    // without a scroll bar.
-    float searchWidth = 0.0f;
-    if (headerSearch) {
-        float room = menuSize.x - buttonSize.x * 3 - style.ItemSpacing.x * 3 - headerWidth - style.ItemSpacing.x;
-        // Never narrower than its "Search..." placeholder.
-        const float searchMin = ImGui::CalcTextSize("Search...").x + style.FramePadding.x * 2;
-        searchWidth = std::fmaxf(searchMin, std::fminf(std::fmaxf(200.0f, searchMin), room));
-        headerWidth += searchWidth + style.ItemSpacing.x;
+    // The header flows like text: the tabs, then the search box, left to right, continuing on a
+    // new row when the next one doesn't fit. The three buttons keep the top right corner. Nothing
+    // shrinks, so a big Menu Text Size stays big in a small window.
+    const ImVec2 framePad = style.FramePadding;
+    const float headerGap = style.ItemSpacing.x;
+    const float rowHeight = std::floor(ImGui::GetFontSize() + framePad.y * 2.0f);
+    const float rowStep = rowHeight + headerGap;
+    auto iconWidth = [&](const char* icon) { return std::ceil(ImGui::CalcTextSize(icon).x + framePad.x * 2.0f); };
+    const float quitWidth = iconWidth(ICON_FA_POWER_OFF);
+    const float resetWidth = iconWidth(ICON_FA_UNDO);
+    const float closeWidth = iconWidth(ICON_FA_TIMES_CIRCLE);
+    const float buttonsWidth = quitWidth + resetWidth + closeWidth + headerGap * 2.0f;
+    auto rowRoom = [&](int row) { return row == 0 ? menuSize.x - buttonsWidth - headerGap * 2.0f : menuSize.x; };
+    float longestTab = 0.0f;
+    for (auto& label : menuOrder) {
+        longestTab = std::max(longestTab, ImGui::CalcTextSize(label.c_str()).x);
     }
-    // When the headers don't fit (big menu text, narrow window), their text shrinks until they
-    // do, instead of the row scrolling sideways.
-    const float headerRoom = menuSize.x - buttonSize.x * 3 - style.ItemSpacing.x * 3;
+    // Only a tab wider than the whole menu (tiny windows) has to shrink.
+    const float headerFit =
+        std::clamp((menuSize.x - framePad.x * 2.0f) / std::max(longestTab, 1.0f), 0.3f, 1.0f);
     ImFont* headerFont = ImGui::GetFont();
     const float headerFontScale = headerFont->Scale;
-    float headerFit = 1.0f;
-    if (headerWidth > headerRoom && headerTextWidth > 0.0f) {
-        headerFit = std::clamp((headerRoom - (headerWidth - headerTextWidth)) / headerTextWidth, 0.4f, 1.0f);
-        headerWidth -= headerTextWidth * (1.0f - headerFit);
-        headerHeight = headerSizes.at(0).y * headerFit + style.FramePadding.y * 2;
-        headerFont->Scale = headerFontScale * headerFit;
-    }
+    headerFont->Scale = headerFontScale * headerFit;
     ImGui::PushFont(headerFont);
-    ImGui::SameLine();
-    ImGui::SetNextWindowSizeConstraints({ 0, headerHeight }, { headerWidth, headerHeight });
-    ImVec2 headerSelSize = { headerRoom, headerHeight };
+    std::vector<ImVec2> tabPositions;
+    int headerRow = 0;
+    float headerX = 0.0f;
+    for (auto& label : menuOrder) {
+        const float width = std::ceil(ImGui::CalcTextSize(label.c_str()).x + framePad.x * 2.0f);
+        if (headerX + width > rowRoom(headerRow) && (headerX > 0.0f || headerRow == 0)) {
+            headerRow++;
+            headerX = 0.0f;
+        }
+        tabPositions.push_back(block.Min + ImVec2(headerX, headerRow * rowStep));
+        headerX += width + headerGap;
+    }
+    // The search box takes what is left of the last row, or a row of its own when that is too
+    // little for its "Search..." text.
+    float searchWidth = 0.0f;
+    ImVec2 searchPos;
+    if (headerSearch) {
+        const float searchMin = std::ceil(ImGui::CalcTextSize("Search...").x + framePad.x * 2.0f);
+        if (headerX + searchMin > rowRoom(headerRow)) {
+            headerRow++;
+            headerX = 0.0f;
+        }
+        const float most = headerRow == 0 ? std::max(200.0f, searchMin) : ImGui::GetFontSize() * 24.0f;
+        searchWidth = std::floor(std::min(most, rowRoom(headerRow) - headerX));
+        searchPos = block.Min + ImVec2(headerX, headerRow * rowStep);
+    }
+    const float headerBottom = block.Min.y + headerRow * rowStep + rowHeight;
     bool autoFocus = CVarGetInteger("gSettings.Menu.SearchAutofocus", 0);
-    ImGui::BeginChild("Header Selection", headerSelSize,
-                      ImGuiChildFlags_AutoResizeX | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysAutoResize,
-                      ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar);
     uint8_t curIndex = 0;
     for (auto& label : menuOrder) {
-        if (curIndex != 0) {
-            ImGui::SameLine();
-        }
+        ImGui::SetCursorScreenPos(tabPositions.at(curIndex));
         auto& entry = menuEntries.at(label);
         std::string nextIndex = label;
         UIWidgets::PushStyleButton(menuThemeIndex);
@@ -823,7 +896,7 @@ void Menu::DrawElement() {
     }
     std::string menuSearchText = "";
     if (headerSearch) {
-        ImGui::SameLine();
+        ImGui::SetCursorScreenPos(searchPos);
         if (autoFocus && freshOpen) {
             ImGui::SetKeyboardFocusHere();
         }
@@ -844,7 +917,7 @@ void Menu::DrawElement() {
             // Placeholder drawn inside the box itself, clipped to it.
             const ImVec2 boxMin = ImGui::GetItemRectMin();
             const ImVec2 boxMax = ImGui::GetItemRectMax();
-            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 0.55f));
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 0.88f)); // 4.5:1 on the box
             ImGui::RenderTextClipped(ImVec2(boxMin.x + style.FramePadding.x, boxMin.y),
                                      ImVec2(boxMax.x - style.FramePadding.x * 0.5f, boxMax.y), "Search...", nullptr,
                                      nullptr, ImVec2(0.0f, 0.5f));
@@ -855,10 +928,9 @@ void Menu::DrawElement() {
         ImGui::PopStyleVar();
         ImGui::PopStyleColor();
     }
-    ImGui::EndChild();
     headerFont->Scale = headerFontScale; // restored before the pop so the sidebar keeps its size
     ImGui::PopFont();
-    ImGui::SameLine(menuSize.x - (buttonSize.x * 3) - style.ItemSpacing.x * 3);
+    ImGui::SetCursorScreenPos(ImVec2(block.Max.x - buttonsWidth, block.Min.y));
     UIWidgets::ButtonOptions options = {};
     options.color = UIWidgets::Colors::Red;
     options.size = UIWidgets::Sizes::Inline;
@@ -877,7 +949,7 @@ void Menu::DrawElement() {
             nullptr);
     }
     ImGui::PopStyleVar();
-    ImGui::SameLine();
+    ImGui::SameLine(0.0f, headerGap);
     UIWidgets::ButtonOptions options2 = {};
     options2.color = UIWidgets::Colors::Red;
     options2.size = UIWidgets::Sizes::Inline;
@@ -895,7 +967,7 @@ void Menu::DrawElement() {
             Ship::Context::GetRawInstance()->GetWindow()->GetGui()->GetGuiWindow("Console"))
             ->Dispatch("reset");
     }
-    ImGui::SameLine();
+    ImGui::SameLine(0.0f, headerGap);
     UIWidgets::ButtonOptions options3 = {};
     options3.size = UIWidgets::Sizes::Inline;
     options3.tooltip = "Close Menu (Esc)";
@@ -912,34 +984,51 @@ void Menu::DrawElement() {
         }
     }
 
-    pos.y += headerHeight + style.ItemSpacing.y;
-    pos.x = centerX - menuSize.x / 2 + (style.ItemSpacing.x * (menuEntries.size() + 1));
-    window->DrawList->AddRectFilled(pos, pos + ImVec2{ menuSize.x, 4 }, ImGui::GetColorU32(ImVec4(0.30f, 0.31f, 0.41f, 1.0f)),
-                                    true, style.WindowRounding);
-    pos.y += style.ItemSpacing.y;
-    float sectionHeight = menuSize.y - headerHeight - 4 - style.ItemSpacing.y * 2;
-    float columnHeight = sectionHeight - style.ItemSpacing.y * 4;
-    ImGui::SetNextWindowPos(pos + style.ItemSpacing * 2);
-    // Wide enough for the longest entry (fonts differ in width), within a third of the menu.
-    float sidebarWidth = 200 - style.ItemSpacing.x;
+    // Line under the header, then the sidebar, the divider and the page side by side.
+    const ImU32 lineColour = ImGui::GetColorU32(ImVec4(0.30f, 0.31f, 0.41f, 1.0f));
+    const float lineY = headerBottom + headerGap;
+    window->DrawList->AddRectFilled(ImVec2(block.Min.x, lineY), ImVec2(block.Max.x, lineY + 4.0f), lineColour, 2.0f);
+    const float bodyTop = lineY + 4.0f + headerGap;
+    const float columnHeight = std::max(block.Max.y - bodyTop, 64.0f);
+    const float gutter = 24.0f; // the divider's grab area: easy to hit, and the space between the two sides
     const float groupIndent = ImGui::GetFontSize() * 1.5f;
     auto groupOf = [&](const std::string& label) -> std::string {
         const auto& sidebars = menuEntries.at(headerIndex).sidebars;
         auto it = sidebars.find(label);
         return it == sidebars.end() ? "" : it->second.group;
     };
+    // Automatic width: every label on one line if that leaves the page enough room. Labels wrap
+    // between words when narrower, so the sidebar never gets smaller than its longest word.
+    const float entryPadding = framePad.x * 2.0f + style.ScrollbarSize;
+    const float arrowExtra = style.ItemInnerSpacing.x + ImGui::GetFontSize();
+    float widestLabel = 0.0f, widestWord = 0.0f;
     for (auto& label : menuEntries.at(headerIndex).sidebarOrder) {
         const std::string group = groupOf(label);
-        const float extra = group.empty() ? 0.0f : groupIndent;
-        sidebarWidth = std::fmaxf(sidebarWidth, ImGui::CalcTextSize(label.c_str()).x + extra +
-                                                     style.FramePadding.x * 2 + style.WindowPadding.x * 2 +
-                                                     style.ItemSpacing.x);
+        const float extra = entryPadding + (group.empty() ? 0.0f : groupIndent);
+        widestLabel = std::max(widestLabel, ImGui::CalcTextSize(label.c_str()).x + extra);
+        widestWord = std::max(widestWord, LongestWord(label) + extra);
         if (!group.empty()) {
-            sidebarWidth = std::fmaxf(sidebarWidth, ImGui::CalcTextSize(group.c_str()).x + style.FramePadding.x * 2 +
-                                                         style.WindowPadding.x * 2 + style.ItemSpacing.x);
+            widestLabel = std::max(widestLabel, ImGui::CalcTextSize(group.c_str()).x + entryPadding + arrowExtra);
+            widestWord = std::max(widestWord, LongestWord(group) + entryPadding + arrowExtra);
         }
     }
-    sidebarWidth = std::fminf(sidebarWidth, menuSize.x / 3.0f);
+    // The page keeps enough room for its sliders and buttons, however far the divider is dragged.
+    const float bodyWidth = menuSize.x - gutter;
+    const float pageMin = std::min(20.0f * textScale * 9.0f, bodyWidth * 0.62f);
+    const float sidebarMax = std::floor(std::min(bodyWidth * 0.65f, bodyWidth - pageMin));
+    const float sidebarMin = std::min(std::ceil(widestWord), sidebarMax);
+    // The user's own width, in percent of the menu (0 = automatic). Set by dragging the divider or
+    // in Settings > Accessibility. Held still while any other control is in use, so the slider
+    // there doesn't move away under the pointer.
+    static float sSidebarPercent = -1.0f;
+    const ImGuiID dividerId = ImGui::GetID("##SidebarDivider");
+    if (sSidebarPercent < 0.0f || ImGui::GetActiveID() == 0 || ImGui::GetActiveID() == dividerId) {
+        sSidebarPercent = std::clamp(CVarGetFloat("gSettings.Menu.SidebarWidth", 0.0f), 0.0f, 65.0f);
+    }
+    const float wantedWidth = sSidebarPercent > 0.0f
+                                  ? menuSize.x * sSidebarPercent / 100.0f
+                                  : std::min(std::max(widestLabel, 200.0f), (menuSize.x - gutter) * 0.4f);
+    const float sidebarWidth = std::floor(std::clamp(wantedWidth, sidebarMin, sidebarMax));
 
     const char* sidebarCvar = menuEntries.at(headerIndex).sidebarCvar;
 
@@ -948,11 +1037,16 @@ void Menu::DrawElement() {
         menuEntries[headerIndex].sidebarOrder.size()) {
         sectionIndex = menuEntries[headerIndex].sidebarOrder.at(0);
     }
-    float sectionCenterX = pos.x + (sidebarWidth / 2);
-    float topY = pos.y;
-    ImGui::SetNextWindowSizeConstraints({ sidebarWidth, 0 }, { sidebarWidth, columnHeight });
-    ImGui::BeginChild((menuEntries.at(headerIndex).label + " Section").c_str(), { sidebarWidth, columnHeight * 3 },
-                      ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysAutoResize, ImGuiWindowFlags_NoTitleBar);
+    ImGui::SetCursorScreenPos(ImVec2(block.Min.x, bodyTop));
+    ImGui::BeginChild((menuEntries.at(headerIndex).label + " Section").c_str(), { sidebarWidth, columnHeight },
+                      ImGuiChildFlags_None, ImGuiWindowFlags_NoTitleBar);
+    // Only when the longest word is wider than the whole sidebar (tiny windows) do the labels
+    // shrink, all together so they stay one size.
+    const float sidebarFit =
+        std::clamp((sidebarWidth - entryPadding) / std::max(widestWord - entryPadding, 1.0f), 0.3f, 1.0f);
+    if (sidebarFit < 1.0f) {
+        ImGui::SetWindowFontScale(sidebarFit * 0.98f); // a hair under, for rounding
+    }
     const std::string openGroup = groupOf(sectionIndex);
     // Groups closed by clicking them while open (their page stays shown; the group is highlighted).
     static std::unordered_set<std::string> sCollapsedGroups;
@@ -1001,7 +1095,7 @@ void Menu::DrawElement() {
         if (sectionIndex != sidebarLabel) {
             ImGui::PushStyleColor(ImGuiCol_Button, { 0, 0, 0, 0 });
         }
-        if (ModernMenuSidebarEntry(sidebarLabel, group.empty() ? 0.0f : groupIndent)) {
+        if (ModernMenuSidebarEntry(sidebarLabel, group.empty() ? 0.0f : std::floor(groupIndent * sidebarFit))) {
             if (headerSearch) {
                 menuSearch.Clear();
             }
@@ -1021,10 +1115,50 @@ void Menu::DrawElement() {
 
     ImGui::PushFont(
         MenuFont(OTRGlobals::Instance->fontMonoLarger, OTRGlobals::Instance->fontMonoLargerBig, textScale));
-    pos = ImVec2{ sectionCenterX + (sidebarWidth / 2), topY } + style.ItemSpacing * 2;
-    window->DrawList->AddRectFilled(pos, pos + ImVec2{ 4, sectionHeight - style.FramePadding.y * 2 },
-                                    ImGui::GetColorU32(ImVec4(0.30f, 0.31f, 0.41f, 1.0f)), true, style.WindowRounding);
-    pos.x += 4 + style.ItemSpacing.x;
+    {
+        // The divider: drag it to resize the sidebar, double-click for the automatic width.
+        const ImRect grab(ImVec2(block.Min.x + sidebarWidth, bodyTop),
+                          ImVec2(block.Min.x + sidebarWidth + gutter, bodyTop + columnHeight));
+        static float sGrabOffset = 0.0f;
+        bool hovered = false, held = false;
+        ImGui::SetCursorScreenPos(grab.Min);
+        // Mouse only: with a keyboard or controller, use the slider in Settings > Accessibility.
+        if (ImGui::ItemAdd(grab, dividerId, nullptr, ImGuiItemFlags_NoNav)) {
+            ImGui::ButtonBehavior(grab, dividerId, &hovered, &held);
+        }
+        if (ImGui::IsItemActivated()) {
+            sGrabOffset = ImGui::GetIO().MousePos.x - grab.Min.x;
+        }
+        if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+            CVarClear("gSettings.Menu.SidebarWidth");
+            Ship::Context::GetRawInstance()->GetWindow()->GetGui()->SaveConsoleVariablesNextFrame();
+        } else if (held && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 3.0f)) {
+            const float width =
+                std::clamp(ImGui::GetIO().MousePos.x - sGrabOffset - block.Min.x, sidebarMin, sidebarMax);
+            CVarSetFloat("gSettings.Menu.SidebarWidth", width / menuSize.x * 100.0f);
+        }
+        if (ImGui::IsItemDeactivated()) {
+            Ship::Context::GetRawInstance()->GetWindow()->GetGui()->SaveConsoleVariablesNextFrame();
+        }
+        if (hovered || held) {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+        }
+        // Light enough to stand out 3:1 from the menu's background, lighter still while in use.
+        const ImU32 colour = ImGui::GetColorU32(held      ? ImVec4(0.85f, 0.86f, 0.96f, 1.0f)
+                                                : hovered ? ImVec4(0.66f, 0.68f, 0.84f, 1.0f)
+                                                          : ImVec4(0.45f, 0.46f, 0.60f, 1.0f));
+        const ImVec2 centre = ImFloor(grab.GetCenter());
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        draw->AddRectFilled(ImVec2(centre.x - 2.0f, grab.Min.y), ImVec2(centre.x + 2.0f, grab.Max.y), colour, 2.0f);
+        // A handle in the middle shows it can be dragged.
+        const float handle = std::min(28.0f, columnHeight * 0.25f);
+        draw->AddRectFilled(ImVec2(centre.x - 5.0f, centre.y - handle), ImVec2(centre.x + 5.0f, centre.y + handle),
+                            colour, 5.0f);
+        for (int i = -1; i <= 1; i++) {
+            draw->AddCircleFilled(ImVec2(centre.x, centre.y + i * 9.0f), 2.0f,
+                                  ImGui::GetColorU32(ImVec4(0.07f, 0.07f, 0.11f, 1.0f)));
+        }
+    }
     // Page transition: when the page changes, its content fades in while rising a few pixels.
     static std::string sShownPage;
     static float sPageAnim = 1.0f;
@@ -1035,10 +1169,15 @@ void Menu::DrawElement() {
     }
     sPageAnim = reduceMotion ? 1.0f : std::fminf(1.0f, sPageAnim + ImGui::GetIO().DeltaTime / 0.18f);
     const float pageEase = 1.0f - (1.0f - sPageAnim) * (1.0f - sPageAnim) * (1.0f - sPageAnim);
-    pos.y += (1.0f - pageEase) * 12.0f;
+    const ImVec2 pagePos(block.Min.x + sidebarWidth + gutter, bodyTop + std::floor((1.0f - pageEase) * 12.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, sMenuFade * pageEase);
-    ImGui::SetNextWindowPos(pos + style.ItemSpacing);
-    float sectionWidth = menuSize.x - sidebarWidth - 4 - style.ItemSpacing.x * 4;
+    const float sectionWidth = block.Max.x - pagePos.x;
+    // Text and rulers wrap to the width on screen. (ImGui keeps laying them out to the widest the
+    // page has ever been, so a page opened in a big window stayed too wide in a small one.)
+    auto fitPage = []() {
+        ImGuiWindow* page = ImGui::GetCurrentWindow();
+        page->WorkRect.Max.x = std::min(page->WorkRect.Max.x, page->ContentRegionRect.Max.x);
+    };
     std::string sectionMenuId = sectionIndex + " Settings";
     int columns = sidebar->at(sectionIndex).columnCount;
     size_t columnFuncs = sidebar->at(sectionIndex).columnWidgets.size();
@@ -1055,17 +1194,18 @@ void Menu::DrawElement() {
     }
     columns = std::max(1, std::min(columns, filledColumns));
     // Fewer columns when they would get too narrow for the text (big menu text sizes).
-    while (columns > 1 && (sectionWidth - style.ItemSpacing.x * columns) / columns < 360.0f * textScale) {
+    while (columns > 1 && (sectionWidth - headerGap * (columns - 1)) / columns < 360.0f * textScale) {
         columns--;
     }
-    float columnWidth = (sectionWidth - style.ItemSpacing.x * columns) / columns;
+    const float columnWidth = std::floor((sectionWidth - headerGap * (columns - 1)) / columns);
     bool useColumns = columns > 1;
     if (!useColumns || (headerSearch && menuSearchText.length() > 0)) {
-        ImGui::SameLine();
+        ImGui::SetCursorScreenPos(pagePos);
         // Pages scroll sideways (bar shown only when needed) if fixed-position rows run past the edge.
         ImGui::SetNextWindowSizeConstraints({ sectionWidth, 0 }, { sectionWidth, columnHeight });
         ImGui::BeginChild(sectionMenuId.c_str(), { sectionWidth, windowHeight * 4 }, ImGuiChildFlags_AutoResizeY,
                           ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_HorizontalScrollbar);
+        fitPage();
     }
     if (headerSearch && menuSearchText.length() > 0) {
         uint32_t searchCount = DrawSearchResults(menuSearchText);
@@ -1105,9 +1245,11 @@ void Menu::DrawElement() {
         for (size_t c = 0; c < drawColumns; c++) {
             std::string sectionId = fmt::format("{} Column {}", sectionMenuId, c);
             if (useColumns) {
+                ImGui::SetCursorScreenPos(pagePos + ImVec2(c * (columnWidth + headerGap), 0.0f));
                 ImGui::SetNextWindowSizeConstraints({ columnWidth, 0 }, { columnWidth, columnHeight });
                 ImGui::BeginChild(sectionId.c_str(), { columnWidth, windowHeight * 4 }, ImGuiChildFlags_AutoResizeY,
                                   ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_HorizontalScrollbar);
+                fitPage();
             }
             for (size_t k = c; k < filled.size(); k += drawColumns) {
                 for (auto& entry : sidebar->at(sectionIndex).columnWidgets.at(filled[k])) {
@@ -1116,9 +1258,6 @@ void Menu::DrawElement() {
             }
             if (useColumns) {
                 ImGui::EndChild();
-            }
-            if (c + 1 < drawColumns) {
-                ImGui::SameLine();
             }
         }
     }
