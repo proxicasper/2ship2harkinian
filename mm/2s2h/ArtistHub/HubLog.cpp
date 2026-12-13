@@ -171,6 +171,11 @@ void HubLog::GameFrame() {
     sSum.effectsMs += frame.effectsMs;
     sSum.menuMs += frame.menuMs;
     sSum.waitMs += frame.waitMs;
+    sSum.late += frame.late;
+    if (frame.longest > sSum.longest) {
+        sSum.longest = frame.longest;
+        sSum.longestDraw = frame.longestDraw;
+    }
 
     // The game runs 20 (sometimes 30 or 60) steps a second, with in-between pictures drawn to fill each one.
     const double usual = 1000.0 * R_UPDATE_RATE / 60.0;
@@ -193,9 +198,10 @@ void HubLog::GameFrame() {
         each.menuMs = sSum.menuMs / pictures;
         each.waitMs = sSum.waitMs / pictures;
         Write(fmt::format("{:.0f} pictures a second, game at {:.1f}. Slowest step {:.0f} ms, {} stutters. Each picture: {}; "
-                          "{:.0f} triangles in {:.0f} batches. {}",
+                          "{:.0f} triangles in {:.0f} batches. {} late, longest {:.1f} ms with {:.1f} drawing. {}",
                           sSum.pictures / seconds, sFrames.size() / seconds, sFrames.back(), sHitches, Cost(each),
-                          sSum.triangles / pictures, sSum.drawCalls / pictures, Place()));
+                          sSum.triangles / pictures, sSum.drawCalls / pictures, sSum.late, sSum.longest, sSum.longestDraw,
+                          Place()));
         sSummary = now;
         sFrames.clear();
         sSum = {};

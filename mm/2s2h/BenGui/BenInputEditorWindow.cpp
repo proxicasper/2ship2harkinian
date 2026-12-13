@@ -1,3 +1,4 @@
+#include "2s2h/ArtistHub/NewBadges.h"
 #include "BenInputEditorWindow.h"
 #include <ship/Context.h>
 #include <libultraship/bridge/consolevariablebridge.h>
@@ -1406,7 +1407,9 @@ void BenInputEditorWindow::DrawPortTabContents(uint8_t portIndex) {
         }
     }
 
-    if (ImGui::CollapsingHeader("Artist Hub Controls", NULL, ImGuiTreeNodeFlags_DefaultOpen)) {
+    const bool artistHubOpen = ImGui::CollapsingHeader("Artist Hub Controls", NULL, ImGuiTreeNodeFlags_DefaultOpen);
+    NewBadges::DotOnLastItem("Artist Hub Controls");
+    if (artistHubOpen) {
         ImGui::TextWrapped("The button that opens the quick item row. Turn the row on in Artist Hub > HUD.");
         DrawButtonLine("Items", portIndex, BTN_CUSTOM_QUICK_ITEMS);
     }

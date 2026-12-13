@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <unordered_set>
+#include "2s2h/ArtistHub/NewBadges.h"
 #include "Menu.h"
 #include "UIWidgets.hpp"
 #include "BenPort.h"
@@ -175,12 +176,13 @@ static float LongestWord(const std::string& label) {
 // indent: pages inside a sidebar group are centred in the space right of this many pixels.
 // arrow: a group entry's arrow after the label (-1 none, 0 closed, 1 open).
 // A label too long for the sidebar continues on the next line, so it is never cut off.
-bool ModernMenuSidebarEntry(std::string label, float indent = 0.0f, int arrow = -1) {
+bool ModernMenuSidebarEntry(std::string label, float indent = 0.0f, int arrow = -1, bool isNew = false) {
     ImGuiContext& g = *GImGui;
     ImGuiWindow* window = g.CurrentWindow;
     ImGuiStyle& style = ImGui::GetStyle();
     const ImGuiID sidebarId = window->GetID(std::string(label + "##Sidebar").c_str());
-    const float arrowExtra = arrow >= 0 ? style.ItemInnerSpacing.x + ImGui::GetFontSize() : 0.0f;
+    const float badge = isNew ? NewBadges::Width() : 0.0f;
+    const float arrowExtra = badge + (arrow >= 0 ? style.ItemInnerSpacing.x + ImGui::GetFontSize() : 0.0f);
     const float room = window->WorkRect.GetWidth() - indent - style.FramePadding.x * 2.0f;
     const std::vector<std::string> lines = LabelLines(label, room - arrowExtra);
     const float lineHeight = ImGui::GetFontSize();
@@ -219,22 +221,27 @@ bool ModernMenuSidebarEntry(std::string label, float indent = 0.0f, int arrow = 
         const ImVec2 at(std::floor(pos.x + (textWidth - width) * 0.5f), pos.y + lineHeight * i);
         UIWidgets::RenderText(at, lines[i].c_str(), nullptr, true);
     }
+    if (isNew) {
+        NewBadges::Draw(window->DrawList, pos.x + textWidth, pos.y + labelSize.y * 0.5f);
+    }
     if (arrow >= 0) {
         ImGui::RenderArrow(window->DrawList,
-                           ImVec2(pos.x + textWidth + style.ItemInnerSpacing.x,
+                           ImVec2(pos.x + textWidth + badge + style.ItemInnerSpacing.x,
                                   pos.y + (labelSize.y - lineHeight) * 0.5f),
                            ImGui::GetColorU32(ImGuiCol_Text), arrow == 1 ? ImGuiDir_Down : ImGuiDir_Right, 1.0f);
     }
     return pressed;
 }
 
-bool ModernMenuHeaderEntry(std::string label) {
+bool ModernMenuHeaderEntry(std::string label, bool isNew = false) {
     ImGuiContext& g = *GImGui;
     ImGuiWindow* window = g.CurrentWindow;
     ImGuiStyle& style = ImGui::GetStyle();
     ImVec2 pos = window->DC.CursorPos;
     const ImGuiID headerId = window->GetID(std::string(label + "##Header").c_str());
     ImVec2 labelSize = ImGui::CalcTextSize(label.c_str(), ImGui::FindRenderedTextEnd(label.c_str()), true);
+    const float textWidth = labelSize.x;
+    labelSize.x += isNew ? NewBadges::Width() : 0.0f;
     ImRect bb = { pos, pos + labelSize + style.FramePadding * 2 };
     ImGui::ItemSize(bb, style.FramePadding.y);
     ImGui::ItemAdd(bb, headerId);
@@ -248,6 +255,9 @@ bool ModernMenuHeaderEntry(std::string label) {
     ImGui::RenderNavCursor(bb, headerId);
     pos += style.FramePadding;
     UIWidgets::RenderText(pos, label.c_str(), ImGui::FindRenderedTextEnd(label.c_str()), true);
+    if (isNew) {
+        NewBadges::Draw(window->DrawList, pos.x + textWidth, pos.y + labelSize.y * 0.5f);
+    }
     return pressed;
 }
 
@@ -827,8 +837,11 @@ void Menu::DrawElement() {
     const float buttonsWidth = quitWidth + resetWidth + closeWidth + headerGap * 2.0f;
     auto rowRoom = [&](int row) { return row == 0 ? menuSize.x - buttonsWidth - headerGap * 2.0f : menuSize.x; };
     float longestTab = 0.0f;
+    auto tabWidth = [](const std::string& label) {
+        return ImGui::CalcTextSize(label.c_str()).x + (NewBadges::Tab(label) ? NewBadges::Width() : 0.0f);
+    };
     for (auto& label : menuOrder) {
-        longestTab = std::max(longestTab, ImGui::CalcTextSize(label.c_str()).x);
+        longestTab = std::max(longestTab, tabWidth(label));
     }
     // Only a tab wider than the whole menu (tiny windows) has to shrink.
     const float headerFit =
@@ -841,7 +854,7 @@ void Menu::DrawElement() {
     int headerRow = 0;
     float headerX = 0.0f;
     for (auto& label : menuOrder) {
-        const float width = std::ceil(ImGui::CalcTextSize(label.c_str()).x + framePad.x * 2.0f);
+        const float width = std::ceil(tabWidth(label) + framePad.x * 2.0f);
         if (headerX + width > rowRoom(headerRow) && (headerX > 0.0f || headerRow == 0)) {
             headerRow++;
             headerX = 0.0f;
@@ -874,7 +887,8 @@ void Menu::DrawElement() {
         if (headerIndex != label) {
             ImGui::PushStyleColor(ImGuiCol_Button, { 0, 0, 0, 0 });
         }
-        if (ModernMenuHeaderEntry(entry.label)) {
+        if (ModernMenuHeaderEntry(entry.label, NewBadges::Tab(label))) {
+            NewBadges::Opened(label);
             if (headerSearch) {
                 menuSearch.Clear();
             }
@@ -1004,12 +1018,14 @@ void Menu::DrawElement() {
     float widestLabel = 0.0f, widestWord = 0.0f;
     for (auto& label : menuEntries.at(headerIndex).sidebarOrder) {
         const std::string group = groupOf(label);
-        const float extra = entryPadding + (group.empty() ? 0.0f : groupIndent);
+        const float extra = entryPadding + (group.empty() ? 0.0f : groupIndent) +
+                            (NewBadges::Page(headerIndex, label) ? NewBadges::Width() : 0.0f);
         widestLabel = std::max(widestLabel, ImGui::CalcTextSize(label.c_str()).x + extra);
         widestWord = std::max(widestWord, LongestWord(label) + extra);
         if (!group.empty()) {
-            widestLabel = std::max(widestLabel, ImGui::CalcTextSize(group.c_str()).x + entryPadding + arrowExtra);
-            widestWord = std::max(widestWord, LongestWord(group) + entryPadding + arrowExtra);
+            const float badgeExtra = NewBadges::Page(headerIndex, label) ? NewBadges::Width() : 0.0f;
+            widestLabel = std::max(widestLabel, ImGui::CalcTextSize(group.c_str()).x + entryPadding + arrowExtra + badgeExtra);
+            widestWord = std::max(widestWord, LongestWord(group) + entryPadding + arrowExtra + badgeExtra);
         }
     }
     // The page keeps enough room for its sliders and buttons, however far the divider is dragged.
@@ -1062,7 +1078,14 @@ void Menu::DrawElement() {
             if (!(active && !expanded)) {
                 ImGui::PushStyleColor(ImGuiCol_Button, { 0, 0, 0, 0 }); // highlighted only when folded over the open page
             }
-            if (ModernMenuSidebarEntry(group, 0.0f, expanded ? 1 : 0)) {
+            // Its badge while the pages that have one are folded away.
+            std::vector<std::string> inside;
+            for (auto& other : menuEntries.at(headerIndex).sidebarOrder) {
+                if (groupOf(other) == group) {
+                    inside.push_back(other);
+                }
+            }
+            if (ModernMenuSidebarEntry(group, 0.0f, expanded ? 1 : 0, !expanded && NewBadges::Group(headerIndex, inside))) {
                 if (active) {
                     if (expanded) {
                         sCollapsedGroups.insert(group);
@@ -1095,7 +1118,8 @@ void Menu::DrawElement() {
         if (sectionIndex != sidebarLabel) {
             ImGui::PushStyleColor(ImGuiCol_Button, { 0, 0, 0, 0 });
         }
-        if (ModernMenuSidebarEntry(sidebarLabel, group.empty() ? 0.0f : std::floor(groupIndent * sidebarFit))) {
+        if (ModernMenuSidebarEntry(sidebarLabel, group.empty() ? 0.0f : std::floor(groupIndent * sidebarFit), -1,
+                                   NewBadges::Page(headerIndex, sidebarLabel))) {
             if (headerSearch) {
                 menuSearch.Clear();
             }
@@ -1167,6 +1191,8 @@ void Menu::DrawElement() {
         sShownPage = shownPage;
         sPageAnim = 0.0f;
     }
+    // Any way of getting to a page counts, also opening the menu on it.
+    NewBadges::Opened(headerIndex, sectionIndex);
     sPageAnim = reduceMotion ? 1.0f : std::fminf(1.0f, sPageAnim + ImGui::GetIO().DeltaTime / 0.18f);
     const float pageEase = 1.0f - (1.0f - sPageAnim) * (1.0f - sPageAnim) * (1.0f - sPageAnim);
     const ImVec2 pagePos(block.Min.x + sidebarWidth + gutter, bodyTop + std::floor((1.0f - pageEase) * 12.0f));

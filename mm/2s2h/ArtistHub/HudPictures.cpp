@@ -586,7 +586,8 @@ std::string HudPictures::Create() {
 #if HUB_SVG
            " or an SVG"
 #endif
-           ". Any size works; keep the shape.\n"
+           ". Any size works, but keep the proportions: a\n"
+           "   picture with a different shape gets squashed or stretched to fit.\n"
            "3. It shows up in the game within a couple of seconds.\n\n"
            "Pictures you haven't changed keep the game's own look. To go back to one, delete yours and press\n"
            "Create HUD Folder again.\n\n"

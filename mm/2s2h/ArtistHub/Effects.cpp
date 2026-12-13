@@ -1894,7 +1894,8 @@ void RegisterEffectsMenu() {
         .CustomFunction([](WidgetInfo& info) {
             ImGui::TextWrapped("Creates a folder with every picture on the HUD, for swapping in your own. Replace a "
                                "picture and keep its exact name: it shows up in the game within a couple of seconds. "
-                               "PNG and SVG both work.");
+                               "PNG and SVG both work. Keep the picture's proportions: a different shape gets "
+                               "squashed or stretched to fit.");
         })
         .HideInSearch(true);
     static std::string sHudNote;
