@@ -6,13 +6,17 @@
 
 #ifdef __cplusplus
 #include <filesystem>
+#include <functional>
+#include <string>
+#include <vector>
 #include <imgui.h>
+#include "HudPictures.h"
 
 namespace HudButtons {
-// Where players put their own button pictures (created if missing).
-std::filesystem::path Folder();
-// Writes every built-in picture to <Folder>/Templates as PNGs to paint over. False if it can't.
-bool SaveTemplates();
+// Hands over every built-in picture with its name in the hud folder ("Buttons/Xbox/A").
+void Originals(const std::function<void(const std::string&, const HudPictures::Image&)>& write);
+// Saves a picture as a PNG.
+bool SavePicture(const std::filesystem::path& path, int w, int h, const std::vector<uint8_t>& rgba);
 // The picture for a button character in custom dialogue text, and its size in the HUD's 320x240
 // units. False when the game's own icon should be drawn.
 bool TextPicture(unsigned char character, float cell, ImTextureID& texture, ImVec2& size);

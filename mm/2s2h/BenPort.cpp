@@ -70,6 +70,8 @@ CrowdControl* CrowdControl::Instance;
 #include "2s2h/PresetManager/PresetManager.h"
 #include "2s2h/ArtistHub/TitleFonts.h"
 #include "2s2h/ArtistHub/HudButtons.h"
+#include "2s2h/ArtistHub/HudPictures.h"
+#include "2s2h/ArtistHub/HubLog.h"
 #include "2s2h/config/ConfigUpdaters.h"
 
 // Resource Types/Factories
@@ -168,6 +170,7 @@ OTRGlobals::OTRGlobals() {
         BTN_CUSTOM_OCARINA_DISABLE_SONGS,
         BTN_CUSTOM_OCARINA_PITCH_UP,
         BTN_CUSTOM_OCARINA_PITCH_DOWN,
+        BTN_CUSTOM_QUICK_ITEMS,
     }));
     context->InitControlDeck(controlDeck);
     context->InitResourceManager({ portArchivePath }, {}, 3, true);
@@ -1195,6 +1198,8 @@ void RunCommands(Gfx* Commands, int time, int step, int denom, int count) {
 
     auto intp = wnd->GetInterpreterWeak().lock().get();
     intp->mInterpolationIndex = 0;
+    HudPictures::Update();
+    HubLog::GameFrame();
 
     UIWidgets::Colors themeColor =
         static_cast<UIWidgets::Colors>(CVarGetInteger("gSettings.Menu.Theme", UIWidgets::Colors::LightBlue));

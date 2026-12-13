@@ -52,6 +52,7 @@ void BenInputEditorWindow::InitElement() {
     addButtonName(BTN_CUSTOM_OCARINA_DISABLE_SONGS, "Disable Song Detection");
     addButtonName(BTN_CUSTOM_OCARINA_PITCH_UP, "Pitch Up");
     addButtonName(BTN_CUSTOM_OCARINA_PITCH_DOWN, "Pitch Down");
+    addButtonName(BTN_CUSTOM_QUICK_ITEMS, "Quick Items");
     addButtonName(0, "None");
 }
 
@@ -1403,6 +1404,11 @@ void BenInputEditorWindow::DrawPortTabContents(uint8_t portIndex) {
             CVarSetInteger("gSettings.ZTargetSetting", *zTargetSetting);
             Ship::Context::GetRawInstance()->GetWindow()->GetGui()->SaveConsoleVariablesNextFrame();
         }
+    }
+
+    if (ImGui::CollapsingHeader("Artist Hub Controls", NULL, ImGuiTreeNodeFlags_DefaultOpen)) {
+        ImGui::TextWrapped("The button that opens the quick item row. Turn the row on in Artist Hub > HUD.");
+        DrawButtonLine("Items", portIndex, BTN_CUSTOM_QUICK_ITEMS);
     }
 
     if (ImGui::CollapsingHeader("Modifier Buttons", NULL, ImGuiTreeNodeFlags_DefaultOpen)) {

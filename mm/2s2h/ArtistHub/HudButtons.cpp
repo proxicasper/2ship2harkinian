@@ -1,5 +1,6 @@
 #include "HudButtons.h"
 #include "QuickItems.h"
+#include "HudPictures.h"
 
 #include <algorithm>
 #include <chrono>
@@ -18,7 +19,7 @@
 #include <ship/window/gui/resource/FontFactory.h>
 #include <ship/controller/physicaldevice/ConnectedPhysicalDeviceManager.h>
 #include <SDL2/SDL.h>
-#include <stb_image.h>
+#include <zlib.h>
 #include <fast/Fast3dGui.h>
 #include "2s2h/BenPort.h"
 #include "2s2h/BenGui/HudEditor.h"
@@ -110,9 +111,24 @@ bool PadInUse(SDL_GameController* pad) {
 }
 
 bool KeyboardInUse() {
-    // Every ImGui key before the gamepad ones is a keyboard key.
+    // Keys and clicks for the menu aren't the player switching to the keyboard.
+    auto gui = Ship::Context::GetRawInstance()->GetWindow()->GetGui();
+    static auto sMenu = std::chrono::steady_clock::time_point{};
+    const auto now = std::chrono::steady_clock::now();
+    if (gui->GetMenuOrMenubarVisible() || ImGui::GetIO().WantCaptureMouse || ImGui::IsKeyDown(ImGuiKey_Escape) ||
+        ImGui::IsKeyDown(ImGuiKey_F1)) {
+        sMenu = now;
+    }
+    if (now - sMenu < std::chrono::milliseconds(300)) {
+        return false;
+    }
+    // Only letters, arrows and the like: function keys and Alt or Super belong to the window.
+    const ImGuiIO& io = ImGui::GetIO();
+    if (io.KeyAlt || io.KeySuper) {
+        return false;
+    }
     for (int k = ImGuiKey_NamedKey_BEGIN; k < ImGuiKey_GamepadStart; k++) {
-        if (ImGui::IsKeyDown((ImGuiKey)k)) {
+        if ((k < ImGuiKey_F1 || k > ImGuiKey_F24) && k != ImGuiKey_PrintScreen && ImGui::IsKeyDown((ImGuiKey)k)) {
             return true;
         }
     }
@@ -655,41 +671,19 @@ Canvas DrawSymbol(const Symbol& s, int face) {
 
 // The picture for `name`, for this family or for all of them. Empty if there is none.
 std::filesystem::path PictureFile(const std::string& name, Family family) {
-    static std::map<std::string, std::filesystem::path> sFiles; // "Xbox/A" -> path
-    static auto sLast = std::chrono::steady_clock::time_point{};
-    const auto now = std::chrono::steady_clock::now();
-    if (now - sLast > std::chrono::seconds(1)) {
-        sLast = now;
-        sFiles.clear();
-        const std::filesystem::path root = Ship::Context::GetPathRelativeToAppDirectory("buttons", appShortName);
-        for (const char* sub : kFamilyNames) {
-            std::error_code ec;
-            for (std::filesystem::directory_iterator it(root / sub, ec), end; !ec && it != end; it.increment(ec)) {
-                if (it->path().extension() == ".png" || it->path().extension() == ".PNG") {
-                    sFiles[std::string(sub) + "/" + it->path().stem().string()] = it->path();
-                }
-            }
-        }
-    }
-    for (const std::string& key : { std::string(kFamilyNames[(int)family]) + "/" + name, "/" + name }) {
-        if (auto it = sFiles.find(key); it != sFiles.end()) {
-            return it->second;
-        }
-    }
-    return {};
+    return HudPictures::Find(family == Family::Automatic ? name
+                                                         : "Buttons/" + std::string(kFamilyNames[(int)family]) + "/" + name);
 }
 
 // A PNG scaled to `height` pixels (averaged, so large pictures stay smooth). Width 0 if unreadable.
 Canvas LoadPicture(const std::filesystem::path& path, int height) {
-    std::ifstream in(path, std::ios::binary);
-    std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    int w = 0, h = 0, channels = 0;
-    unsigned char* data =
-        bytes.empty() ? nullptr : stbi_load_from_memory(bytes.data(), (int)bytes.size(), &w, &h, &channels, 4);
-    if (data == nullptr) {
-        SPDLOG_ERROR("Button picture couldn't be read: {}", path.string());
+    HudPictures::Image image;
+    if (!HudPictures::Load(path, height, image)) {
+        SPDLOG_ERROR("HUD picture couldn't be read: {}", path.string());
         return Canvas(0, 0);
     }
+    const int w = image.w, h = image.h;
+    const unsigned char* data = image.rgba.data();
     const int width = std::clamp((int)std::lround((double)height * w / h), 1, 1000);
     Canvas out(width, height);
     constexpr int kTaps = 4;
@@ -711,7 +705,6 @@ Canvas LoadPicture(const std::filesystem::path& path, int height) {
             }
         }
     }
-    stbi_image_free(data);
     return out;
 }
 
@@ -865,22 +858,22 @@ const Picture& EdgedText(const std::string& text, float size, HudEditorElementID
     });
 }
 
+Canvas DrawItemCircle(int px) {
+    Canvas c(px, px);
+    const float r = px * 0.5f, line = std::max(0.6f, px * 0.014f);
+    c.Fill(kDark, 0.52f, [&](float qx, float qy) { return std::hypot(qx - r, qy - r) - r + 1.0f; });
+    c.Fill(kFace, 0.55f, [&](float qx, float qy) { return std::fabs(std::hypot(qx - r, qy - r) - r + 1.5f + line) - line; });
+    return c;
+}
+
 // The see-through round slot an item sits in.
 void DrawSlot(HudEditorElementID element, float x, float y, float size, int alpha) {
     const int px = Pixels(size, element);
-    const std::filesystem::path file = PictureFile("Slot", Family::Automatic);
+    const std::filesystem::path file = PictureFile("Buttons/Item Circle", Family::Automatic);
     const Picture& picture =
         !file.empty() ? Cached("file:" + file.string() + ":" + FileStamp(file) + ":" + std::to_string(px),
                                [&] { return ToPicture(LoadPicture(file, px), 0.0f); })
-                      : Cached("slot:" + std::to_string(px), [&] {
-                            Canvas c(px, px);
-                            const float r = px * 0.5f, line = std::max(0.6f, px * 0.014f);
-                            c.Fill(kDark, 0.52f, [&](float qx, float qy) { return std::hypot(qx - r, qy - r) - r + 1.0f; });
-                            c.Fill(kFace, 0.55f, [&](float qx, float qy) {
-                                return std::fabs(std::hypot(qx - r, qy - r) - r + 1.5f + line) - line;
-                            });
-                            return ToPicture(c, 0.0f);
-                        });
+                      : Cached("slot:" + std::to_string(px), [&] { return ToPicture(DrawItemCircle(px), 0.0f); });
     DrawPicture(element, { x, y, size, size }, picture, White(alpha));
 }
 
@@ -928,7 +921,7 @@ void RestoreState() {
 
 // The player's choice of badge size, 1 to 1.5.
 float ButtonScale() {
-    return std::clamp(CVarGetFloat(kButtonSize, 100.0f), 100.0f, 150.0f) / 100.0f;
+    return 0.85f * std::clamp(CVarGetFloat(kButtonSize, 100.0f), 50.0f, 175.0f) / 100.0f;
 }
 
 bool DpadItems() {
@@ -991,11 +984,7 @@ Canvas DrawHeart(HeartPart part, int width) {
         return [=](float x, float y) { return HeartDistance((x - m) / unit, (y - m) / unit) * unit - grow; };
     };
     if (part == HeartPart::Empty) {
-        c.Fill(kDark, 0.62f, at(m * 0.75f));
-        // A thin light edge, so lost hearts can still be counted against dark scenery.
-        const float line = std::max(0.5f, width * 0.02f);
-        auto edge = at(0.0f);
-        c.Fill({ 1.0f, 1.0f, 1.0f }, 0.6f, [=](float x, float y) { return std::fabs(edge(x, y)) - line; });
+        c.Fill({ 0.0f, 0.0f, 0.0f }, 0.55f, at(0.0f));
     } else if (part == HeartPart::Full) {
         c.Fill({ 1.0f, 1.0f, 1.0f }, 1.0f, at(0.0f));
     } else {
@@ -1008,7 +997,7 @@ Canvas DrawHeart(HeartPart part, int width) {
 
 // A heart part with `quarters` of it left: the left side first, down then up the right.
 const Picture& HeartPicture(HeartPart part, int quarters, int width, bool& own) {
-    const char* name = part == HeartPart::Empty ? "Heart Empty" : part == HeartPart::Full ? "Heart" : "";
+    const char* name = part == HeartPart::Empty ? "Hearts/Heart Empty" : "Hearts/Heart";
     const std::filesystem::path file = part == HeartPart::Ring ? std::filesystem::path() : PictureFile(name, Family::Automatic);
     const std::string key = std::to_string(quarters) + ":" + std::to_string(width);
     auto cut = [&](Canvas c) {
@@ -1092,29 +1081,22 @@ void Chunk(std::vector<uint8_t>& out, const char* type, const std::vector<uint8_
     Put32(out, ~crc);
 }
 
-bool SavePng(const std::filesystem::path& path, const Canvas& canvas) {
-    const std::vector<uint8_t> rgba = canvas.Bytes();
+bool SavePng(const std::filesystem::path& path, int w, int h, const std::vector<uint8_t>& rgba) {
     std::vector<uint8_t> rows;
-    for (int y = 0; y < canvas.h; y++) {
+    for (int y = 0; y < h; y++) {
         rows.push_back(0); // no filter
-        rows.insert(rows.end(), rgba.begin() + (size_t)y * canvas.w * 4, rgba.begin() + (size_t)(y + 1) * canvas.w * 4);
+        rows.insert(rows.end(), rgba.begin() + (size_t)y * w * 4, rgba.begin() + (size_t)(y + 1) * w * 4);
     }
-    std::vector<uint8_t> header, data = { 0x78, 0x01 };
-    Put32(header, (uint32_t)canvas.w);
-    Put32(header, (uint32_t)canvas.h);
+    std::vector<uint8_t> header;
+    Put32(header, (uint32_t)w);
+    Put32(header, (uint32_t)h);
     header.insert(header.end(), { 8, 6, 0, 0, 0 });
-    uint32_t a = 1, b = 0;
-    for (size_t i = 0; i < rows.size(); i += 65535) {
-        const size_t n = std::min<size_t>(65535, rows.size() - i);
-        data.push_back(i + n == rows.size() ? 1 : 0);
-        data.insert(data.end(), { (uint8_t)n, (uint8_t)(n >> 8), (uint8_t)~n, (uint8_t)(~n >> 8) });
-        data.insert(data.end(), rows.begin() + i, rows.begin() + i + n);
+    uLongf size = compressBound((uLong)rows.size());
+    std::vector<uint8_t> data(size);
+    if (compress2(data.data(), &size, rows.data(), (uLong)rows.size(), Z_DEFAULT_COMPRESSION) != Z_OK) {
+        return false;
     }
-    for (uint8_t v : rows) {
-        a = (a + v) % 65521;
-        b = (b + a) % 65521;
-    }
-    Put32(data, (b << 16) | a);
+    data.resize(size);
     std::vector<uint8_t> out = { 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n' };
     Chunk(out, "IHDR", header);
     Chunk(out, "IDAT", data);
@@ -1128,14 +1110,7 @@ bool SavePng(const std::filesystem::path& path, const Canvas& canvas) {
 
 namespace HudButtons {
 
-std::filesystem::path Folder() {
-    const std::filesystem::path folder = Ship::Context::GetPathRelativeToAppDirectory("buttons", appShortName);
-    std::error_code ec;
-    std::filesystem::create_directories(folder, ec);
-    return folder;
-}
-
-bool SaveTemplates() {
+void Originals(const std::function<void(const std::string&, const HudPictures::Image&)>& write) {
     const std::vector<std::string> pad = { "A",  "B",  "X",  "Y",  "LB",   "RB",
                                            "LT", "RT", "LS", "RS", "View", ICON_FA_BARS };
     const std::vector<std::string> arrows = { ICON_FA_ARROW_UP, ICON_FA_ARROW_DOWN, ICON_FA_ARROW_LEFT,
@@ -1143,11 +1118,8 @@ bool SaveTemplates() {
     const std::vector<std::string> keys = { "X",     "C",  "V",    "Z",    "E",     "R",         "Space",      "Return",
                                             "Shift", "Up", "Down", "Left", "Right", "MouseLeft", "MouseRight", "MouseMiddle" };
     constexpr int kFacePixels = 256;
-    bool ok = true;
+    auto add = [&](const std::string& name, const Canvas& c) { write(name, { c.w, c.h, c.Bytes() }); };
     for (Family family : { Family::Xbox, Family::PlayStation, Family::Nintendo, Family::Keyboard }) {
-        const std::filesystem::path folder = Folder() / "Templates" / kFamilyNames[(int)family];
-        std::error_code ec;
-        std::filesystem::create_directories(folder, ec);
         std::vector<Symbol> symbols;
         if (family == Family::Keyboard) {
             for (const auto& key : keys) {
@@ -1169,13 +1141,16 @@ bool SaveTemplates() {
             }
         }
         for (const Symbol& symbol : symbols) {
-            ok = SavePng(folder / (symbol.name + ".png"), DrawSymbol(symbol, kFacePixels)) && ok;
+            add("Buttons/" + std::string(kFamilyNames[(int)family]) + "/" + symbol.name, DrawSymbol(symbol, kFacePixels));
         }
     }
-    for (const auto& [part, name] : { std::pair{ HeartPart::Full, "Heart" }, { HeartPart::Empty, "Heart Empty" } }) {
-        ok = SavePng(Folder() / "Templates" / (std::string(name) + ".png"), DrawHeart(part, kFacePixels)) && ok;
-    }
-    return ok;
+    add("Buttons/Item Circle", DrawItemCircle(kFacePixels));
+    add("Hearts/Heart", DrawHeart(HeartPart::Full, kFacePixels));
+    add("Hearts/Heart Empty", DrawHeart(HeartPart::Empty, kFacePixels));
+}
+
+bool SavePicture(const std::filesystem::path& path, int w, int h, const std::vector<uint8_t>& rgba) {
+    return SavePng(path, w, h, rgba);
 }
 
 bool TextPicture(u8 character, float cell, ImTextureID& texture, ImVec2& size) {
@@ -1401,31 +1376,30 @@ extern "C" int ArtistHubHud_DrawHearts(PlayState* play) {
     sOut = &play->state.gfxCtx->overlay.p;
     Gfx_SetupDL39_Overlay(play->state.gfxCtx);
 
-    constexpr float kWidth = 9.2f;
+    constexpr float kWidth = 8.4f;
     const int width = Pixels(kWidth, HUD_EDITOR_ELEMENT_HEARTS);
-    const bool still = CVarGetInteger("gSettings.Menu.ReduceMotion", 0) != 0;
     const bool recoloured = CVarGetInteger(CVAR_COSMETIC_CHANGED("HUD.Hearts"), 0) != 0;
     const Color_RGBA8 red = recoloured ? CosmeticEditor_GetChangedColor(0xF8, 0x6C, 0x32, 255, COSMETIC_ID("HUD.Hearts"))
                                        : Color_RGBA8{ 0xF8, 0x6C, 0x32, 255 };
-    // Whole hearts left, counting a part-full one; the last of them beats.
+    // Whole hearts left, counting a part-full one.
     const int filled = (player.health + 0xF) / 0x10;
     for (int i = 0; i < hearts; i++) {
         int quarters = i < filled ? 4 : 0;
-        float beat = 1.0f;
         if (i == filled - 1) {
             const int left = player.health % 0x10; // in sixteenths, shown in quarters like the game's
             quarters = left == 0 || left > 10 ? (left == 0 ? 4 : 3) : left > 5 ? 2 : 1;
-            beat = still ? 1.0f : 1.22f - 0.022f * interfaceCtx->lifeSizeChange;
         }
         const float x = 30.0f + 10.0f * (i % 10), y = 26.0f + 10.0f * (i / 10);
         auto draw = [&](HeartPart part, int amount, Color_RGBA8 tint) {
             bool own = false;
             const Picture& p = HeartPicture(part, amount, width, own);
-            const float unit = kWidth / width * beat;
+            const float unit = kWidth / width;
             DrawPicture(HUD_EDITOR_ELEMENT_HEARTS, { x - p.w * unit * 0.5f, y - p.h * unit * 0.5f, p.w * unit, p.h * unit },
                         p, own ? White(tint.a) : tint);
         };
-        draw(HeartPart::Empty, 4, White(alpha));
+        if (quarters < 4) {
+            draw(HeartPart::Empty, 4, White(alpha)); // what's lost: a see-through black heart
+        }
         if (quarters > 0) {
             draw(HeartPart::Full, quarters, { red.r, red.g, red.b, (u8)std::clamp(alpha, 0, 255) });
         }
@@ -1483,6 +1457,14 @@ extern "C" void ArtistHubHud_DrawQuickItems(PlayState* play) {
         return ToPicture(c, 0.0f);
     });
 
+    // The item button it's on, at the tile's corner.
+    constexpr uint16_t kButtons[] = { BTN_B, BTN_CLEFT, BTN_CDOWN, BTN_CRIGHT };
+    auto equipped = [&](int i, float x, int alpha) {
+        if (view->on[i] != 0) {
+            DrawBadge(kNowhere, SymbolFor(kButtons[view->on[i]], device), device.family, x - kTile * 0.5f + 1,
+                      kRowY - kTile * 0.5f + 1, 11 * scale, Anchor::Centre, White(alpha));
+        }
+    };
     for (int i = 0; i < view->count; i++) {
         const float away = i - view->selected + view->slide;
         const int alpha = (int)(255.0f * std::clamp(4.6f - std::fabs(away), 0.0f, 1.0f));
@@ -1491,7 +1473,7 @@ extern "C" void ArtistHubHud_DrawQuickItems(PlayState* play) {
         }
         const float x = kCentre + away * kPitch;
         DrawPicture(kNowhere, { x - kTile * 0.5f, kRowY - kTile * 0.5f, kTile, kTile }, tile, White(alpha));
-        gDPPipeSync(out++);
+                gDPPipeSync(out++);
         gDPLoadTextureBlock(out++, gItemIcons[view->icons[i]], G_IM_FMT_RGBA, G_IM_SIZ_32b, ICON_ITEM_TEX_WIDTH,
                             ICON_ITEM_TEX_HEIGHT, 0, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK,
                             G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
@@ -1501,9 +1483,13 @@ extern "C" void ArtistHubHud_DrawQuickItems(PlayState* play) {
             const float unit = 9.0f / Pixels(9, kNowhere), w = number.w * unit, h = number.h * unit;
             DrawPicture(kNowhere, { x + kTile * 0.5f - w, kRowY + kTile * 0.5f - h + 0.5f, w, h }, number, White(alpha));
         }
+        if (i != view->selected) {
+            equipped(i, x, alpha);
+        }
     }
     constexpr float kFrame = kTile + 6;
     DrawPicture(kNowhere, { kCentre - kFrame * 0.5f, kRowY - kFrame * 0.5f, kFrame, kFrame }, frame, White(255));
+    equipped(view->selected, kCentre, 255);
 
     // Up and down turn to the masks, or back to the items.
     if (view->otherPage) {
@@ -1520,15 +1506,12 @@ extern "C" void ArtistHubHud_DrawQuickItems(PlayState* play) {
         }
     }
 
-    // Its name above, and the button it's going on at the corner.
+    // Its name above.
     void* name = nullptr;
     Kaleido_LoadItemNameStatic(&name, view->names[view->selected]);
     constexpr float kNameY = kRowY - kFrame * 0.5f - 27;
     DrawBand(kNowhere, { kCentre - 80, kNameY, 160, 17 }, 255);
     DrawWord(kNowhere, { kCentre - 64, kNameY + 0.5f, 128, 16 }, name, 128, 16, 255);
-    constexpr uint16_t kButtons[] = { BTN_B, BTN_CLEFT, BTN_CDOWN, BTN_CRIGHT };
-    DrawBadge(kNowhere, SymbolFor(kButtons[view->button], device), device.family, kCentre - kFrame * 0.5f + 1,
-              kRowY - kFrame * 0.5f + 1, 11 * scale, Anchor::Centre, White(255));
 
     // What each button does, below.
     struct Hint {
@@ -1536,10 +1519,10 @@ extern "C" void ArtistHubHud_DrawQuickItems(PlayState* play) {
         const char* word;
     };
     std::vector<Hint> hints = { { BrowseSymbols(device), "Choose" } };
+    hints.push_back({ { SymbolFor(BTN_CLEFT, device), SymbolFor(BTN_CDOWN, device), SymbolFor(BTN_CRIGHT, device) }, "Equip" });
     if (CVarGetInteger("gArtistHub.Hud.QuickItemsStayOpen", 0)) {
-        hints.push_back({ { SymbolFor(BTN_A, device) }, "Equip" });
+        hints.push_back({ { SymbolFor(BTN_B, device) }, "Close" });
     }
-    hints.push_back({ { SymbolFor(BTN_B, device) }, "Cancel" });
     const float badge = 11 * scale, letters = 9 * scale, gap = 2.5f * scale;
     // Measured first, then drawn centred.
     const int facePx = Pixels(badge, kNowhere);

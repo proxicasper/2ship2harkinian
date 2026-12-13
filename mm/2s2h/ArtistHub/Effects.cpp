@@ -19,6 +19,8 @@
 #include "2s2h/BenPort.h"
 #include "TitleFonts.h"
 #include "HudButtons.h"
+#include "HudPictures.h"
+#include "HubLog.h"
 #include <libultraship/libultraship.h>
 #include <ship/window/gui/GameOverlay.h>
 #include <SDL2/SDL.h>
@@ -391,7 +393,6 @@ void ReadShading(Fast::ShadingSettings& s) {
     s.softness = CVarGetFloat(CVAR_FX("CelSoftness"), d.softness);
     s.shadow = CVarGetFloat(CVAR_FX("CelShadow"), d.shadow);
     s.rim = CVarGetFloat(CVAR_FX("CelRim"), d.rim);
-    s.highlight = CVarGetFloat(CVAR_FX("CelHighlight"), d.highlight);
     s.materials = CVarGetInteger(CVAR_FX("Materials"), 1);
     s.shine = CVarGetFloat(CVAR_FX("Shine"), d.shine);
 }
@@ -1418,14 +1419,28 @@ void RegisterEffectsMenu() {
         })
         .HideInSearch(true);
 
+    path.column = SECTION_COLUMN_1;
+    menu->AddWidget(path, "Problem Log", WIDGET_SEPARATOR_TEXT);
+    menu->AddWidget(path, "Keep a Log", WIDGET_CVAR_CHECKBOX)
+        .CVar(HubLog::kOn)
+        .Options(CheckboxOptions()
+                     .Tooltip("Notes the frame rate, every stutter and what caused it, and each setting you change. It "
+                              "stays on your computer; attach it when you report a problem.")
+                     .DefaultValue(true));
+    menu->AddWidget(path, "Open Log Folder", WIDGET_BUTTON)
+        .Callback([](WidgetInfo& info) {
+            const std::string folder = std::filesystem::absolute(HubLog::File().parent_path()).string();
+            SDL_OpenURL(("file:///" + folder).c_str());
+        })
+        .Options(ButtonOptions().Tooltip("Opens the folder with \"Artist Hub.log\" in it."));
+
     // Shading: how light falls on models, before any of the screen effects.
     menu->AddSidebarEntry("Artist Hub", "Shading", 2);
     path = { "Artist Hub", "Shading", SECTION_COLUMN_1 };
     const Fast::ShadingSettings cel;
     const char* celOff = "Turn on Cel Shading to change this.";
     Checkbox(path, "Cel Shading", CVAR_FX("CelShading"),
-             "Light falls in flat shapes with a crisp edge, like a drawing, with bright outlines and brushed "
-             "highlights.");
+             "Light falls in flat shapes with a crisp edge, like a drawing, with bright outlines.");
     Slider(path, "Shadow Darkness", CVAR_FX("CelShadow"), 0.0f, 1.0f, cel.shadow,
            "How dark the shadow side gets. At 0 it's as bright as the game's own shadows.", CVAR_FX("CelShading"),
            celOff);
@@ -1434,10 +1449,8 @@ void RegisterEffectsMenu() {
     Slider(path, "Edge Softness", CVAR_FX("CelSoftness"), 0.0f, 0.5f, cel.softness,
            "How soft the line between light and shadow is. At 0 it's perfectly crisp.", CVAR_FX("CelShading"), celOff);
     Slider(path, "Rim Light", CVAR_FX("CelRim"), 0.0f, 1.0f, cel.rim,
-           "Light along the outlines of characters. Strongest when you look towards the sun.", CVAR_FX("CelShading"),
+           "Light along the outlines of characters, on the side facing the sun.", CVAR_FX("CelShading"),
            celOff);
-    Slider(path, "Brushed Highlights", CVAR_FX("CelHighlight"), 0.0f, 1.0f, cel.highlight,
-           "Painted strokes of light where the sun reflects.", CVAR_FX("CelShading"), celOff);
     menu->AddWidget(path, "Include Scenery", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_FX("CelScenery"))
         .PreFunc([](WidgetInfo& info) {
@@ -1644,22 +1657,38 @@ void RegisterEffectsMenu() {
                 info.options->disabledTooltip = "Turn on Modern Buttons to change this.";
             }
         })
-        .Options(FloatSliderOptions().Min(100.0f).Max(150.0f).DefaultValue(100.0f).Step(1.0f).Format("%.0f%%").Tooltip(
-            "Makes the badges larger without changing the items. To resize a whole button, use the HUD Editor."));
+        .Options(FloatSliderOptions().Min(50.0f).Max(175.0f).DefaultValue(100.0f).Step(1.0f).Format("%.0f%%").Tooltip(
+            "Makes the badges smaller or larger without changing the items. To resize a whole button, use the HUD "
+            "Editor."));
     menu->AddWidget(path, "Quick Items", WIDGET_SEPARATOR_TEXT);
     menu->AddWidget(path, "Quick Item Switching", WIDGET_CVAR_CHECKBOX)
         .CVar("gArtistHub.Hud.QuickItems")
-        .PreFunc([](WidgetInfo& info) {
-            if (CVarGetInteger("gEnhancements.Dpad.DpadEquips", 0)) {
-                info.options->disabled = true;
-                info.options->disabledTooltip = "Turn off D-pad item equips to use this: both need the D-pad.";
+        .Options(CheckboxOptions()
+                     .Tooltip("Change items without opening the pause screen. Hold your Quick Items button and time "
+                              "stops: pick with the stick, then press the item button you want it on. Up and down "
+                              "switch between items and masks. Let go to carry on.")
+                     .DefaultValue(false));
+    menu->AddWidget(path, "Quick Items Button", WIDGET_CUSTOM)
+        .CustomFunction([](WidgetInfo& info) {
+            if (!CVarGetInteger("gArtistHub.Hud.QuickItems", 0)) {
+                return;
+            }
+            auto pad = Ship::Context::GetRawInstance()->GetControlDeck()->GetControllerByPort(0);
+            auto button = pad != nullptr ? pad->GetButton(BTN_CUSTOM_QUICK_ITEMS) : nullptr;
+            std::string names;
+            if (button != nullptr) {
+                for (const auto& [id, mapping] : button->GetAllButtonMappings()) {
+                    names += (names.empty() ? "" : ", ") + mapping->GetPhysicalInputName();
+                }
+            }
+            if (names.empty()) {
+                ImGui::TextWrapped(ICON_FA_EXCLAMATION_TRIANGLE
+                                   " Choose a button first: Settings > Controls > Artist Hub Controls.");
+            } else {
+                ImGui::TextWrapped("Your Quick Items button: %s", names.c_str());
             }
         })
-        .Options(CheckboxOptions()
-                     .Tooltip("Hold left, down or right on the D-pad to change the item on that item button. Time stops "
-                              "while you pick with the stick; let go to equip, or press B to keep the old item. Up and "
-                              "down switch between items and masks.")
-                     .DefaultValue(false));
+        .HideInSearch(true);
     menu->AddWidget(path, "Stay Open Without Holding", WIDGET_CVAR_CHECKBOX)
         .CVar("gArtistHub.Hud.QuickItemsStayOpen")
         .PreFunc([](WidgetInfo& info) {
@@ -1669,7 +1698,7 @@ void RegisterEffectsMenu() {
             }
         })
         .Options(CheckboxOptions()
-                     .Tooltip("Press the D-pad once to open the row. Press it again, or A, to equip.")
+                     .Tooltip("Press the Quick Items button once to open the row, and again to close it.")
                      .DefaultValue(false));
     menu->AddWidget(path, "Hearts", WIDGET_SEPARATOR_TEXT);
     menu->AddWidget(path, "Modern Hearts", WIDGET_CVAR_CHECKBOX)
@@ -1680,34 +1709,30 @@ void RegisterEffectsMenu() {
                      .DefaultValue(false));
 
     path.column = SECTION_COLUMN_2;
-    menu->AddWidget(path, "Your Own Pictures", WIDGET_SEPARATOR_TEXT);
-    menu->AddWidget(path, "Button Pictures Description", WIDGET_CUSTOM)
+    menu->AddWidget(path, "Your Own HUD", WIDGET_SEPARATOR_TEXT);
+    menu->AddWidget(path, "HUD Pictures Description", WIDGET_CUSTOM)
         .CustomFunction([](WidgetInfo& info) {
-            ImGui::TextWrapped("Draw your own buttons and hearts: save the templates, paint over one, and put it in the buttons "
-                               "folder under the same name. Changes show in the game within a second.");
-            ImGui::TextWrapped("A picture inside an Xbox, PlayStation, Nintendo or Keyboard folder is used for that "
-                               "kind only. Slot.png replaces the circle behind items; Heart.png and Heart Empty.png "
-                               "replace the hearts.");
+            ImGui::TextWrapped("Creates a folder with every picture on the HUD, for swapping in your own. Replace a "
+                               "picture and keep its exact name: it shows up in the game within a couple of seconds. "
+                               "PNG and SVG both work.");
         })
         .HideInSearch(true);
-    static std::string sTemplateNote;
-    menu->AddWidget(path, "Save Templates", WIDGET_BUTTON)
+    static std::string sHudNote;
+    menu->AddWidget(path, "Create HUD Folder", WIDGET_BUTTON)
+        .Callback([](WidgetInfo& info) { sHudNote = HudPictures::Create(); })
+        .Options(ButtonOptions().Tooltip("Writes the buttons, hearts, items, numbers, clock, magic bar and more, sorted "
+                                         "into folders. Press it again to bring back pictures you've deleted; it never "
+                                         "replaces yours."));
+    menu->AddWidget(path, "Open HUD Folder", WIDGET_BUTTON)
         .Callback([](WidgetInfo& info) {
-            sTemplateNote = HudButtons::SaveTemplates() ? "Saved in the buttons folder, under Templates."
-                                                        : "Couldn't save: the buttons folder can't be written to.";
-        })
-        .Options(ButtonOptions().Tooltip("Writes every built-in button picture as a PNG. Saving again replaces the "
-                                         "files in Templates, never your own pictures."));
-    menu->AddWidget(path, "Open Buttons Folder", WIDGET_BUTTON)
-        .Callback([](WidgetInfo& info) {
-            const std::string folder = std::filesystem::absolute(HudButtons::Folder()).string();
+            const std::string folder = std::filesystem::absolute(HudPictures::Folder()).string();
             SDL_OpenURL(("file:///" + folder).c_str());
         })
-        .Options(ButtonOptions().Tooltip("Opens the folder your own button pictures go in."));
-    menu->AddWidget(path, "Template Note", WIDGET_CUSTOM)
+        .Options(ButtonOptions().Tooltip("Opens the folder your HUD pictures are in."));
+    menu->AddWidget(path, "HUD Folder Note", WIDGET_CUSTOM)
         .CustomFunction([](WidgetInfo& info) {
-            if (!sTemplateNote.empty()) {
-                ImGui::TextWrapped("%s", sTemplateNote.c_str());
+            if (!sHudNote.empty()) {
+                ImGui::TextWrapped("%s", sHudNote.c_str());
             }
         })
         .HideInSearch(true);

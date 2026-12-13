@@ -4,6 +4,7 @@
 #include <cmath>
 #include <vector>
 #include <libultraship/bridge/consolevariablebridge.h>
+#include "2s2h/BenPort.h"
 
 extern "C" {
 #include "macros.h"
@@ -28,17 +29,15 @@ constexpr int kFirstRepeat = 8, kNextRepeat = 3; // game frames
 
 bool sOpen = false;
 bool sClosing = false; // closed this frame: the press that did it mustn't also swing the sword
-int sButton = EQUIP_SLOT_C_LEFT;
 int sPage = kItemsPage;
 int sSelected = 0;
+int sChosen[2] = { 0, 0 }; // last selected on each page
 int sRepeat = 0, sLastMove = 0;
-u16 sHeldButton = 0;
 std::vector<Entry> sEntries;
 QuickItemsView sView;
 
 bool Enabled() {
-    // D-pad items use the same buttons.
-    return CVarGetInteger("gArtistHub.Hud.QuickItems", 0) && !CVarGetInteger("gEnhancements.Dpad.DpadEquips", 0);
+    return CVarGetInteger("gArtistHub.Hud.QuickItems", 0) != 0;
 }
 
 s16 AmmoOf(u8 item) {
@@ -100,32 +99,33 @@ bool ButtonIsLocked(PlayState* play, int button) {
 void LoadPage(int page) {
     sPage = page;
     sEntries = Entries(page);
-    sSelected = 0;
-    for (size_t i = 0; i < sEntries.size(); i++) {
-        if (sEntries[i].item == BUTTON_ITEM_EQUIP(0, sButton) && sEntries[i].slot == C_SLOT_EQUIP(0, sButton)) {
-            sSelected = (int)i;
-        }
-    }
+    // Start where the player left off, if that's still there.
+    sSelected = std::min(sChosen[page], std::max((int)sEntries.size() - 1, 0));
     sView.slide = 0.0f;
 }
 
 // Puts the chosen item on the button. If it's on another button, the two trade places.
-void Equip(PlayState* play, const Entry& entry) {
-    if (BUTTON_ITEM_EQUIP(0, sButton) == entry.item && C_SLOT_EQUIP(0, sButton) == entry.slot) {
+void Equip(PlayState* play, const Entry& entry, int button) {
+    if (ButtonIsLocked(play, button)) {
+        Audio_PlaySfx(NA_SE_SY_ERROR);
+        return;
+    }
+    Audio_PlaySfx(NA_SE_SY_DECIDE);
+    if (BUTTON_ITEM_EQUIP(0, button) == entry.item && C_SLOT_EQUIP(0, button) == entry.slot) {
         return;
     }
     for (int other = EQUIP_SLOT_C_LEFT; other <= EQUIP_SLOT_C_RIGHT; other++) {
-        if (other != sButton && BUTTON_ITEM_EQUIP(0, other) != ITEM_NONE && C_SLOT_EQUIP(0, other) == entry.slot) {
-            BUTTON_ITEM_EQUIP(0, other) = BUTTON_ITEM_EQUIP(0, sButton);
-            C_SLOT_EQUIP(0, other) = C_SLOT_EQUIP(0, sButton);
+        if (other != button && BUTTON_ITEM_EQUIP(0, other) != ITEM_NONE && C_SLOT_EQUIP(0, other) == entry.slot) {
+            BUTTON_ITEM_EQUIP(0, other) = BUTTON_ITEM_EQUIP(0, button);
+            C_SLOT_EQUIP(0, other) = C_SLOT_EQUIP(0, button);
             if (BUTTON_ITEM_EQUIP(0, other) != ITEM_NONE) {
                 Interface_LoadItemIcon(play, other);
             }
         }
     }
-    BUTTON_ITEM_EQUIP(0, sButton) = entry.item;
-    C_SLOT_EQUIP(0, sButton) = entry.slot;
-    Interface_LoadItemIcon(play, sButton);
+    BUTTON_ITEM_EQUIP(0, button) = entry.item;
+    C_SLOT_EQUIP(0, button) = entry.slot;
+    Interface_LoadItemIcon(play, button);
 }
 
 // The same moments the pause screen can be opened in.
@@ -162,24 +162,18 @@ void Move(int by) {
         return;
     }
     const bool wrapped = to != sSelected + by;
-    sSelected = to;
+    sSelected = sChosen[sPage] = to;
     sView.slide = wrapped || CVarGetInteger("gSettings.Menu.ReduceMotion", 0) ? 0.0f : (f32)by;
     Audio_PlaySfx(NA_SE_SY_CURSOR);
 }
 
-void Close(PlayState* play, bool equip) {
+void Close() {
     sOpen = false;
     sClosing = true;
-    if (equip && sSelected < (int)sEntries.size()) {
-        Equip(play, sEntries[sSelected]);
-        Audio_PlaySfx(NA_SE_SY_DECIDE);
-    } else {
-        Audio_PlaySfx(NA_SE_SY_CANCEL);
-    }
+    Audio_PlaySfx(NA_SE_SY_CANCEL);
 }
 
 void FillView() {
-    sView.button = sButton;
     sView.count = (s32)std::min<size_t>(sEntries.size(), ARRAY_COUNT(sView.icons));
     sView.selected = sSelected;
     sView.otherPage = !Entries(1 - sPage).empty();
@@ -187,6 +181,12 @@ void FillView() {
         sView.icons[i] = sEntries[i].icon;
         sView.names[i] = sEntries[i].name;
         sView.ammo[i] = sEntries[i].ammo;
+        sView.on[i] = 0;
+        for (int button = EQUIP_SLOT_C_LEFT; button <= EQUIP_SLOT_C_RIGHT; button++) {
+            if (BUTTON_ITEM_EQUIP(0, button) == sEntries[i].item && C_SLOT_EQUIP(0, button) == sEntries[i].slot) {
+                sView.on[i] = (u8)button;
+            }
+        }
     }
 }
 
@@ -197,36 +197,27 @@ extern "C" void QuickItems_Update(PlayState* play) {
     const bool stayOpen = CVarGetInteger("gArtistHub.Hud.QuickItemsStayOpen", 0) != 0;
     sClosing = false;
 
+    // The game only keeps presses of the N64's 16 buttons.
+    static bool sWasHeld = false;
+    const bool held = CHECK_BTN_ALL(input->cur.button, BTN_CUSTOM_QUICK_ITEMS), pressed = held && !sWasHeld;
+    sWasHeld = held;
+
     if (!sOpen) {
-        if (!Enabled() || !MayOpen(play)) {
+        if (!pressed || !Enabled() || !MayOpen(play)) {
             return;
         }
-        constexpr struct {
-            u16 dpad;
-            int button;
-        } kOpeners[] = { { BTN_DLEFT, EQUIP_SLOT_C_LEFT }, { BTN_DDOWN, EQUIP_SLOT_C_DOWN }, { BTN_DRIGHT, EQUIP_SLOT_C_RIGHT } };
-        for (const auto& opener : kOpeners) {
-            if (!CHECK_BTN_ALL(input->press.button, opener.dpad)) {
-                continue;
-            }
-            sButton = opener.button;
-            sHeldButton = opener.dpad;
-            const bool onMask = C_SLOT_EQUIP(0, sButton) >= ITEM_NUM_SLOTS && C_SLOT_EQUIP(0, sButton) != SLOT_NONE &&
-                                BUTTON_ITEM_EQUIP(0, sButton) != ITEM_NONE;
-            LoadPage(onMask ? kMasksPage : kItemsPage);
-            if (sEntries.empty()) {
-                LoadPage(1 - sPage);
-            }
-            if (sEntries.empty() || ButtonIsLocked(play, sButton)) {
-                Audio_PlaySfx(NA_SE_SY_ERROR);
-                return;
-            }
-            sOpen = true;
-            sLastMove = 0;
-            Audio_PlaySfx(NA_SE_SY_CURSOR);
-            FillView();
+        LoadPage(sPage);
+        if (sEntries.empty()) {
+            LoadPage(1 - sPage);
+        }
+        if (sEntries.empty()) {
+            Audio_PlaySfx(NA_SE_SY_ERROR);
             return;
         }
+        sOpen = true;
+        sLastMove = 0;
+        Audio_PlaySfx(NA_SE_SY_CURSOR);
+        FillView();
         return;
     }
 
@@ -235,26 +226,27 @@ extern "C" void QuickItems_Update(PlayState* play) {
         sOpen = false;
         return;
     }
-    if (CHECK_BTN_ALL(input->press.button, BTN_B)) {
-        Close(play, false);
+    if (CHECK_BTN_ALL(input->press.button, BTN_B) ||
+        (stayOpen ? pressed : !held)) {
+        Close();
         return;
     }
-    const bool chosen = stayOpen ? CHECK_BTN_ANY(input->press.button, BTN_A | sHeldButton) != 0
-                                 : !CHECK_BTN_ALL(input->cur.button, sHeldButton);
-    if (chosen) {
-        Close(play, true);
-        return;
+    constexpr struct {
+        u16 press;
+        int button;
+    } kItemButtons[] = { { BTN_CLEFT, EQUIP_SLOT_C_LEFT }, { BTN_CDOWN, EQUIP_SLOT_C_DOWN }, { BTN_CRIGHT, EQUIP_SLOT_C_RIGHT } };
+    for (const auto& item : kItemButtons) {
+        if (CHECK_BTN_ALL(input->press.button, item.press)) {
+            Equip(play, sEntries[sSelected], item.button);
+        }
     }
 
     sView.slide *= 0.45f;
     if (std::fabs(sView.slide) < 0.03f) {
         sView.slide = 0.0f;
     }
-    // Either stick: the item buttons are the right one unless they've been moved.
-    const u16 held = input->cur.button;
     const int x = input->rel.stick_x, y = input->rel.stick_y;
-    const int across = (x > 30 || (held & BTN_CRIGHT)) ? 1 : (x < -30 || (held & BTN_CLEFT)) ? -1 : 0;
-    const int along = (y > 30 || (held & BTN_CUP)) ? 1 : (y < -30 || (held & BTN_CDOWN)) ? -1 : 0;
+    const int across = x > 30 ? 1 : x < -30 ? -1 : 0, along = y > 30 ? 1 : y < -30 ? -1 : 0;
     // 2 stands for up or down, which turn to the other page once per push.
     const int step = Step(across != 0 ? across : along != 0 ? 2 : 0);
     if (step == 2) {

@@ -1,8 +1,8 @@
 #ifndef ARTIST_HUB_QUICK_ITEMS_H
 #define ARTIST_HUB_QUICK_ITEMS_H
 
-// Quick item switching: hold left, down or right on the D-pad and the world stops while you pick
-// what goes on that item button. "Artist Hub" > "HUD".
+// Quick item switching: hold the Quick Items button (Settings > Controls) and the world stops while
+// you pick an item with the stick and put it on an item button. "Artist Hub" > "HUD".
 
 #ifdef __cplusplus
 extern "C" {
@@ -12,13 +12,13 @@ extern "C" {
 
 /// What the row shows this frame.
 typedef struct {
-    s32 button;   // EQUIP_SLOT_C_LEFT, _C_DOWN or _C_RIGHT
     s32 count;
     s32 selected; // index into the lists below
     f32 slide;    // how far, in tiles, the row still has to move to settle
     s32 otherPage; // the other list (masks or items) has something in it
     u8 icons[24]; // item ids, for the icon
     u8 names[24]; // item ids, for the name
+    u8 on[24];    // the item button it's on (EQUIP_SLOT_C_LEFT...), or 0
     s16 ammo[24]; // -1: doesn't run out
 } QuickItemsView;
 
