@@ -53,19 +53,11 @@ float HourWeight(float hours, float centre, float width) {
     return b * b * (3.0f - 2.0f * b);
 }
 
-// The sun's direction in the skybox's own space (the sky's clouds are drawn in that space),
-// fading out as it sets below the horizon.
+// The sun's direction in the world (the space CaptureSkyCamera works in: FB_CopyToFramebuffer loads an
+// identity matrix, so the game's turning skybox is not part of it), fading out as it sets.
 void SetSun(Fast::PostFxSettings& s, PlayState* play) {
-    Vec3f sun = play->envCtx.sunPos;
-    Vec3f local;
-    const SkyboxContext& sky = play->skyboxCtx;
-    Matrix_Push();
-    Matrix_RotateZF(-sky.rot.z, MTXMODE_NEW);
-    Matrix_RotateYF(-sky.rot.y, MTXMODE_APPLY);
-    Matrix_RotateXFApply(-sky.rot.x);
-    Matrix_MultVec3f(&sun, &local);
-    Matrix_Pop();
-    float v[3] = { local.x, local.y, local.z };
+    const Vec3f& sun = play->envCtx.sunPos;
+    const float v[3] = { sun.x, sun.y, sun.z };
     float l = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
     if (l < 1e-3f || play->envCtx.sunDisabled) {
         s.sunVisible = 0.0f;
@@ -347,6 +339,9 @@ void ReadSettings(Fast::PostFxSettings& s) {
     s.hazeAmount = CVarGetFloat(CVAR_FX("HazeAmount"), d.hazeAmount);
     s.hazeDistance = CVarGetFloat(CVAR_FX("HazeDistance"), d.hazeDistance);
     s.hazeStart = CVarGetFloat(CVAR_FX("HazeStart"), d.hazeStart);
+    s.godlight = CVarGetInteger(CVAR_FX("Godlight"), 0);
+    s.godlightStrength = CVarGetFloat(CVAR_FX("GodlightStrength"), d.godlightStrength);
+    s.godlightLength = CVarGetFloat(CVAR_FX("GodlightLength"), d.godlightLength);
 
     // The active look's share of Casper's tuned grade, scaled as a whole by Look Strength.
     const float look = ActiveLook().grade * CVarGetFloat(CVAR_FX("LookStrength"), 1.0f);
@@ -425,6 +420,7 @@ extern "C" void ArtistHubEffects_OnWorldDrawn(PlayState* play) {
     SetSkyForHour(s, hours, sOvercast);
     s.starsVisible = NightWeight(hours) * (1.0f - sOvercast);
     SetSun(s, play);
+    s.godlightWeather = 1.0f - sOvercast;
 
     // While paused the world on screen is the saved last frame, so its sky snapshot still matches.
     if (!s.freezeDepth) {
@@ -463,7 +459,7 @@ extern "C" int ArtistHubEffects_DrawsSky(void) {
 
 extern "C" void ArtistHubEffects_OnSkyDrawn(PlayState* play) {
     const Fast::PostFxSettings& s = Fast::GetPostFxSettings();
-    if (!s.Any() || !s.modernSky || gSaveContext.gameMode != GAMEMODE_NORMAL) {
+    if (!s.Any() || !(s.modernSky || s.godlight) || gSaveContext.gameMode != GAMEMODE_NORMAL) {
         return;
     }
     if (sSkySnapshotFb == -1) {
@@ -473,6 +469,11 @@ extern "C" void ArtistHubEffects_OnSkyDrawn(PlayState* play) {
     OPEN_DISPS(play->state.gfxCtx);
     Gfx* gfx = POLY_OPA_DISP;
     FB_CopyToFramebuffer(&gfx, 0, sSkySnapshotFb, false, NULL);
+    if (s.modernSky) {
+        // The copy command put the modern sky in the framebuffer: draw it over the game's, so smoke,
+        // leaves and glare drawn from here on are see-through to the right sky.
+        FB_DrawFromFramebuffer(&gfx, sSkySnapshotFb, 255);
+    }
     POLY_OPA_DISP = gfx;
     CLOSE_DISPS(play->state.gfxCtx);
     sSkyDrawn = true;
@@ -1387,6 +1388,16 @@ void RegisterEffectsMenu() {
     Slider(path, "Haze Falloff", CVAR_FX("HazeDistance"), 100.0f, 12000.0f, d.hazeDistance,
            "How gradually the haze thickens past its start. Higher: more gradual.", CVAR_FX("Haze"),
            "Turn on Distance Haze to change this.");
+
+    path.column = SECTION_COLUMN_1;
+    Checkbox(path, "Godlight", CVAR_FX("Godlight"),
+             "Beams of sunlight past trees, towers and anything else in front of the sun. Outdoors, while the sun is "
+             "up and it isn't raining; strongest when you look toward the sun in the morning or evening.");
+    Slider(path, "Beam Strength", CVAR_FX("GodlightStrength"), 0.0f, 1.0f, d.godlightStrength, "How bright the beams are.",
+           CVAR_FX("Godlight"), "Turn on Godlight to change this.");
+    Slider(path, "Beam Length", CVAR_FX("GodlightLength"), 0.1f, 1.5f, d.godlightLength,
+           "How far the beams reach across the screen. 1 is the height of the screen.", CVAR_FX("Godlight"),
+           "Turn on Godlight to change this.");
 
     // The sky is replaced rather than treated, so it has its own headed section: below the other
     // effects, or in whichever column has room.
