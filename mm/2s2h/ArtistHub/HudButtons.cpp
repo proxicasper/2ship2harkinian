@@ -733,7 +733,8 @@ Picture ToPicture(const Canvas& canvas, float margin) {
 
 std::string FileStamp(const std::filesystem::path& path) {
     std::error_code ec;
-    return std::to_string(std::filesystem::last_write_time(path, ec).time_since_epoch().count());
+    // The count is a 128-bit number on macOS, which to_string() doesn't take.
+    return std::to_string((long long)std::filesystem::last_write_time(path, ec).time_since_epoch().count());
 }
 
 // Pixels a HUD length covers, in steps of 2 so a resized window doesn't make a picture per pixel.

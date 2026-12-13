@@ -41,7 +41,7 @@ void See(const std::string& name) {
     }
 }
 
-ImVec2 Size() {
+ImVec2 BadgeSize() {
     const float size = ImGui::GetFontSize() * kTextScale;
     const ImVec2 text = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, kText);
     return ImVec2(std::ceil(text.x + size * 0.8f), std::ceil(size * 1.35f));
@@ -78,11 +78,11 @@ void NewBadges::Opened(const std::string& tab, const std::string& page) {
 }
 
 float NewBadges::Width() {
-    return Size().x + std::ceil(ImGui::GetFontSize() * 0.35f);
+    return BadgeSize().x + std::ceil(ImGui::GetFontSize() * 0.35f);
 }
 
 void NewBadges::Draw(ImDrawList* list, float left, float middle) {
-    const ImVec2 size = Size();
+    const ImVec2 size = BadgeSize();
     const float font = ImGui::GetFontSize() * kTextScale;
     const ImVec2 min(std::floor(left + ImGui::GetFontSize() * 0.35f), std::floor(middle - size.y * 0.5f));
     const ImVec2 text = ImGui::GetFont()->CalcTextSizeA(font, FLT_MAX, 0.0f, kText);

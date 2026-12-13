@@ -7,7 +7,7 @@
 #include <map>
 #include <string>
 #include <vector>
-#include <fmt/format.h>
+#include <spdlog/fmt/fmt.h>
 #include <libultraship/libultraship.h>
 #include <fast/Fast3dWindow.h>
 #include <fast/FrameStats.h>

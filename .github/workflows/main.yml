@@ -104,7 +104,7 @@ jobs:
         CCACHE_SLOPPINESS: pch_defines,time_macros
       run: |
         cmake --no-warn-unused-cli -H. -Bbuild-cmake -GNinja -DCMAKE_BUILD_TYPE:STRING=Release -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" -DCMAKE_C_FLAGS="-Xclang -fno-pch-timestamp" -DCMAKE_CXX_FLAGS="-Xclang -fno-pch-timestamp"
-        cmake --build build-cmake -j
+        cmake --build build-cmake -j -- -k 0
         (cd build-cmake && cpack)
 
         mv _packages/*.dmg 2Ship.dmg

@@ -11,7 +11,7 @@
 #include <map>
 #include <memory>
 #include <set>
-#include <fmt/format.h>
+#include <spdlog/fmt/fmt.h>
 #include <libultraship/libultraship.h>
 #include <nlohmann/json.hpp>
 #include <fast/interpreter.h>
