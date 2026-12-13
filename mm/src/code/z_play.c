@@ -41,6 +41,7 @@ u8 sMotionBlurStatus;
 #include "overlays/gamestates/ovl_file_choose/z_file_select.h"
 #include "debug.h"
 #include "BenPort.h"
+#include "2s2h/ArtistHub/QuickItems.h"
 #include "2s2h/GameInteractor/GameInteractor.h"
 #include "2s2h/Enhancements/FrameInterpolation/FrameInterpolation.h"
 #include "2s2h/Enhancements/Graphics/Graphics.h"
@@ -1015,7 +1016,9 @@ void Play_UpdateMain(PlayState* this) {
         Play_UpdateTransition(this);
 
         if (gTransitionTileState != TRANS_TILE_READY) {
-            if (((gSaveContext.gameMode == GAMEMODE_NORMAL) &&
+            // 2S2H [Artist Hub] The quick item row holds the world still like the pause screen
+            QuickItems_Update(this);
+            if (!QuickItems_IsOpen() && ((gSaveContext.gameMode == GAMEMODE_NORMAL) &&
                  (((this->msgCtx.msgMode == MSGMODE_NONE) ||
                    (((this->msgCtx.currentTextId == 0xFF) && (this->msgCtx.msgMode == MSGMODE_TEXT_DONE)) &&
                     (this->msgCtx.textboxEndType == TEXTBOX_ENDTYPE_PAUSE_MENU))) ||
@@ -1024,7 +1027,7 @@ void Play_UpdateMain(PlayState* this) {
                 KaleidoSetup_Update(this);
             }
 
-            sp5C = IS_PAUSED(&this->pauseCtx);
+            sp5C = IS_PAUSED(&this->pauseCtx) || QuickItems_IsOpen();
 
             AnimTaskQueue_Reset(&this->animTaskQueue);
             Object_UpdateEntries(&this->objectCtx);

@@ -69,6 +69,7 @@ CrowdControl* CrowdControl::Instance;
 #include "2s2h/ShipInit.hpp"
 #include "2s2h/PresetManager/PresetManager.h"
 #include "2s2h/ArtistHub/TitleFonts.h"
+#include "2s2h/ArtistHub/HudButtons.h"
 #include "2s2h/config/ConfigUpdaters.h"
 
 // Resource Types/Factories
@@ -2365,6 +2366,9 @@ extern "C" s32 OTR_Dialogue_Capture(u8 character, f32 x, f32 y, u8 r, u8 g, u8 b
     c.code = (c.icon || overlay->IsBitmapFont(font)) ? character : TitleFonts::GameCharToUnicode(character);
     c.pos = ImVec2(x, y);
     c.colour = ImVec4(r / 255.0f, g / 255.0f, b / 255.0f, a / 255.0f);
+    if (c.icon) {
+        HudButtons::TextPicture(character, cell, c.picture, c.pictureSize);
+    }
     c.cell = cell;
     c.advance = advance;
     c.centred = centred != 0;

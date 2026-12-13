@@ -9,6 +9,7 @@
 #include "interface/parameter_static/parameter_static.h"
 #include "z64save.h"
 #include "BenPort.h"
+#include "2s2h/ArtistHub/HudButtons.h"
 #include "2s2h/GameInteractor/GameInteractor.h"
 #include "2s2h/BenGui/CosmeticEditor.h"
 #include "assets/archives/schedule_dma_static/schedule_dma_static_yar.h"
@@ -959,6 +960,12 @@ void Message_DrawTextChar(PlayState* play, TexturePtr texture, Gfx** gfxP) {
                                  (f32)(s32)(sNESFontWidths[character - ' '] * msgCtx->textCharScale), sArtistHubCentred,
                                  msgCtx->textPosXTarget + 128.0f * msgCtx->textCharScale,
                                  (f32)(msgCtx->textboxX + sTextboxWidth - 6), (u32)play->state.frames)) {
+            return;
+        }
+        if ((character >= 0xB0) &&
+            ArtistHubHud_DrawTextButton(gfxP, (u8)character, x, y, (f32)sCharTexSize,
+                                        (f32)(s32)(sNESFontWidths[character - ' '] * msgCtx->textCharScale),
+                                        msgCtx->textColorAlpha)) {
             return;
         }
     }

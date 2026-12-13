@@ -21,6 +21,7 @@
 #include "2s2h/Enhancements/FrameInterpolation/FrameInterpolation.h"
 #include "2s2h/Enhancements/Saving/SavingEnhancements.h"
 #include "2s2h/BenGui/CosmeticEditor.h"
+#include "2s2h/ArtistHub/HudButtons.h"
 
 #include "2s2h_assets.h"
 
@@ -1257,14 +1258,18 @@ void KaleidoScope_DrawInfoPanel(PlayState* play) {
         gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 150, 140, 90, sPauseZRCursorAlpha);
     }
 
-    gSPDisplayList(POLY_OPA_DISP++, gZButtonIconDL);
+    if (!ArtistHubHud_DrawPauseTab(play, false, &pauseCtx->infoPanelVtx[8])) {
+        gSPDisplayList(POLY_OPA_DISP++, gZButtonIconDL);
+    }
 
     if ((pauseCtx->cursorSpecialPos == PAUSE_CURSOR_PAGE_RIGHT) &&
         (!pauseCtx->mainState || (pauseCtx->mainState == PAUSE_MAIN_STATE_UNK))) {
         gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 150, 140, 90, sPauseZRCursorAlpha);
     }
 
-    gSPDisplayList(POLY_OPA_DISP++, gRButtonIconDL);
+    if (!ArtistHubHud_DrawPauseTab(play, true, &pauseCtx->infoPanelVtx[12])) {
+        gSPDisplayList(POLY_OPA_DISP++, gRButtonIconDL);
+    }
 
     if (pauseCtx->cursorSpecialPos != 0) {
         j = (pauseCtx->cursorSpecialPos * 4) - 32;

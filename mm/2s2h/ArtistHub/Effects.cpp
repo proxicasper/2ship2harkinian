@@ -18,6 +18,7 @@
 #include "2s2h/BenGui/BenGui.hpp"
 #include "2s2h/BenPort.h"
 #include "TitleFonts.h"
+#include "HudButtons.h"
 #include <libultraship/libultraship.h>
 #include <ship/window/gui/GameOverlay.h>
 #include <SDL2/SDL.h>
@@ -1606,6 +1607,110 @@ void RegisterEffectsMenu() {
         })
         .Options(ButtonOptions().Tooltip(
             "Sets every colour's hue, saturation and luminance back to 0 (the preset's own values stay)."));
+
+    // HUD: the buttons drawn over the game.
+    menu->AddSidebarEntry("Artist Hub", "HUD", 2);
+    path = { "Artist Hub", "HUD", SECTION_COLUMN_1 };
+    menu->AddWidget(path, "Buttons", WIDGET_SEPARATOR_TEXT);
+    menu->AddWidget(path, "Modern Buttons", WIDGET_CVAR_CHECKBOX)
+        .CVar("gArtistHub.Hud.ModernButtons")
+        .Options(CheckboxOptions()
+                     .Tooltip("Shows the buttons you really press, on plain white badges. They follow your controller "
+                              "and its button mapping. Place them with the HUD Editor, colour them with the "
+                              "Cosmetics Editor.")
+                     .DefaultValue(false));
+    static const std::unordered_map<int32_t, const char*> sButtonSymbols = {
+        { 0, "Automatic" }, { 1, "Xbox" }, { 2, "PlayStation" }, { 3, "Nintendo" }, { 4, "Keyboard" }
+    };
+    menu->AddWidget(path, "Button Symbols", WIDGET_CVAR_COMBOBOX)
+        .CVar("gArtistHub.Hud.Symbols")
+        .PreFunc([](WidgetInfo& info) {
+            if (!CVarGetInteger("gArtistHub.Hud.ModernButtons", 0)) {
+                info.options->disabled = true;
+                info.options->disabledTooltip = "Turn on Modern Buttons to change this.";
+            }
+        })
+        .Options(ComboboxOptions()
+                     .ComboMap(&sButtonSymbols)
+                     .DefaultIndex(0)
+                     .Tooltip("Automatic follows whichever controller or keyboard you used last. Pick one yourself if "
+                              "your controller shows up as a different kind."));
+
+    menu->AddWidget(path, "Button Size", WIDGET_CVAR_SLIDER_FLOAT)
+        .CVar("gArtistHub.Hud.ButtonSize")
+        .PreFunc([](WidgetInfo& info) {
+            if (!CVarGetInteger("gArtistHub.Hud.ModernButtons", 0)) {
+                info.options->disabled = true;
+                info.options->disabledTooltip = "Turn on Modern Buttons to change this.";
+            }
+        })
+        .Options(FloatSliderOptions().Min(100.0f).Max(150.0f).DefaultValue(100.0f).Step(1.0f).Format("%.0f%%").Tooltip(
+            "Makes the badges larger without changing the items. To resize a whole button, use the HUD Editor."));
+    menu->AddWidget(path, "Quick Items", WIDGET_SEPARATOR_TEXT);
+    menu->AddWidget(path, "Quick Item Switching", WIDGET_CVAR_CHECKBOX)
+        .CVar("gArtistHub.Hud.QuickItems")
+        .PreFunc([](WidgetInfo& info) {
+            if (CVarGetInteger("gEnhancements.Dpad.DpadEquips", 0)) {
+                info.options->disabled = true;
+                info.options->disabledTooltip = "Turn off D-pad item equips to use this: both need the D-pad.";
+            }
+        })
+        .Options(CheckboxOptions()
+                     .Tooltip("Hold left, down or right on the D-pad to change the item on that item button. Time stops "
+                              "while you pick with the stick; let go to equip, or press B to keep the old item. Up and "
+                              "down switch between items and masks.")
+                     .DefaultValue(false));
+    menu->AddWidget(path, "Stay Open Without Holding", WIDGET_CVAR_CHECKBOX)
+        .CVar("gArtistHub.Hud.QuickItemsStayOpen")
+        .PreFunc([](WidgetInfo& info) {
+            if (!CVarGetInteger("gArtistHub.Hud.QuickItems", 0)) {
+                info.options->disabled = true;
+                info.options->disabledTooltip = "Turn on Quick Item Switching to change this.";
+            }
+        })
+        .Options(CheckboxOptions()
+                     .Tooltip("Press the D-pad once to open the row. Press it again, or A, to equip.")
+                     .DefaultValue(false));
+    menu->AddWidget(path, "Hearts", WIDGET_SEPARATOR_TEXT);
+    menu->AddWidget(path, "Modern Hearts", WIDGET_CVAR_CHECKBOX)
+        .CVar("gArtistHub.Hud.ModernHearts")
+        .Options(CheckboxOptions()
+                     .Tooltip("Plain, flat hearts. Double defence shows as a white rim. Colour them with the Cosmetics "
+                              "Editor.")
+                     .DefaultValue(false));
+
+    path.column = SECTION_COLUMN_2;
+    menu->AddWidget(path, "Your Own Pictures", WIDGET_SEPARATOR_TEXT);
+    menu->AddWidget(path, "Button Pictures Description", WIDGET_CUSTOM)
+        .CustomFunction([](WidgetInfo& info) {
+            ImGui::TextWrapped("Draw your own buttons and hearts: save the templates, paint over one, and put it in the buttons "
+                               "folder under the same name. Changes show in the game within a second.");
+            ImGui::TextWrapped("A picture inside an Xbox, PlayStation, Nintendo or Keyboard folder is used for that "
+                               "kind only. Slot.png replaces the circle behind items; Heart.png and Heart Empty.png "
+                               "replace the hearts.");
+        })
+        .HideInSearch(true);
+    static std::string sTemplateNote;
+    menu->AddWidget(path, "Save Templates", WIDGET_BUTTON)
+        .Callback([](WidgetInfo& info) {
+            sTemplateNote = HudButtons::SaveTemplates() ? "Saved in the buttons folder, under Templates."
+                                                        : "Couldn't save: the buttons folder can't be written to.";
+        })
+        .Options(ButtonOptions().Tooltip("Writes every built-in button picture as a PNG. Saving again replaces the "
+                                         "files in Templates, never your own pictures."));
+    menu->AddWidget(path, "Open Buttons Folder", WIDGET_BUTTON)
+        .Callback([](WidgetInfo& info) {
+            const std::string folder = std::filesystem::absolute(HudButtons::Folder()).string();
+            SDL_OpenURL(("file:///" + folder).c_str());
+        })
+        .Options(ButtonOptions().Tooltip("Opens the folder your own button pictures go in."));
+    menu->AddWidget(path, "Template Note", WIDGET_CUSTOM)
+        .CustomFunction([](WidgetInfo& info) {
+            if (!sTemplateNote.empty()) {
+                ImGui::TextWrapped("%s", sTemplateNote.c_str());
+            }
+        })
+        .HideInSearch(true);
 
     // Title cards.
     menu->AddSidebarEntry("Artist Hub", "Title Cards", 2, "Fonts");

@@ -1,0 +1,36 @@
+#ifndef ARTIST_HUB_QUICK_ITEMS_H
+#define ARTIST_HUB_QUICK_ITEMS_H
+
+// Quick item switching: hold left, down or right on the D-pad and the world stops while you pick
+// what goes on that item button. "Artist Hub" > "HUD".
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#include "z64.h"
+
+/// What the row shows this frame.
+typedef struct {
+    s32 button;   // EQUIP_SLOT_C_LEFT, _C_DOWN or _C_RIGHT
+    s32 count;
+    s32 selected; // index into the lists below
+    f32 slide;    // how far, in tiles, the row still has to move to settle
+    s32 otherPage; // the other list (masks or items) has something in it
+    u8 icons[24]; // item ids, for the icon
+    u8 names[24]; // item ids, for the name
+    s16 ammo[24]; // -1: doesn't run out
+} QuickItemsView;
+
+/// Once per game frame, before the pause menu is looked at. Opens, moves and closes the row.
+void QuickItems_Update(PlayState* play);
+/// True while the row is open and the world should stand still.
+s32 QuickItems_IsOpen(void);
+/// The open row, or NULL.
+const QuickItemsView* QuickItems_View(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

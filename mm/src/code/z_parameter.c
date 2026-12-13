@@ -20,6 +20,7 @@
 #include "BenPort.h"
 #include <string.h>
 #include "2s2h/BenGui/HudEditor.h"
+#include "2s2h/ArtistHub/HudButtons.h"
 #include "2s2h/BenGui/CosmeticEditor.h"
 #include "2s2h_assets.h"
 #include "2s2h/GameInteractor/GameInteractor.h"
@@ -5903,6 +5904,29 @@ void Interface_DrawItemButtons(PlayState* play) {
     s16 temp; // Used as both an alpha value and a button index
     s32 pad;
 
+    // #region 2S2H [Artist Hub] the player's own controller's buttons
+    if (ArtistHubHud_On()) {
+        temp = 0;
+        if (interfaceCtx->tatlCalling && !IS_PAUSED(&play->pauseCtx) && (play->csCtx.state == CS_STATE_IDLE) &&
+            (sPictoState == PICTO_BOX_STATE_OFF)) {
+            // As for the game's own C-Up prompt below
+            if ((sCUpInvisible == 0) && (gSaveContext.hudVisibility != HUD_VISIBILITY_NONE) &&
+                (gSaveContext.hudVisibility != HUD_VISIBILITY_NONE_ALT) &&
+                (gSaveContext.hudVisibility != HUD_VISIBILITY_A_HEARTS_MAGIC_WITH_OVERWRITE) &&
+                (msgCtx->msgMode == MSGMODE_NONE)) {
+                temp = (player->stateFlags1 & PLAYER_STATE1_200000) ? 70 : interfaceCtx->aAlpha;
+            }
+            sCUpTimer--;
+            if (sCUpTimer == 0) {
+                sCUpInvisible ^= 1;
+                sCUpTimer = 10;
+            }
+        }
+        ArtistHubHud_DrawSlots(play, temp, sCUpLabelTextures[gSaveContext.options.language]);
+        return;
+    }
+    // #endregion
+
     OPEN_DISPS(play->state.gfxCtx);
 
     gDPPipeSync(OVERLAY_DISP++);
@@ -8987,7 +9011,10 @@ void Interface_Draw(PlayState* play) {
                                  SCREEN_HEIGHT);
         }
 
-        LifeMeter_Draw(play);
+        ArtistHubHud_DimForQuickItems(play);
+        if (!ArtistHubHud_DrawHearts(play)) {
+            LifeMeter_Draw(play);
+        }
 
         Gfx_SetupDL39_Overlay(play->state.gfxCtx);
 
@@ -9347,9 +9374,14 @@ void Interface_Draw(PlayState* play) {
         }
         // #endregion
 
-        Interface_DrawAButton(play);
+        if (ArtistHubHud_On()) {
+            ArtistHubHud_DrawBadges(play);
+        } else {
+            Interface_DrawAButton(play);
+        }
 
         Interface_DrawPauseMenuEquippingIcons(play);
+        ArtistHubHud_DrawQuickItems(play);
 
         // Draw either the minigame countdown or the three-day clock
         if (!IS_PAUSED(&play->pauseCtx)) {
