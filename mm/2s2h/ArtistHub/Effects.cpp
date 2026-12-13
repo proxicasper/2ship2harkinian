@@ -1440,19 +1440,19 @@ void RegisterEffectsMenu() {
                      .DefaultValue(false));
 
     path.column = SECTION_COLUMN_2;
-    menu->AddWidget(path, "Material Maps", WIDGET_CVAR_CHECKBOX)
+    menu->AddWidget(path, "Mod Materials", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_FX("Materials"))
         .PreFunc(SectionGap)
         .Options(CheckboxOptions()
-                     .Tooltip("Metal, gloss and glow that mods add to their textures. Nothing changes without a mod "
-                              "that has them.")
+                     .Tooltip("Materials made in Blender: metal, gloss, glow and other shader nodes. Nothing changes "
+                              "without a mod that has them.")
                      .DefaultValue(true));
     menu->AddWidget(path, "Shine", WIDGET_CVAR_SLIDER_FLOAT)
         .CVar(CVAR_FX("Shine"))
         .PreFunc([](WidgetInfo& info) {
             if (!CVarGetInteger(CVAR_FX("Materials"), 1)) {
                 info.options->disabled = true;
-                info.options->disabledTooltip = "Turn on Material Maps to change this.";
+                info.options->disabledTooltip = "Turn on Mod Materials to change this.";
             }
         })
         .Options(FloatSliderOptions()
