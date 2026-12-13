@@ -62,14 +62,22 @@ void SetSun(Fast::PostFxSettings& s, PlayState* play) {
     const Vec3f& sun = play->envCtx.sunPos;
     const float v[3] = { sun.x, sun.y, sun.z };
     float l = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    // In cutscenes the sun glides to its place, apart from its light.
+    s.exactSunLight = l >= 1e-3f && !play->envCtx.sunDisabled && play->envCtx.lightMode == LIGHT_MODE_TIME &&
+                      play->csCtx.state == CS_STATE_IDLE;
+    const s8* rounded = play->envCtx.lightSettings.light1Dir;
+    for (int i = 0; i < 3; i++) {
+        s.sunLightRounded[i] = rounded[i];
+        // Only when it really is the sun's: some places set their own light.
+        s.exactSunLight = s.exactSunLight && fabsf(rounded[i] - v[i] / 25.0f) < 1.5f;
+    }
     if (l < 1e-3f || play->envCtx.sunDisabled) {
         s.sunVisible = 0.0f;
         return;
     }
-    for (int i = 0; i < 3; i++) {
-        s.sunDirection[i] = v[i] / l;
-    }
-    float t = (s.sunDirection[1] + 0.06f) / 0.10f;
+    const float to[3] = { v[0] / l, v[1] / l, v[2] / l };
+    s.sunPath.Set(to);
+    float t = (to[1] + 0.06f) / 0.10f;
     t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
     s.sunVisible = t * t * (3.0f - 2.0f * t);
 }
@@ -551,6 +559,14 @@ extern "C" void ArtistHubEffects_BeginWorld(PlayState* play) {
     const int key = level[1] > level[0];
     const bool outdoors = IsOutdoors(play);
     float to[3] = { (float)lights[key]->dir.x, (float)lights[key]->dir.y, (float)lights[key]->dir.z };
+    const s8* sun = s.sunLightRounded;
+    if (s.exactSunLight && fabsf(to[0] - sun[0]) + fabsf(to[1] - sun[1]) + fabsf(to[2] - sun[2]) < 4.0f) {
+        memcpy(to, &play->envCtx.sunPos, sizeof(to));
+    } else if (s.exactSunLight && fabsf(to[0] + sun[0]) + fabsf(to[1] + sun[1]) + fabsf(to[2] + sun[2]) < 4.0f) {
+        to[0] = -play->envCtx.sunPos.x;
+        to[1] = -play->envCtx.sunPos.y;
+        to[2] = -play->envCtx.sunPos.z;
+    }
     float length = sqrtf(to[0] * to[0] + to[1] * to[1] + to[2] * to[2]);
     if (length < 1.0f || (!outdoors && level[key] < 0.1f)) {
         to[0] = to[2] = 0.0f;
@@ -568,8 +584,8 @@ extern "C" void ArtistHubEffects_BeginWorld(PlayState* play) {
         to[2] *= shrink;
         to[1] = flat > 1e-4f ? lowest : 1.0f;
     }
+    s.lightPath.Set(to);
     for (int c = 0; c < 3; c++) {
-        s.toLight[c] = to[c];
         s.lightColor[c] = color[key][c];
         s.shadeColor[c] = play->lightCtx.ambientColor[c] / 255.0f + color[1 - key][c] * 0.6f;
         if (Fast::GetShadingSettings().cel) {

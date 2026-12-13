@@ -1649,9 +1649,10 @@ void Environment_UpdateSun(PlayState* play) {
             //! @bug This should be z.
             Math_SmoothStepToF(&play->envCtx.sunPos.y, Math_CosS(temp_a0) * 20.0f * 25.0f, 1.0f, 0.8f, 0.8f);
         } else {
-            play->envCtx.sunPos.x = -(Math_SinS(temp_a0) * 120.0f) * 25.0f;
-            play->envCtx.sunPos.y = Math_CosS(temp_a0) * 120.0f * 25.0f;
-            play->envCtx.sunPos.z = Math_CosS(temp_a0) * 20.0f * 25.0f;
+            // 2S2H [Artist Hub] Math_SinS looks angles up in steps the sun visibly ticked along with.
+            play->envCtx.sunPos.x = -(sinf(BINANG_TO_RAD(temp_a0)) * 120.0f) * 25.0f;
+            play->envCtx.sunPos.y = cosf(BINANG_TO_RAD(temp_a0)) * 120.0f * 25.0f;
+            play->envCtx.sunPos.z = cosf(BINANG_TO_RAD(temp_a0)) * 20.0f * 25.0f;
         }
 
         temp_f0 = play->envCtx.sunPos.y / 25.0f;
