@@ -345,6 +345,7 @@ void ReadSettings(Fast::PostFxSettings& s) {
     s.godlight = CVarGetInteger(CVAR_FX("Godlight"), 0);
     s.godlightStrength = CVarGetFloat(CVAR_FX("GodlightStrength"), d.godlightStrength);
     s.godlightLength = CVarGetFloat(CVAR_FX("GodlightLength"), d.godlightLength);
+    s.shadowStrength = CVarGetFloat(CVAR_FX("ShadowStrength"), d.shadowStrength);
 
     // The active look's share of Casper's tuned grade, scaled as a whole by Look Strength.
     const float look = ActiveLook().grade * CVarGetFloat(CVAR_FX("LookStrength"), 1.0f);
@@ -452,6 +453,152 @@ extern "C" void ArtistHubEffects_OnWorldDrawn(PlayState* play) {
     }
     CLOSE_DISPS(play->state.gfxCtx);
     s.hudSnapshotFb = sHudSnapshotFb;
+}
+
+// Godlight's shadows: 1 when the world under the light being drawn now gets them, 0 when it doesn't.
+static float sCastShadows = 0.0f;
+
+static float Luminance(const float c[3]) {
+    return 0.299f * c[0] + 0.587f * c[1] + 0.114f * c[2];
+}
+
+// Whether the sun and moon light the area. Elsewhere only characters and objects cast shadows, or the ceiling would
+// darken everything.
+static bool IsOutdoors(PlayState* play) {
+    switch (play->sceneId) {
+        case SCENE_SOUGEN: // the field on the moon: always the same light
+            return true;
+        case SCENE_INISIE_N: // Stone Tower Temple: mostly roofed, but lit by the time of day
+        case SCENE_INISIE_R:
+        case SCENE_CASTLE:
+            return false;
+        default:
+            return play->skyboxId != SKYBOX_NONE && !play->envCtx.sunDisabled &&
+                   play->envCtx.lightMode == LIGHT_MODE_TIME && play->roomCtx.curRoom.type != ROOM_TYPE_INDOORS;
+    }
+}
+
+// The lamp, torch or fire that lights the player the most.
+static void FindLamp(PlayState* play, Fast::ShadowLamp& lamp) {
+    lamp.strength = 0.0f;
+    const Player* player = GET_PLAYER(play);
+    if (player == nullptr) {
+        return;
+    }
+    const Vec3f& at = player->actor.world.pos;
+    const float middle = at.y + 30.0f;
+    float best = 0.0f, second = 0.0f;
+    for (const LightNode* node = play->lightCtx.listHead; node != nullptr; node = node->next) {
+        if (node->info == nullptr || node->info->type == LIGHT_DIRECTIONAL) {
+            continue;
+        }
+        const LightPoint& light = node->info->params.point;
+        const float dx = light.x - at.x, dy = light.y - middle, dz = light.z - at.z;
+        const float far2 = (dx * dx + dy * dy + dz * dz) / fmaxf((float)light.radius * light.radius, 1.0f);
+        const float distance = sqrtf(dx * dx + dy * dy + dz * dz);
+        // Tatl flutters around Link, and a burning stick is in his hand: their shadows would jump about.
+        const float held = (distance - 45.0f) / 40.0f;
+        const Actor* tatl = player->tatlActor;
+        const bool isTatl = tatl != nullptr && fabsf(tatl->world.pos.x - light.x) < 30.0f &&
+                            fabsf(tatl->world.pos.y - light.y) < 30.0f && fabsf(tatl->world.pos.z - light.z) < 30.0f;
+        if (far2 >= 1.0f || held <= 0.0f || isTatl) {
+            continue;
+        }
+        const float color[3] = { light.color[0] / 255.0f, light.color[1] / 255.0f, light.color[2] / 255.0f };
+        const float score = Luminance(color) * (1.0f - far2) * fminf(held, 1.0f);
+        if (score > best) {
+            second = best;
+            best = score;
+            const float pos[3] = { (float)light.x, (float)light.y, (float)light.z };
+            for (int c = 0; c < 3; c++) {
+                lamp.pos[c] = pos[c];
+                lamp.color[c] = color[c];
+            }
+            lamp.radius = light.radius;
+        } else if (score > second) {
+            second = score;
+        }
+    }
+    if (best <= 0.0f) {
+        return;
+    }
+    // Fades in and out, also while another lamp takes over.
+    lamp.strength = fminf(best / 0.1f, 1.0f) * fminf((best - second) / (0.2f * best), 1.0f);
+    lamp.target[0] = at.x;
+    lamp.target[1] = middle;
+    lamp.target[2] = at.z;
+}
+
+extern "C" void ArtistHubEffects_BeginWorld(PlayState* play) {
+    Fast::PostFxSettings& s = Fast::GetPostFxSettings();
+    sCastShadows = 0.0f;
+    if (!s.active || !CVarGetInteger(CVAR_FX("Godlight"), 0) || gSaveContext.gameMode != GAMEMODE_NORMAL ||
+        CVarGetInteger(CVAR_MSAA_VALUE, 1) > 1) {
+        return;
+    }
+
+    // The stronger of the scene's two lights: outdoors the sun and the moon, which shine from opposite sides.
+    const LightParams* lights[2] = { &play->envCtx.dirLight1.params, &play->envCtx.dirLight2.params };
+    float color[2][3], level[2];
+    for (int i = 0; i < 2; i++) {
+        for (int c = 0; c < 3; c++) {
+            color[i][c] = lights[i]->dir.color[c] / 255.0f;
+        }
+        level[i] = Luminance(color[i]);
+    }
+    const int key = level[1] > level[0];
+    const bool outdoors = IsOutdoors(play);
+    float to[3] = { (float)lights[key]->dir.x, (float)lights[key]->dir.y, (float)lights[key]->dir.z };
+    float length = sqrtf(to[0] * to[0] + to[1] * to[1] + to[2] * to[2]);
+    if (length < 1.0f || (!outdoors && level[key] < 0.1f)) {
+        to[0] = to[2] = 0.0f;
+        to[1] = length = 1.0f;
+    }
+    // Never so low that shadows have no end.
+    const float lowest = outdoors ? 0.25f : 0.6f;
+    for (float& c : to) {
+        c /= length;
+    }
+    if (to[1] < lowest) {
+        const float flat = sqrtf(to[0] * to[0] + to[2] * to[2]);
+        const float shrink = flat > 1e-4f ? sqrtf(1.0f - lowest * lowest) / flat : 0.0f;
+        to[0] *= shrink;
+        to[2] *= shrink;
+        to[1] = flat > 1e-4f ? lowest : 1.0f;
+    }
+    for (int c = 0; c < 3; c++) {
+        s.toLight[c] = to[c];
+        s.lightColor[c] = color[key][c];
+        s.shadeColor[c] = play->lightCtx.ambientColor[c] / 255.0f + color[1 - key][c] * 0.6f;
+        if (!outdoors) {
+            // Rooms are mostly lit from all around; their shadows still have to be seen.
+            s.lightColor[c] = fmaxf(s.lightColor[c], s.shadeColor[c] * 0.7f);
+        }
+    }
+    float contrast = 1.0f;
+    if (outdoors) {
+        // Both lights equally strong (dawn, dusk): no shadows while the main one changes sides.
+        const float share = level[0] / fmaxf(level[0] + level[1], 0.001f);
+        float t = (fabsf(2.0f * share - 1.0f) - 0.02f) / 0.33f;
+        t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+        contrast = t * t * (3.0f - 2.0f * t) * (0.25f + 0.75f * s.godlightWeather);
+    }
+    s.shadowContrast = contrast;
+    s.lightBeams = outdoors;
+    FindLamp(play, s.lamp);
+    sCastShadows = contrast;
+
+    OPEN_DISPS(play->state.gfxCtx);
+    gDPSunShadows(POLY_OPA_DISP++, outdoors ? G_SUNSHADOWS_COLLECT : G_SUNSHADOWS_COLLECT_OBJECTS);
+    // See-through things are drawn after everything solid, so this comes right in between.
+    gDPSunShadows(POLY_XLU_DISP++, G_SUNSHADOWS_DRAW);
+    CLOSE_DISPS(play->state.gfxCtx);
+}
+
+// How much of the game's own round shadows under characters is left.
+extern "C" float ArtistHubEffects_FakeShadows(void) {
+    const float strength = Fast::GetPostFxSettings().shadowStrength;
+    return 1.0f - sCastShadows * (strength > 0.3f ? 1.0f : strength / 0.3f);
 }
 
 extern "C" int ArtistHubEffects_DrawsSky(void) {
@@ -1393,8 +1540,12 @@ void RegisterEffectsMenu() {
 
     path.column = SECTION_COLUMN_1;
     Checkbox(path, "Godlight", CVAR_FX("Godlight"),
-             "Beams of sunlight past trees, towers and anything else in front of the sun. Outdoors, while the sun is "
-             "up and it isn't raining; strongest when you look toward the sun in the morning or evening.");
+             "The sun and the moon cast real shadows and shine through the air in beams. Indoors, the room's main light "
+             "casts the shadows of characters and objects. Replaces the round shadows under characters. Turns off while "
+             "MSAA is on.");
+    Slider(path, "Cast Shadow Strength", CVAR_FX("ShadowStrength"), 0.0f, 1.0f, d.shadowStrength,
+           "How dark the shadows of the sun, the moon and room lights are.", CVAR_FX("Godlight"),
+           "Turn on Godlight to change this.");
     Slider(path, "Beam Strength", CVAR_FX("GodlightStrength"), 0.0f, 1.0f, d.godlightStrength, "How bright the beams are.",
            CVAR_FX("Godlight"), "Turn on Godlight to change this.");
     Slider(path, "Beam Length", CVAR_FX("GodlightLength"), 0.1f, 1.5f, d.godlightLength,

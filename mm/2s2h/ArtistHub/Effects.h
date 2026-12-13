@@ -18,6 +18,10 @@ void ArtistHubEffects_OnSkyDrawn(PlayState* play);
 // True when the effects draw the sky this frame, with its own sun and stars (the game then
 // skips drawing its own).
 int ArtistHubEffects_DrawsSky(void);
+// Right before the scenery is drawn: starts Godlight's shadows when they are on.
+void ArtistHubEffects_BeginWorld(PlayState* play);
+// How much is left of the game's own round shadows, 1 (all) to 0.
+float ArtistHubEffects_FakeShadows(void);
 
 #ifdef __cplusplus
 }

@@ -1409,6 +1409,9 @@ void Play_DrawMain(PlayState* this) {
                         gSPSetExtraGeometryMode(POLY_XLU_DISP++, G_EX_ALWAYS_EXECUTE_BRANCH);
                     }
 
+                    // Artist Hub: from here on, what is drawn casts shadows.
+                    ArtistHubEffects_BeginWorld(this);
+
                     // Artist Hub: cel shading tells rooms apart from characters and objects.
                     gSPSetExtraGeometryMode(POLY_OPA_DISP++, G_EX_SCENERY);
                     gSPSetExtraGeometryMode(POLY_XLU_DISP++, G_EX_SCENERY);

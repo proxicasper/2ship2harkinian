@@ -27,6 +27,7 @@
 #include "2s2h/Enhancements/FrameInterpolation/FrameInterpolation.h"
 #include "2s2h/GameInteractor/GameInteractor.h"
 #include "2s2h/BenPort.h"
+#include "2s2h/ArtistHub/Effects.h"
 #include "2s2h/ShipUtils.h"
 #include "2s2h/ObjectExtension/ObjectExtension.h"
 #include "2s2h/ObjectExtension/ActorListIndex.h"
@@ -112,6 +113,7 @@ void ActorShadow_Draw(Actor* actor, Lights* lights, PlayState* play, Gfx* dlist,
 
         if (dy >= -50.0f && dy < 500.0f) {
             f32 shadowScale;
+            f32 shadowAlpha = actor->shape.shadowAlpha;
             MtxF mtx;
 
             OPEN_DISPS(play->state.gfxCtx);
@@ -127,11 +129,16 @@ void ActorShadow_Draw(Actor* actor, Lights* lights, PlayState* play, Gfx* dlist,
                 shadowScale = 0.0f;
             }
 
+            // Artist Hub: real shadows take the place of the dark ones.
+            if (color == NULL) {
+                shadowAlpha *= ArtistHubEffects_FakeShadows();
+            }
+
             if (color != NULL) {
                 gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, color->r, color->g, color->b,
                                 (u8)(actor->shape.shadowAlpha * shadowScale));
             } else {
-                gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 0, 0, 0, (u8)(actor->shape.shadowAlpha * shadowScale));
+                gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 0, 0, 0, (u8)(shadowAlpha * shadowScale));
             }
 
             func_800C0094(actor->floorPoly, actor->world.pos.x, actor->floorHeight, actor->world.pos.z, &mtx);
@@ -193,7 +200,8 @@ void ActorShadow_DrawFoot(PlayState* play, Light* light, MtxF* arg2, s32 lightNu
     // Ignore the players rotation prevents feet shadow from glitching when turning abruptly
     FrameInterpolation_IgnoreActorMtx();
 
-    gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 0, 0, 0, (u8)(CLAMP_MAX(lightNum * 1.3e-05f, 1.0f) * shadowAlpha));
+    gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 0, 0, 0, 
+                    (u8)(CLAMP_MAX(lightNum * 1.3e-05f, 1.0f) * shadowAlpha * ArtistHubEffects_FakeShadows()));
 
     dir0 = light->l.dir[0];
     dir2 = light->l.dir[2];
