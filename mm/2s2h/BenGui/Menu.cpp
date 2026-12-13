@@ -705,13 +705,13 @@ void Menu::DrawElement() {
     static float sMenuFade = 1.0f;
     // Only while a value is really changing: pressing a greyed-out slider makes ImGui treat the
     // press as a drag on the window background, which edits nothing.
-    // Only on the pages that change the picture (Effects, Colour): the font pages have
+    // Only on the pages that change the picture (Effects, Shading, Colour): the font pages have
     // their own previews, so fading there just hides the slider.
     bool picturePage = false;
     if (std::string(CVarGetString("gSettings.Menu.ActiveHeader", "")) == "Artist Hub" &&
         menuEntries.contains("Artist Hub")) {
         const std::string page = CVarGetString(menuEntries.at("Artist Hub").sidebarCvar, "");
-        picturePage = page == "Effects" || page == "Colour";
+        picturePage = page == "Effects" || page == "Shading" || page == "Colour";
     }
     const bool draggingLook = ImGui::IsAnyItemActive() && GImGui->ActiveIdHasBeenEditedBefore &&
                               ImGui::IsMouseDragging(ImGuiMouseButton_Left, 2.0f) && picturePage;
