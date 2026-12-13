@@ -345,7 +345,7 @@ void ReadSettings(Fast::PostFxSettings& s) {
     s.godlight = CVarGetInteger(CVAR_FX("Godlight"), 0);
     s.godlightStrength = CVarGetFloat(CVAR_FX("GodlightStrength"), d.godlightStrength);
     s.godlightLength = CVarGetFloat(CVAR_FX("GodlightLength"), d.godlightLength);
-    s.shadowStrength = CVarGetFloat(CVAR_FX("ShadowStrength"), d.shadowStrength);
+    s.shadowStrength = CVarGetFloat(CVAR_FX("CastShadowStrength"), d.shadowStrength);
 
     // The active look's share of Casper's tuned grade, scaled as a whole by Look Strength.
     const float look = ActiveLook().grade * CVarGetFloat(CVAR_FX("LookStrength"), 1.0f);
@@ -532,7 +532,8 @@ static void FindLamp(PlayState* play, Fast::ShadowLamp& lamp) {
 extern "C" void ArtistHubEffects_BeginWorld(PlayState* play) {
     Fast::PostFxSettings& s = Fast::GetPostFxSettings();
     sCastShadows = 0.0f;
-    Fast::GetShadingSettings().keepStays = false;
+    Fast::GetShadingSettings().tellLight = false;
+    Fast::GetShadingSettings().unpaintShadows = 0.0f;
     if (!s.active || !CVarGetInteger(CVAR_FX("Godlight"), 0) || gSaveContext.gameMode != GAMEMODE_NORMAL ||
         CVarGetInteger(CVAR_MSAA_VALUE, 1) > 1) {
         return;
@@ -571,6 +572,11 @@ extern "C" void ArtistHubEffects_BeginWorld(PlayState* play) {
         s.toLight[c] = to[c];
         s.lightColor[c] = color[key][c];
         s.shadeColor[c] = play->lightCtx.ambientColor[c] / 255.0f + color[1 - key][c] * 0.6f;
+        if (Fast::GetShadingSettings().cel) {
+            // As the cel shading does it (celShade in the default shader).
+            s.shadeColor[c] = play->lightCtx.ambientColor[c] / 255.0f * (1.0f - Fast::GetShadingSettings().shadow) +
+                              color[1 - key][c] * 0.45f;
+        }
         if (!outdoors) {
             // Rooms are mostly lit from all around; their shadows still have to be seen.
             s.lightColor[c] = fmaxf(s.lightColor[c], s.shadeColor[c] * 0.7f);
@@ -585,10 +591,14 @@ extern "C" void ArtistHubEffects_BeginWorld(PlayState* play) {
         contrast = t * t * (3.0f - 2.0f * t) * (0.25f + 0.75f * s.godlightWeather);
     }
     s.shadowContrast = contrast;
+    // Level ground is fully lit, also when the light is low.
+    Fast::GetShadingSettings().evenLight = fmaxf(to[1], 0.5f);
+    s.shadowEvenLight = Fast::GetShadingSettings().cel ? 0.9f : fmaxf(to[1], 0.5f);
     s.lightBeams = outdoors;
     FindLamp(play, s.lamp);
     sCastShadows = contrast;
-    Fast::GetShadingSettings().keepStays = true;
+    Fast::GetShadingSettings().tellLight = true;
+    Fast::GetShadingSettings().unpaintShadows = outdoors ? 1.0f - ArtistHubEffects_FakeShadows() : 0.0f;
 
     OPEN_DISPS(play->state.gfxCtx);
     gDPSunShadows(POLY_OPA_DISP++, outdoors ? G_SUNSHADOWS_COLLECT : G_SUNSHADOWS_COLLECT_OBJECTS);
@@ -1545,7 +1555,7 @@ void RegisterEffectsMenu() {
              "The sun and the moon cast real shadows and shine through the air in beams. Indoors, the room's main light "
              "casts the shadows of characters and objects. Replaces the round shadows under characters. Turns off while "
              "MSAA is on.");
-    Slider(path, "Cast Shadow Strength", CVAR_FX("ShadowStrength"), 0.0f, 1.0f, d.shadowStrength,
+    Slider(path, "Cast Shadow Strength", CVAR_FX("CastShadowStrength"), 0.0f, 1.0f, d.shadowStrength,
            "How dark the shadows of the sun, the moon and room lights are.", CVAR_FX("Godlight"),
            "Turn on Godlight to change this.");
     Slider(path, "Beam Strength", CVAR_FX("GodlightStrength"), 0.0f, 1.0f, d.godlightStrength, "How bright the beams are.",
