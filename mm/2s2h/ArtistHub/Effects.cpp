@@ -532,6 +532,7 @@ static void FindLamp(PlayState* play, Fast::ShadowLamp& lamp) {
 extern "C" void ArtistHubEffects_BeginWorld(PlayState* play) {
     Fast::PostFxSettings& s = Fast::GetPostFxSettings();
     sCastShadows = 0.0f;
+    Fast::GetShadingSettings().keepStays = false;
     if (!s.active || !CVarGetInteger(CVAR_FX("Godlight"), 0) || gSaveContext.gameMode != GAMEMODE_NORMAL ||
         CVarGetInteger(CVAR_MSAA_VALUE, 1) > 1) {
         return;
@@ -587,6 +588,7 @@ extern "C" void ArtistHubEffects_BeginWorld(PlayState* play) {
     s.lightBeams = outdoors;
     FindLamp(play, s.lamp);
     sCastShadows = contrast;
+    Fast::GetShadingSettings().keepStays = true;
 
     OPEN_DISPS(play->state.gfxCtx);
     gDPSunShadows(POLY_OPA_DISP++, outdoors ? G_SUNSHADOWS_COLLECT : G_SUNSHADOWS_COLLECT_OBJECTS);
