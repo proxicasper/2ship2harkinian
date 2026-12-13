@@ -1628,7 +1628,8 @@ void RegisterEffectsMenu() {
     Slider(path, "Edge Softness", CVAR_FX("CelSoftness"), 0.0f, 0.5f, cel.softness,
            "How soft the line between light and shadow is. At 0 it's perfectly crisp.", CVAR_FX("CelShading"), celOff);
     Slider(path, "Rim Light", CVAR_FX("CelRim"), 0.0f, 1.0f, cel.rim,
-           "Light along the outlines of characters, on the side facing the sun.", CVAR_FX("CelShading"),
+           "A bright outline on characters while the sun or moon is behind them, so they stand out from the "
+           "background. Nothing to do with how strong the light itself is.", CVAR_FX("CelShading"),
            celOff);
     menu->AddWidget(path, "Include Scenery", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_FX("CelScenery"))
