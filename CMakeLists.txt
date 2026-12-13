@@ -32,6 +32,11 @@ if(NOT GIT_BRANCH)
     endif()
 endif()
 
+# Git can't have spaces in a branch's name; the startup screen and the menu can.
+if(GIT_BRANCH STREQUAL "caspers-artist-hub")
+    set(GIT_BRANCH "Casper's Artist Hub")
+endif()
+
 set(CMAKE_PROJECT_GIT_BRANCH "${GIT_BRANCH}" CACHE STRING "Git branch" FORCE)
 
 execute_process(

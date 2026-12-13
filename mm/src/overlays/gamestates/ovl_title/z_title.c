@@ -15,6 +15,7 @@
 #include "BenPort.h"
 #include "2s2h/Enhancements/FrameInterpolation/FrameInterpolation.h"
 #include "2s2h/GameInteractor/GameInteractor.h"
+#include "2s2h/ArtistHub/Loading.h"
 #include <stdlib.h>
 #include <libultraship/bridge/consolevariablebridge.h>
 
@@ -76,7 +77,55 @@ void ConsoleLogo_PrintBuildInfo(ConsoleLogoState* this) {
     CLOSE_DISPS(gfxCtx);
 }
 
+// #region 2S2H [Artist Hub] A loading bar, while the graphics driver builds the game's shaders
+void ConsoleLogo_DrawLoading(ConsoleLogoState* this) {
+    const s32 left = 98, top = 156, width = 190, height = 6;
+    f32 progress = ArtistHubLoading_Progress();
+    GfxPrint printer;
+
+    if (progress < 0.0f) {
+        return;
+    }
+
+    OPEN_DISPS(this->state.gfxCtx);
+
+    Gfx_SetupDL39_Opa(this->state.gfxCtx);
+    gDPPipeSync(POLY_OPA_DISP++);
+    gDPSetCycleType(POLY_OPA_DISP++, G_CYC_1CYCLE);
+    gDPSetRenderMode(POLY_OPA_DISP++, G_RM_OPA_SURF, G_RM_OPA_SURF2);
+    gDPSetCombineMode(POLY_OPA_DISP++, G_CC_PRIMITIVE, G_CC_PRIMITIVE);
+    gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 131, 154, 255, 255);
+    gDPFillRectangle(POLY_OPA_DISP++, left - 2, top - 2, left + width + 2, top + height + 2);
+    gDPPipeSync(POLY_OPA_DISP++);
+    gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 0, 0, 0, 255);
+    gDPFillRectangle(POLY_OPA_DISP++, left - 1, top - 1, left + width + 1, top + height + 1);
+    gDPPipeSync(POLY_OPA_DISP++);
+    gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, 255);
+    gDPFillRectangle(POLY_OPA_DISP++, left, top, left + (s32)(width * progress), top + height);
+    gDPPipeSync(POLY_OPA_DISP++);
+
+    Gfx_SetupDL28_Opa(this->state.gfxCtx);
+    GfxPrint_Init(&printer);
+    GfxPrint_Open(&printer, POLY_OPA_DISP);
+    GfxPrint_SetColor(&printer, 255, 255, 255, 255);
+    GfxPrint_SetPos(&printer, 12, 18);
+    GfxPrint_Printf(&printer, "Building shaders %d%%", (s32)(progress * 100.0f));
+    GfxPrint_SetColor(&printer, 131, 154, 255, 255);
+    GfxPrint_SetPos(&printer, 12, 21);
+    GfxPrint_Printf(&printer, "Only on a new version");
+    POLY_OPA_DISP = GfxPrint_Close(&printer);
+    GfxPrint_Destroy(&printer);
+
+    CLOSE_DISPS(this->state.gfxCtx);
+}
+// #endregion
+
 void ConsoleLogo_UpdateCounters(ConsoleLogoState* this) {
+    // 2S2H [Artist Hub] The logo stays until the shaders are built
+    if ((this->coverAlpha == 0) && (this->visibleDuration == 1) && ArtistHubLoading_Busy()) {
+        return;
+    }
+
     if ((this->coverAlpha == 0) && (this->visibleDuration != 0)) {
         this->timer--;
         this->visibleDuration--;
@@ -191,6 +240,7 @@ void ConsoleLogo_Draw(GameState* thisx) {
     if (!CVarGetInteger("gEnhancements.Graphics.AuthenticLogo", 0)) {
         ConsoleLogo_PrintBuildInfo(this);
     }
+    ConsoleLogo_DrawLoading(this);
 
     Environment_FillScreen(this->state.gfxCtx, 0, 0, 0, this->coverAlpha, FILL_SCREEN_XLU);
 
@@ -222,7 +272,10 @@ void ConsoleLogo_Main(GameState* thisx) {
         SET_NEXT_GAMESTATE(&this->state, TitleSetup_Init, sizeof(TitleSetupState));
     }
 
-    GameInteractor_ExecuteOnConsoleLogoUpdate();
+    // 2S2H [Artist Hub] Skipping the logo waits for the shaders too
+    if (!ArtistHubLoading_Busy()) {
+        GameInteractor_ExecuteOnConsoleLogoUpdate();
+    }
 
     CLOSE_DISPS(this->state.gfxCtx);
 }
