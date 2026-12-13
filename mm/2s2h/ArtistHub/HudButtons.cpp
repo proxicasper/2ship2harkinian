@@ -1327,7 +1327,9 @@ extern "C" int ArtistHubHud_DrawPauseTab(PlayState* play, int right, const Vtx* 
     // The tab grows while the cursor is on it; so does the badge.
     const float tabW = corners[1].v.ob[0] - corners[0].v.ob[0];
     const float size = tabW * 0.72f * ButtonScale();
-    const float cx = (corners[0].v.ob[0] + corners[1].v.ob[0]) * 0.5f, cy = (corners[0].v.ob[1] + corners[2].v.ob[1]) * 0.5f;
+    // In the middle of the cursor's four circles, which isn't quite the middle of the tab.
+    const float cx = (corners[0].v.ob[0] + corners[1].v.ob[0]) * 0.5f + (right ? -3.4f : 1.0f);
+    const float cy = (corners[0].v.ob[1] + corners[2].v.ob[1]) * 0.5f + 5.3f;
     const int face = Pixels(size, HUD_EDITOR_ELEMENT_NONE);
     const Picture& badge = BadgePicture(symbol, device.family, face);
     const Picture& arrow = Cached(std::string(right ? "next:" : "back:") + std::to_string(face), [&] {
