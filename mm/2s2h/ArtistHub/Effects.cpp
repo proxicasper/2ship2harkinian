@@ -1620,7 +1620,7 @@ void RegisterEffectsMenu() {
         .CVar(CVAR_FX("Materials"))
         .PreFunc(SectionGap)
         .Options(CheckboxOptions()
-                     .Tooltip("Materials made in Blender: metal, gloss, glow and other shader nodes. Nothing changes "
+                     .Tooltip("Normal, metal, roughness and emission maps on materials made in Blender. Nothing changes "
                               "without a mod that has them.")
                      .DefaultValue(true));
     menu->AddWidget(path, "Shine", WIDGET_CVAR_SLIDER_FLOAT)
