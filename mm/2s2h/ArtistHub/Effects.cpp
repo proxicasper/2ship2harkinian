@@ -541,6 +541,29 @@ static void FindLamp(PlayState* play, Fast::ShadowLamp& lamp) {
     lamp.target[2] = at.z;
 }
 
+extern "C" void ArtistHubEffects_LightDirection(const LightParams* light, float to[3]) {
+    const Fast::PostFxSettings& s = Fast::GetPostFxSettings();
+    const s8 dir[3] = { light->dir.x, light->dir.y, light->dir.z };
+    const s8* sun = s.sunLightRounded;
+    const bool isSun = dir[0] == sun[0] && dir[1] == sun[1] && dir[2] == sun[2];
+    const bool isMoon = dir[0] == -sun[0] && dir[1] == -sun[1] && dir[2] == -sun[2];
+    const Vec3f& exact = gPlayState->envCtx.sunPos;
+    if (s.exactSunLight && (isSun || isMoon)) {
+        const float way = isSun ? 1.0f : -1.0f;
+        to[0] = exact.x * way;
+        to[1] = exact.y * way;
+        to[2] = exact.z * way;
+    } else {
+        for (int c = 0; c < 3; c++) {
+            to[c] = dir[c];
+        }
+    }
+    const float length = fmaxf(sqrtf(to[0] * to[0] + to[1] * to[1] + to[2] * to[2]), 0.001f);
+    for (int c = 0; c < 3; c++) {
+        to[c] /= length;
+    }
+}
+
 extern "C" void ArtistHubEffects_BeginWorld(PlayState* play) {
     Fast::PostFxSettings& s = Fast::GetPostFxSettings();
     sCastShadows = 0.0f;
@@ -614,6 +637,22 @@ extern "C" void ArtistHubEffects_BeginWorld(PlayState* play) {
     // Level ground is fully lit, also when the light is low.
     Fast::GetShadingSettings().evenLight = fmaxf(to[1], 0.5f);
     s.shadowEvenLight = Fast::GetShadingSettings().cel ? 0.9f : fmaxf(to[1], 0.5f);
+    s.shadowLevel = 1.0f;
+    if (outdoors && !Fast::GetShadingSettings().cel) {
+        float ground[3], full[3], way[2][3];
+        ArtistHubEffects_LightDirection(lights[0], way[0]);
+        ArtistHubEffects_LightDirection(lights[1], way[1]);
+        for (int c = 0; c < 3; c++) {
+            const float ambient = play->lightCtx.ambientColor[c] / 255.0f;
+            ground[c] = ambient;
+            for (int i = 0; i < 2; i++) {
+                ground[c] += color[i][c] * fmaxf(way[i][1], 0.0f);
+            }
+            ground[c] = fminf(ground[c], 1.0f);
+            full[c] = fminf(ambient + color[key][c] * s.shadowEvenLight, 1.0f);
+        }
+        s.shadowLevel = fminf(Luminance(ground) / fmaxf(Luminance(full), 0.001f), 1.0f);
+    }
     s.lightBeams = outdoors;
     FindLamp(play, s.lamp);
     sCastShadows = contrast;
@@ -1920,8 +1959,7 @@ void RegisterEffectsMenu() {
                                          "replaces yours."));
     menu->AddWidget(path, "Open HUD Folder", WIDGET_BUTTON)
         .Callback([](WidgetInfo& info) {
-            const std::string folder = std::filesystem::absolute(HudPictures::Folder()).string();
-            SDL_OpenURL(("file:///" + folder).c_str());
+            PhotoAlbum::OpenPath(HudPictures::Folder());
         })
         .Options(ButtonOptions().Tooltip("Opens the folder your HUD pictures are in."));
     menu->AddWidget(path, "HUD Folder Note", WIDGET_CUSTOM)
@@ -1939,8 +1977,7 @@ void RegisterEffectsMenu() {
     menu->AddWidget(path, "Title Card Font", WIDGET_CUSTOM).CustomFunction(DrawTitleFontPicker);
     menu->AddWidget(path, "Open Fonts Folder", WIDGET_BUTTON)
         .Callback([](WidgetInfo& info) {
-            const std::string folder = std::filesystem::absolute(TitleFonts::Folder()).string();
-            SDL_OpenURL(("file:///" + folder).c_str());
+            PhotoAlbum::OpenPath(TitleFonts::Folder());
         })
         .Options(ButtonOptions().Tooltip("Opens the folder your own title card fonts go in."));
     menu->AddWidget(path, "Font Folder Notes", WIDGET_CUSTOM).CustomFunction(DrawTitleFontFolder).HideInSearch(true);
@@ -1968,8 +2005,7 @@ void RegisterEffectsMenu() {
             "Moves the picture down (positive) or up from the text's centre, in thousandths of the screen height."));
     menu->AddWidget(path, "Open Banners Folder", WIDGET_BUTTON)
         .Callback([](WidgetInfo& info) {
-            const std::string folder = std::filesystem::absolute(TitleFonts::BannerFolder()).string();
-            SDL_OpenURL(("file:///" + folder).c_str());
+            PhotoAlbum::OpenPath(TitleFonts::BannerFolder());
         })
         .Options(ButtonOptions().Tooltip("Opens the folder your banner pictures go in."));
     menu->AddWidget(path, "Banner Notes", WIDGET_CUSTOM).CustomFunction(DrawBannerNotes).HideInSearch(true);
@@ -2077,8 +2113,7 @@ void RegisterEffectsMenu() {
                      .DefaultValue(true));
     menu->AddWidget(path, "Open Log Folder", WIDGET_BUTTON)
         .Callback([](WidgetInfo& info) {
-            const std::string folder = std::filesystem::absolute(HubLog::File().parent_path()).string();
-            SDL_OpenURL(("file:///" + folder).c_str());
+            PhotoAlbum::OpenPath(HubLog::File().parent_path());
         })
         .Options(ButtonOptions().Tooltip("Opens the folder with \"Artist Hub.log\" in it."));
 }

@@ -22,6 +22,9 @@ int ArtistHubEffects_DrawsSky(void);
 void ArtistHubEffects_BeginWorld(PlayState* play);
 // How much is left of the game's own round shadows, 1 (all) to 0.
 float ArtistHubEffects_FakeShadows(void);
+// The way to a light, as a unit vector. The sun and the moon exactly: the game rounds theirs, so light that follows them
+// moves in steps.
+void ArtistHubEffects_LightDirection(const LightParams* light, float to[3]);
 
 #ifdef __cplusplus
 }

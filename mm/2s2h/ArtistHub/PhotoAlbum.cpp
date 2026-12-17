@@ -10,6 +10,11 @@
 #include <map>
 #include <SDL2/SDL.h>
 #include <zlib.h>
+#ifdef __linux__
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 #include <imgui.h>
 #include <spdlog/fmt/fmt.h>
 #include <libultraship/libultraship.h>
@@ -207,18 +212,6 @@ void LoadThumbnails() {
     }
 }
 
-void OpenPath(const fs::path& path) {
-    std::string url = "file:///";
-    for (const char c : Text(fs::absolute(path).generic_u8string())) {
-        if (c == ' ') {
-            url += "%20";
-        } else if (c != '/' || url.back() != '/') {
-            url += c;
-        }
-    }
-    SDL_OpenURL(url.c_str());
-}
-
 } // namespace
 
 fs::path PhotoAlbum::Folder() {
@@ -226,6 +219,31 @@ fs::path PhotoAlbum::Folder() {
     std::error_code ec;
     fs::create_directories(folder, ec);
     return folder;
+}
+
+void PhotoAlbum::OpenPath(const fs::path& path) {
+    const std::string whole = Text(fs::absolute(path).generic_u8string());
+#ifdef __linux__
+    // Started by the desktop instead of the game: Steam says the game is still running until everything the game
+    // itself started is closed, a folder window too.
+    const char* const command[] = { "systemd-run", "--user", "--quiet", "--collect", "-p", "KillMode=process",
+                                    "xdg-open", whole.c_str(), nullptr };
+    pid_t pid;
+    int status = -1;
+    if (posix_spawnp(&pid, command[0], nullptr, nullptr, const_cast<char* const*>(command), environ) == 0 &&
+        waitpid(pid, &status, 0) == pid && status == 0) {
+        return;
+    }
+#endif
+    std::string url = "file:///";
+    for (const char c : whole) {
+        if (c == ' ') {
+            url += "%20";
+        } else if (c != '/' || url.back() != '/') {
+            url += c;
+        }
+    }
+    SDL_OpenURL(url.c_str());
 }
 
 void PhotoAlbum::OpenFolder() {

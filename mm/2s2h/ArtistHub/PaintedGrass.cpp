@@ -1,4 +1,5 @@
 #include "PaintedGrass.h"
+#include "Effects.h"
 #include "PhotoMode.h"
 
 #include <algorithm>
@@ -13,6 +14,7 @@
 #include <libultraship/bridge/consolevariablebridge.h>
 #include <spdlog/spdlog.h>
 #include "fast/Grass.h"
+#include "fast/Shading.h"
 
 extern "C" {
 #include "functions.h"
@@ -39,6 +41,47 @@ void LoadFor(const char* scene) {
     SPDLOG_INFO("Painted grass: {} triangles of ground in {} cells for {}", field.ground.size(), field.cells.size(), scene);
 }
 
+float Brightness(const float color[3]) {
+    return color[0] * 0.299f + color[1] * 0.587f + color[2] * 0.114f;
+}
+
+float Smoothstep(float from, float to, float x) {
+    const float t = std::clamp((x - from) / (to - from), 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+}
+
+// The light on cel shaded ground (celShade in the default shader). Its sun is either there or not, however low it is,
+// so without this the grass is far darker than the ground at dawn and dusk.
+void LightLikeScenery(Fast::GrassField& field) {
+    const Fast::ShadingSettings& shading = Fast::GetShadingSettings();
+    const float level[2] = { Brightness(field.sunColor[0]), Brightness(field.sunColor[1]) };
+    const int key = level[1] > level[0];
+    field.cel = shading.cel && shading.celScenery;
+    float even[3];
+    if (field.cel) {
+        const float share = level[0] / std::max(level[0] + level[1], 0.0001f);
+        const float contrast = Smoothstep(0.02f, 0.5f, fabsf(2.0f * share - 1.0f));
+        const float strong = Smoothstep(0.4f, 0.8f, level[key]);
+        const float* sun = field.sunDirection[key];
+        const float length = std::max(sqrtf(sun[0] * sun[0] + sun[1] * sun[1] + sun[2] * sun[2]), 0.0001f);
+        for (int c = 0; c < 3; c++) {
+            const float lit = field.ambient[c] + field.sunColor[key][c] * (0.7f + 0.2f * strong);
+            const float dark = field.ambient[c] * (1.0f - shading.shadow * contrast * (0.4f + 0.6f * strong)) +
+                               field.sunColor[1 - key][c] * (0.9f - 0.45f * contrast);
+            field.celLit[c] = even[c] = std::min(lit, 1.0f);
+            field.celDark[c] = std::min(dark, 1.0f);
+            field.celSun[c] = sun[c] / length;
+        }
+        field.celEdge = shading.edge;
+        field.celSoft = std::max(shading.softness + 0.16f * (1.0f - strong), 0.001f);
+    } else {
+        for (int c = 0; c < 3; c++) {
+            even[c] = std::min(field.ambient[c] + field.sunColor[key][c] * shading.evenLight, 1.0f);
+        }
+    }
+    field.evenLight = shading.tellLight ? std::max(Brightness(even), 0.004f) : 0.0f;
+}
+
 } // namespace
 
 extern "C" void PaintedGrass_Draw(PlayState* play) {
@@ -56,18 +99,19 @@ extern "C" void PaintedGrass_Draw(PlayState* play) {
     }
     // Lit like flat ground.
     const LightParams* lights[2] = { &play->envCtx.dirLight1.params, &play->envCtx.dirLight2.params };
+    for (int i = 0; i < 2; i++) {
+        ArtistHubEffects_LightDirection(lights[i], field.sunDirection[i]);
+    }
     for (int c = 0; c < 3; c++) {
         float light = play->lightCtx.ambientColor[c] / 255.0f;
         field.ambient[c] = light;
         for (int i = 0; i < 2; i++) {
-            const auto& dir = lights[i]->dir;
-            const float toward[3] = { dir.x / 127.0f, dir.y / 127.0f, dir.z / 127.0f };
-            field.sunDirection[i][c] = toward[c];
-            field.sunColor[i][c] = dir.color[c] / 255.0f;
-            light += field.sunColor[i][c] * std::max(toward[1], 0.0f);
+            field.sunColor[i][c] = lights[i]->dir.color[c] / 255.0f;
+            light += field.sunColor[i][c] * std::max(field.sunDirection[i][1], 0.0f);
         }
         field.light[c] = std::min(light, 1.0f);
     }
+    LightLikeScenery(field);
     const float toward = CVarGetFloat(CVAR_GRASS_WIND_DIRECTION, GRASS_WIND_DIRECTION_DEFAULT) * (float)M_PI / 180.0f;
     field.lensReach = PhotoMode_LensReach();
     field.wind[0] = sinf(toward);
