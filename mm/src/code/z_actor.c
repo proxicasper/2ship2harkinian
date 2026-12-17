@@ -28,6 +28,7 @@
 #include "2s2h/GameInteractor/GameInteractor.h"
 #include "2s2h/BenPort.h"
 #include "2s2h/ArtistHub/Effects.h"
+#include "2s2h/ArtistHub/PhotoMode.h"
 #include "2s2h/ShipUtils.h"
 #include "2s2h/ObjectExtension/ObjectExtension.h"
 #include "2s2h/ObjectExtension/ActorListIndex.h"
@@ -3277,7 +3278,7 @@ s32 Actor_CullingCheck(PlayState* play, Actor* actor) {
  */
 s32 Actor_CullingVolumeTest(PlayState* play, Actor* actor, Vec3f* projPos, f32 projW) {
     if ((projPos->z > -actor->cullingVolumeScale) &&
-        (projPos->z < (actor->cullingVolumeDistance + actor->cullingVolumeScale))) {
+        (projPos->z < (actor->cullingVolumeDistance * PhotoMode_LensReach() + actor->cullingVolumeScale))) {
         f32 invW;
         f32 cullingVolumeScaleX;
         f32 cullingVolumeScaleY;
@@ -3326,8 +3327,8 @@ s32 Ship_CalcShouldDrawAndUpdate(PlayState* play, Actor* actor, Vec3f* projected
         return true;
     }
 
-    s32 distMultiplier = CVarGetInteger("gEnhancements.Graphics.IncreaseActorDrawDistance", 1);
-    distMultiplier = MAX(distMultiplier, 1);
+    f32 distMultiplier = CVarGetInteger("gEnhancements.Graphics.IncreaseActorDrawDistance", 1);
+    distMultiplier = MAX(distMultiplier, 1.0f) * PhotoMode_LensReach();
 
     // Apply distance scale to forward cullzone check
     bool isWithingForwardCullZone =

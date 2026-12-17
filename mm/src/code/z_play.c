@@ -48,6 +48,7 @@ u8 sMotionBlurStatus;
 #include "2s2h/DeveloperTools/CollisionViewer.h"
 #include "2s2h/ArtistHub/Effects.h"
 #include "2s2h/ArtistHub/PaintedGrass.h"
+#include "2s2h/ArtistHub/PhotoMode.h"
 #include "2s2h/framebuffer_effects.h"
 #include <string.h>
 
@@ -988,6 +989,12 @@ void Play_UpdateMain(PlayState* this) {
 
     Actor_SetMovementScale(this->state.framerateDivisor);
 
+    // 2S2H [Artist Hub] Photo mode: nothing moves but its own camera
+    if (PhotoMode_Update(this)) {
+        Rumble_SetUpdateEnabled(false);
+        return;
+    }
+
     if (FrameAdvance_Update(&this->frameAdvCtx, &input[1])) {
         if ((this->transitionMode == TRANS_MODE_OFF) && (this->transitionTrigger != TRANS_TRIGGER_OFF)) {
             this->transitionMode = TRANS_MODE_SETUP;
@@ -1152,11 +1159,11 @@ void Play_PostWorldDraw(PlayState* this) {
         KaleidoScopeCall_Draw(this);
     }
 
-    if (gSaveContext.gameMode == GAMEMODE_NORMAL) {
+    if (gSaveContext.gameMode == GAMEMODE_NORMAL && !PhotoMode_IsOpen()) {
         Interface_Draw(this);
     }
 
-    if (!IS_PAUSED(&this->pauseCtx) || (this->msgCtx.currentTextId != 0xFF)) {
+    if ((!IS_PAUSED(&this->pauseCtx) || (this->msgCtx.currentTextId != 0xFF)) && !PhotoMode_IsOpen()) {
         Message_Draw(this);
     }
 
@@ -1260,7 +1267,12 @@ void Play_DrawMain(PlayState* this) {
             zFar = 12800.0f;
         }
 
-        View_SetPerspective(&this->view, this->view.fovy, this->view.zNear, zFar);
+        {
+            // 2S2H [Artist Hub] A long lens stands further back: the fog and the edge of the world move along.
+            const f32 reach = PhotoMode_LensReach();
+            View_SetPerspective(&this->view, this->view.fovy, PhotoMode_IsOpen() ? 10.0f * reach : this->view.zNear,
+                                zFar * reach);
+        }
 
         View_Apply(&this->view, 0xF);
 

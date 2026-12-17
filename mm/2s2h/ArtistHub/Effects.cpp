@@ -1,5 +1,7 @@
 #include "Effects.h"
 #include "PaintedGrass.h"
+#include "PhotoMode.h"
+#include "PhotoAlbum.h"
 #include <cstring>
 
 #include <cmath>
@@ -2003,6 +2005,65 @@ void RegisterEffectsMenu() {
     path.column = SECTION_COLUMN_2;
     menu->AddWidget(path, "Text Style", WIDGET_SEPARATOR_TEXT);
     AddTextStyleWidgets(path, TitleFonts::kDialogueStyle, "one line of dialogue to the next");
+
+    // Photo Mode: the controls are on screen while it's open.
+    menu->AddSidebarEntry("Artist Hub", "Photo Mode", 2);
+    path = { "Artist Hub", "Photo Mode", SECTION_COLUMN_1 };
+    SectionTitle(path, "Photo Mode");
+    menu->AddWidget(path, "Stops the world and hides the HUD, and the camera moves like Blender's viewport.", WIDGET_TEXT)
+        .HideInSearch(true);
+    menu->AddWidget(path, "Start Photo Mode", WIDGET_BUTTON)
+        .PreFunc([](WidgetInfo& info) {
+            info.name = PhotoMode_IsOpen() ? "Leave Photo Mode" : "Start Photo Mode";
+            if (gPlayState == nullptr) {
+                info.options->disabled = true;
+                info.options->disabledTooltip = "Load a save first.";
+            }
+        })
+        .Callback([](WidgetInfo& info) {
+            PhotoMode::Toggle();
+            const auto window = Ship::Context::GetRawInstance()->GetWindow();
+            window->GetGui()->GetMenu()->ToggleVisibility();
+            window->GetMouseStateManager()->UpdateMouseCapture();
+        })
+        .Options(ButtonOptions().Tooltip("F3 does the same without opening the menu."));
+    SectionTitle(path, "Lens");
+    auto& lens = Slider(path, "Focal Length", CVAR_PHOTO_LENS, PHOTO_LENS_MIN, PHOTO_LENS_MAX, PHOTO_LENS_DEFAULT,
+           "Wide lenses (low numbers) come close and show a lot of the background. Long ones stand back, flatten "
+           "faces and bring the background nearer. What's in focus keeps its size. In photo mode, F does the same "
+           "with the mouse wheel.");
+    lens.PreFunc([](WidgetInfo& info) {
+            if (!PhotoMode_IsOpen()) {
+                info.options->disabled = true;
+                info.options->disabledTooltip = "Start photo mode to change this.";
+            }
+        });
+    std::static_pointer_cast<FloatSliderOptions>(lens.options)->Step(1.0f).Format("%.0f mm");
+    SectionTitle(path, "Depth of Field");
+    const char* dofOff = "Turn on Depth of Field to change this.";
+    Checkbox(path, "Depth of Field", CVAR_PHOTO_DOF,
+             "Blurs what's nearer or further away than what's in focus. In photo mode, click on something to focus on "
+             "it. Only in photo mode, and not while MSAA is on.");
+    Slider(path, "Blur", CVAR_PHOTO_BLUR, 0.0f, 1.0f, PHOTO_BLUR_DEFAULT, "How soft everything out of focus gets.",
+           CVAR_PHOTO_DOF, dofOff);
+    WholeSlider(path, "Sharp Range", CVAR_PHOTO_SHARP, 0.0f, 300.0f, PHOTO_SHARP_DEFAULT, "%.0f",
+                "How far in front of and behind the focus things stay sharp. Link is about 45 tall.", CVAR_PHOTO_DOF,
+                dofOff);
+    SectionTitle(path, "Controller");
+    menu->AddWidget(path,
+                    "A: take a photo. X: focus on the middle. Left stick: fly. Right stick: look around. Triggers: "
+                    "down and up. Shoulder buttons: slower and faster. B: leave.",
+                    WIDGET_TEXT)
+        .HideInSearch(true);
+    path.column = SECTION_COLUMN_2;
+    SectionTitle(path, "Album");
+    menu->AddWidget(path, "Open Photos Folder", WIDGET_BUTTON)
+        .Callback([](WidgetInfo& info) { PhotoAlbum::OpenFolder(); })
+        .Options(ButtonOptions().Tooltip("Opens the photos folder next to the game. Photos are saved there at your "
+                                         "screen's resolution."));
+    menu->AddWidget(path, "Photos", WIDGET_CUSTOM)
+        .CustomFunction([](WidgetInfo& info) { PhotoAlbum::Draw(); })
+        .HideInSearch(true);
 
     // General: what isn't about the picture. Last in the sidebar.
     menu->AddSidebarEntry("Artist Hub", "General", 1);

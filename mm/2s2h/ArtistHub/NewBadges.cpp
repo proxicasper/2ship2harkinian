@@ -15,7 +15,7 @@ struct NewPage {
 const NewPage kNew[] = {
     { "Settings", "Accessibility" }, { "Settings", "Controls" },      { "Artist Hub", "Effects" },
     { "Artist Hub", "Light & Shadow" },     { "Artist Hub", "Colour" },      { "Artist Hub", "HUD" },
-    { "Artist Hub", "Title Cards" }, { "Artist Hub", "Dialogue" },
+    { "Artist Hub", "Title Cards" }, { "Artist Hub", "Dialogue" },      { "Artist Hub", "Photo Mode" },
 };
 
 constexpr float kTextScale = 0.62f; // of the label it stands beside

@@ -2,6 +2,7 @@
 #include <unordered_set>
 #include "2s2h/ArtistHub/NewBadges.h"
 #include "Menu.h"
+#include "2s2h/ArtistHub/PhotoMode.h"
 #include "UIWidgets.hpp"
 #include "BenPort.h"
 #include "BenInputEditorWindow.h"
@@ -735,7 +736,8 @@ void Menu::DrawElement() {
     if (std::string(CVarGetString("gSettings.Menu.ActiveHeader", "")) == "Artist Hub" &&
         menuEntries.contains("Artist Hub")) {
         const std::string page = CVarGetString(menuEntries.at("Artist Hub").sidebarCvar, "");
-        picturePage = page == "Light & Shadow" || page == "Effects" || page == "Colour" || page == "HUD";
+        picturePage = page == "Light & Shadow" || page == "Effects" || page == "Colour" || page == "HUD" ||
+                      (page == "Photo Mode" && PhotoMode_IsOpen());
     }
     const bool draggingLook = ImGui::IsAnyItemActive() && GImGui->ActiveIdHasBeenEditedBefore &&
                               ImGui::IsMouseDragging(ImGuiMouseButton_Left, 2.0f) && picturePage;
