@@ -122,6 +122,21 @@ extern "C" void PaintedGrass_Draw(PlayState* play) {
     field.windSpeed = std::clamp(CVarGetFloat(CVAR_GRASS_WIND_SPEED, GRASS_WIND_SPEED_DEFAULT), 0.0f, 3.0f);
     field.windShine = std::clamp(CVarGetFloat(CVAR_GRASS_WIND_SHINE, GRASS_WIND_SHINE_DEFAULT), 0.0f, 1.0f);
     field.wind[3] = std::max(CVarGetFloat(CVAR_GRASS_GUST_SIZE, GRASS_GUST_SIZE_DEFAULT), 50.0f);
+    // Grass leans out of Link's way, and of Epona's when he rides her.
+    const Player* player = GET_PLAYER(play);
+    field.walker.here = player != nullptr && player->actor.draw != nullptr;
+    if (field.walker.here) {
+        const Vec3f& feet = player->actor.world.pos;
+        const bool rides = (player->stateFlags1 & PLAYER_STATE1_800000) && player->rideActor != nullptr;
+        const Vec3f& ground = rides ? player->rideActor->world.pos : feet;
+        field.walker.feet[0] = ground.x;
+        // The floor below, so the grass stays up when he jumps over it.
+        const float floor = rides ? ground.y : player->actor.floorHeight;
+        field.walker.feet[1] = floor > BGCHECK_Y_MIN ? floor : ground.y;
+        field.walker.above = ground.y - field.walker.feet[1];
+        field.walker.feet[2] = ground.z;
+        field.walker.width = rides ? 30.0f : (float)player->cylinder.dim.radius;
+    }
     const float eye[3] = { play->view.eye.x, play->view.eye.y, play->view.eye.z };
     const float at[3] = { play->view.at.x, play->view.at.y, play->view.at.z };
     GrassSounds_Rustle(eye, at);
