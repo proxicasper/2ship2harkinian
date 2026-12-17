@@ -14,7 +14,7 @@ struct NewPage {
 
 const NewPage kNew[] = {
     { "Settings", "Accessibility" }, { "Settings", "Controls" },      { "Artist Hub", "Effects" },
-    { "Artist Hub", "Shading" },     { "Artist Hub", "Colour" },      { "Artist Hub", "HUD" },
+    { "Artist Hub", "Light & Shadow" },     { "Artist Hub", "Colour" },      { "Artist Hub", "HUD" },
     { "Artist Hub", "Title Cards" }, { "Artist Hub", "Dialogue" },
 };
 

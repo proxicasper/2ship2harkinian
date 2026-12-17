@@ -47,6 +47,7 @@ u8 sMotionBlurStatus;
 #include "2s2h/Enhancements/Graphics/Graphics.h"
 #include "2s2h/DeveloperTools/CollisionViewer.h"
 #include "2s2h/ArtistHub/Effects.h"
+#include "2s2h/ArtistHub/PaintedGrass.h"
 #include "2s2h/framebuffer_effects.h"
 #include <string.h>
 
@@ -1411,6 +1412,8 @@ void Play_DrawMain(PlayState* this) {
 
                     // Artist Hub: from here on, what is drawn casts shadows.
                     ArtistHubEffects_BeginWorld(this);
+
+                    PaintedGrass_Draw(this);
 
                     // Artist Hub: cel shading tells rooms apart from characters and objects.
                     gSPSetExtraGeometryMode(POLY_OPA_DISP++, G_EX_SCENERY);

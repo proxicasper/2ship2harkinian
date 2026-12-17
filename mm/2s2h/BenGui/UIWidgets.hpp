@@ -206,8 +206,12 @@ struct WindowButtonOptions : WidgetOptions {
     }
 };
 
+// A switch's width, as a multiple of its height.
+inline constexpr float SWITCH_WIDTH = 1.65f;
+
 struct CheckboxOptions : WidgetOptions {
     bool defaultValue = false; // Only applicable to CVarCheckbox
+    bool isSwitch = false;     // Drawn as an on/off switch instead of a box with a tick
     UIWidgets::ComponentAlignment alignment = UIWidgets::ComponentAlignment::Left;
     UIWidgets::LabelPosition labelPosition = UIWidgets::LabelPosition::Near;
     ImVec2 padding = ImVec2(10.0f, 8.0f);
@@ -215,6 +219,11 @@ struct CheckboxOptions : WidgetOptions {
 
     CheckboxOptions& DefaultValue(bool defaultValue_) {
         defaultValue = defaultValue_;
+        return *this;
+    }
+
+    CheckboxOptions& Switch(bool isSwitch_ = true) {
+        isSwitch = isSwitch_;
         return *this;
     }
 

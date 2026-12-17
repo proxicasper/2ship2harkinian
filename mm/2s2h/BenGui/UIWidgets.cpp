@@ -609,16 +609,17 @@ bool Checkbox(const char* _label, bool* value, const CheckboxOptions& options) {
     const ImGuiID id = window->GetID(label);
     const ImVec2 label_size = ImGui::CalcTextSize(label, NULL, true);
     const float square_sz = ImGui::GetFrameHeight();
+    const float box_w = options.isSwitch ? IM_TRUNC(square_sz * SWITCH_WIDTH) : square_sz;
     ImVec2 pos = window->DC.CursorPos;
 
     if (right) {
-        float labelOffsetX = (above ? 0 : (style.ItemInnerSpacing.x * 2.0f) + square_sz);
+        float labelOffsetX = (above ? 0 : (style.ItemInnerSpacing.x * 2.0f) + box_w);
         if (!lpFar) {
             pos.x += ImGui::GetContentRegionAvail().x - (label_size.x + labelOffsetX);
         }
     }
     float bbAboveX = lpFar ? ImGui::GetContentRegionAvail().x
-                           : (label_size.x + (above ? 0 : (style.ItemInnerSpacing.x * 2.0f) + square_sz));
+                           : (label_size.x + (above ? 0 : (style.ItemInnerSpacing.x * 2.0f) + box_w));
     float bbAboveY = label_size.y + (above ? square_sz : 0) + (style.FramePadding.y * 2.0f);
     const ImRect total_bb(pos, pos + ImVec2(bbAboveX, bbAboveY));
 
@@ -643,14 +644,41 @@ bool Checkbox(const char* _label, bool* value, const CheckboxOptions& options) {
         labelPos.y += ImGui::GetStyle().FramePadding.y;
     }
     if (options.alignment == ComponentAlignment::Right) {
-        checkPos.x = total_bb.Max.x - square_sz;
+        checkPos.x = total_bb.Max.x - box_w;
     } else {
         float labelFarOffset = ImGui::GetContentRegionAvail().x - label_size.x;
-        float labelOffsetX = above ? 0 : (lpFar ? labelFarOffset : (style.ItemInnerSpacing.x * 2.0f) + square_sz);
+        float labelOffsetX = above ? 0 : (lpFar ? labelFarOffset : (style.ItemInnerSpacing.x * 2.0f) + box_w);
         labelPos.x += labelOffsetX;
     }
-    const ImRect check_bb(checkPos, checkPos + ImVec2(square_sz, square_sz));
+    const ImRect check_bb(checkPos, checkPos + ImVec2(box_w, square_sz));
     ImGui::RenderNavHighlight(total_bb, id);
+    if (options.isSwitch) {
+        // A white knob on a green track (on, knob at the right) or a red one (off, knob at the left).
+        ImVec4 track = ColorValues.at(*value ? Colors::Green : Colors::Red);
+        track.w = 1.0f;
+        if (hovered) {
+            const float lift = held ? 0.2f : 0.1f;
+            track = ImVec4(track.x + (1.0f - track.x) * lift, track.y + (1.0f - track.y) * lift,
+                           track.z + (1.0f - track.z) * lift, 1.0f);
+        }
+        const float radius = square_sz * 0.5f;
+        const float rim = ImMax(2.0f, IM_TRUNC(square_sz * 0.06f));
+        const ImVec2 knob(*value ? check_bb.Max.x - radius : check_bb.Min.x + radius, check_bb.Min.y + radius);
+        window->DrawList->AddRectFilled(check_bb.Min, check_bb.Max, ImGui::GetColorU32(track), radius);
+        window->DrawList->AddCircleFilled(knob + ImVec2(0.0f, rim * 0.5f), radius - rim * 0.5f,
+                                          ImGui::GetColorU32(ImVec4(0.0f, 0.0f, 0.0f, 0.25f)));
+        window->DrawList->AddCircleFilled(knob, radius - rim, ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 1.0f)));
+        RenderText(labelPos, label, ImGui::FindRenderedTextEnd(label), true);
+        PopStyleCheckbox();
+        ImGui::EndDisabled();
+        if (options.disabled && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) &&
+            !Ship_IsCStringEmpty(options.disabledTooltip)) {
+            ShowTooltip(options.disabledTooltip);
+        } else if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && !Ship_IsCStringEmpty(options.tooltip)) {
+            ShowTooltip(options.tooltip);
+        }
+        return pressed;
+    }
     ImGui::RenderFrame(check_bb.Min, check_bb.Max,
                        ImGui::GetColorU32((held && hovered) ? ImGuiCol_FrameBgActive
                                           : hovered         ? ImGuiCol_FrameBgHovered

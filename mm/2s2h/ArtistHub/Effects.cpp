@@ -1,4 +1,6 @@
 #include "Effects.h"
+#include "PaintedGrass.h"
+#include <cstring>
 
 #include <cmath>
 #include <unordered_map>
@@ -660,20 +662,21 @@ namespace {
 
 using namespace UIWidgets;
 
-// When sections stack in one column (big menu text, narrow window), a gap above a section's switch
-// keeps it apart from the one before; at the top of a column it needs none.
-void SectionGap(WidgetInfo& info) {
-    if (ImGui::GetCursorPosY() > ImGui::GetStyle().WindowPadding.y + 1.0f) {
-        ImGui::Dummy(ImVec2(0.0f, ImGui::GetFontSize() * 1.2f));
-    }
+// A section's title, in the line above it. A gap keeps it apart from the section before; at the top of
+// a column it needs none.
+void SectionTitle(WidgetPath& path, const char* title) {
+    BenGui::mBenMenu->AddWidget(path, title, WIDGET_SEPARATOR_TEXT).PreFunc([](WidgetInfo& info) {
+        if (ImGui::GetCursorPosY() > ImGui::GetStyle().WindowPadding.y + 1.0f) {
+            ImGui::Dummy(ImVec2(0.0f, ImGui::GetFontSize() * 1.2f));
+        }
+    });
 }
 
-// A section's on/off switch.
-void Checkbox(WidgetPath& path, const char* label, const char* cvar, const char* tooltip) {
+// A section's on/off switch. The section's title names it, so it has no label of its own.
+void Checkbox(WidgetPath& path, const char* label, const char* cvar, const char* tooltip, bool on = false) {
     BenGui::mBenMenu->AddWidget(path, label, WIDGET_CVAR_CHECKBOX)
         .CVar(cvar)
-        .PreFunc(SectionGap)
-        .Options(CheckboxOptions().Tooltip(tooltip).DefaultValue(false));
+        .Options(CheckboxOptions().Switch().LabelPosition(LabelPosition::None).Tooltip(tooltip).DefaultValue(on));
 }
 
 // Each section setting's CVar -> its section switch's CVar and the "turn it on" tooltip.
@@ -684,8 +687,8 @@ std::unordered_map<std::string, std::pair<const char*, const char*>>& SectionSwi
 
 // A setting of the section headed by the switch `switchCvar`: greyed out while the switch is off,
 // with `offTooltip` saying why.
-void Slider(WidgetPath& path, const char* label, const char* cvar, float min, float max, float def,
-            const char* tooltip, const char* switchCvar = nullptr, const char* offTooltip = nullptr) {
+WidgetInfo& Slider(WidgetPath& path, const char* label, const char* cvar, float min, float max, float def,
+                   const char* tooltip, const char* switchCvar = nullptr, const char* offTooltip = nullptr) {
     auto& widget = BenGui::mBenMenu->AddWidget(path, label, WIDGET_CVAR_SLIDER_FLOAT)
                        .CVar(cvar)
                        .Options(FloatSliderOptions()
@@ -699,12 +702,20 @@ void Slider(WidgetPath& path, const char* label, const char* cvar, float min, fl
         SectionSwitches()[cvar] = { switchCvar, offTooltip };
         widget.PreFunc([](WidgetInfo& info) {
             const auto& [switchCvar, offTooltip] = SectionSwitches().at(info.cVar);
-            if (!CVarGetInteger(switchCvar, 0)) {
+            if (!CVarGetInteger(switchCvar, strcmp(switchCvar, CVAR_PAINTED_GRASS) == 0)) { // the grass is on unless turned off
                 info.options->disabled = true;
                 info.options->disabledTooltip = offTooltip;
             }
         });
     }
+    return widget;
+}
+
+// Like Slider, for settings with whole numbers.
+void WholeSlider(WidgetPath& path, const char* label, const char* cvar, float min, float max, float def,
+                 const char* format, const char* tooltip, const char* switchCvar, const char* offTooltip) {
+    auto& widget = Slider(path, label, cvar, min, max, def, tooltip, switchCvar, offTooltip);
+    std::static_pointer_cast<FloatSliderOptions>(widget.options)->Step(1.0f).Format(format);
 }
 
 // A -100..100 photo adjustment whose track shows what it does.
@@ -1501,7 +1512,7 @@ void AddTextStyleWidgets(WidgetPath& path, const char* prefix, const char* leadi
         .CVar(shadowCvar)
         .PostFunc(PreviewWhileChanging)
         .PreFunc([](WidgetInfo& info) { ImGui::Dummy(ImVec2(0.0f, ImGui::GetFontSize() * 1.2f)); })
-        .Options(CheckboxOptions().Tooltip("A shadow behind the letters.").DefaultValue(d.shadow));
+        .Options(CheckboxOptions().Switch().Tooltip("A shadow behind the letters.").DefaultValue(d.shadow));
     menu->AddWidget(path, "Shadow Colour", WIDGET_CUSTOM)
         .CVar(Intern(p + ".ShadowColour"))
         .CustomFunction(DrawStyleColour)
@@ -1533,91 +1544,12 @@ void RegisterEffectsMenu() {
     auto& menu = BenGui::mBenMenu;
     menu->AddMenuEntry("Artist Hub", "gSettings.Menu.ArtistHubSidebarSection");
 
-    // Effects: one effect per column; its switch heads the column.
-    menu->AddSidebarEntry("Artist Hub", "Effects", 3);
-    WidgetPath path = { "Artist Hub", "Effects", SECTION_COLUMN_1 };
-    Checkbox(path, "Bloom", CVAR_FX("Bloom"), "A soft glow around bright parts of the world. The HUD never glows.");
-    Slider(path, "Glow Strength", CVAR_FX("BloomStrength"), 0.0f, 1.0f, d.bloomStrength, "How bright the glow is.", CVAR_FX("Bloom"),
-           "Turn on Bloom to change this.");
-    Slider(path, "Glow Threshold", CVAR_FX("BloomThreshold"), 0.0f, 1.0f, d.bloomThreshold,
-           "How bright something must be to glow. Higher: only the brightest things glow.", CVAR_FX("Bloom"),
-           "Turn on Bloom to change this.");
-    Slider(path, "Glow Spread", CVAR_FX("BloomRadius"), 0.0f, 1.0f, d.bloomRadius, "How far the glow spreads.", CVAR_FX("Bloom"),
-           "Turn on Bloom to change this.");
-
-    path.column = SECTION_COLUMN_2;
-    Checkbox(path, "Ambient Occlusion", CVAR_FX("AmbientOcclusion"),
-             "Soft shadows in corners and creases. Turns off while MSAA is on.");
-    Slider(path, "Shadow Strength", CVAR_FX("AOStrength"), 0.0f, 2.0f, d.aoStrength, "How dark the shadows get.", CVAR_FX("AmbientOcclusion"),
-           "Turn on Ambient Occlusion to change this.");
-    Slider(path, "Shadow Radius", CVAR_FX("AORadius"), 1.0f, 32.0f, d.aoRadius,
-           "How far the shadows reach, in game units.", CVAR_FX("AmbientOcclusion"),
-           "Turn on Ambient Occlusion to change this.");
-
-    path.column = SECTION_COLUMN_3;
-    Checkbox(path, "Distance Haze", CVAR_FX("Haze"),
-             "Far-away scenery fades into blue haze (indigo at night). Turns off while MSAA is on.");
-    Slider(path, "Haze Amount", CVAR_FX("HazeAmount"), 0.0f, 1.0f, d.hazeAmount, "The most haze anything gets.", CVAR_FX("Haze"),
-           "Turn on Distance Haze to change this.");
-    Slider(path, "Haze Start", CVAR_FX("HazeStart"), 0.0f, 6000.0f, d.hazeStart,
-           "How far away the haze begins, in game units.", CVAR_FX("Haze"),
-           "Turn on Distance Haze to change this.");
-    Slider(path, "Haze Falloff", CVAR_FX("HazeDistance"), 100.0f, 12000.0f, d.hazeDistance,
-           "How gradually the haze thickens past its start. Higher: more gradual.", CVAR_FX("Haze"),
-           "Turn on Distance Haze to change this.");
-
-    path.column = SECTION_COLUMN_1;
-    Checkbox(path, "Godlight", CVAR_FX("Godlight"),
-             "The sun and the moon cast real shadows and shine through the air in beams. Indoors, the room's main light "
-             "casts the shadows of characters and objects. Replaces the round shadows under characters. Turns off while "
-             "MSAA is on.");
-    Slider(path, "Cast Shadow Strength", CVAR_FX("CastShadowStrength"), 0.0f, 1.0f, d.shadowStrength,
-           "How dark the shadows of the sun, the moon and room lights are.", CVAR_FX("Godlight"),
-           "Turn on Godlight to change this.");
-    Slider(path, "Beam Strength", CVAR_FX("GodlightStrength"), 0.0f, 1.0f, d.godlightStrength, "How bright the beams are.",
-           CVAR_FX("Godlight"), "Turn on Godlight to change this.");
-    Slider(path, "Beam Length", CVAR_FX("GodlightLength"), 0.1f, 1.5f, d.godlightLength,
-           "How far the beams reach across the screen. 1 is the height of the screen.", CVAR_FX("Godlight"),
-           "Turn on Godlight to change this.");
-
-    // The sky is replaced rather than treated, so it has its own headed section: below the other
-    // effects, or in whichever column has room.
-    path.column = SECTION_COLUMN_4;
-    menu->AddWidget(path, "Sky", WIDGET_SEPARATOR_TEXT).PreFunc([](WidgetInfo& info) {
-        if (ImGui::GetCursorPosY() > ImGui::GetStyle().WindowPadding.y + 1.0f) {
-            ImGui::Dummy(ImVec2(0.0f, ImGui::GetFontSize() * 2.0f));
-        }
-    });
-    menu->AddWidget(path, "Modern Sky", WIDGET_CVAR_CHECKBOX)
-        .CVar(CVAR_FX("ModernSky"))
-        .Options(CheckboxOptions().DefaultValue(false));
-    menu->AddWidget(path, "Modern Sky Description", WIDGET_CUSTOM)
-        .CustomFunction([](WidgetInfo& info) {
-            ImGui::TextWrapped("Replaces the game's sky with smooth colours through the day, drifting clouds, a "
-                               "bright sun and stars at night. Works with any colour preset, or none.");
-        })
-        .HideInSearch(true);
-
-    path.column = SECTION_COLUMN_1;
-    menu->AddWidget(path, "Problem Log", WIDGET_SEPARATOR_TEXT);
-    menu->AddWidget(path, "Keep a Log", WIDGET_CVAR_CHECKBOX)
-        .CVar(HubLog::kOn)
-        .Options(CheckboxOptions()
-                     .Tooltip("Notes the frame rate, every stutter and what caused it, and each setting you change. It "
-                              "stays on your computer; attach it when you report a problem.")
-                     .DefaultValue(true));
-    menu->AddWidget(path, "Open Log Folder", WIDGET_BUTTON)
-        .Callback([](WidgetInfo& info) {
-            const std::string folder = std::filesystem::absolute(HubLog::File().parent_path()).string();
-            SDL_OpenURL(("file:///" + folder).c_str());
-        })
-        .Options(ButtonOptions().Tooltip("Opens the folder with \"Artist Hub.log\" in it."));
-
-    // Shading: how light falls on models, before any of the screen effects.
-    menu->AddSidebarEntry("Artist Hub", "Shading", 2);
-    path = { "Artist Hub", "Shading", SECTION_COLUMN_1 };
+    // Light & Shadow: how light falls on models, then the screen effects of light and shadow.
+    menu->AddSidebarEntry("Artist Hub", "Light & Shadow", 2);
+    WidgetPath path = { "Artist Hub", "Light & Shadow", SECTION_COLUMN_1 };
     const Fast::ShadingSettings cel;
     const char* celOff = "Turn on Cel Shading to change this.";
+    SectionTitle(path, "Cel Shading");
     Checkbox(path, "Cel Shading", CVAR_FX("CelShading"),
              "Light falls in flat shapes with a crisp edge, like a drawing, with bright outlines.");
     Slider(path, "Shadow Darkness", CVAR_FX("CelShadow"), 0.0f, 1.0f, cel.shadow,
@@ -1639,16 +1571,15 @@ void RegisterEffectsMenu() {
                 info.options->disabledTooltip = "Turn on Cel Shading to change this.";
             }
         })
-        .Options(CheckboxOptions()
+        .Options(CheckboxOptions().Switch()
                      .Tooltip("Also shade the ground and buildings, not just characters and objects. Places whose "
                               "lighting is painted on don't change.")
                      .DefaultValue(false));
 
-    path.column = SECTION_COLUMN_2;
+    SectionTitle(path, "Textures");
     menu->AddWidget(path, "Mod Materials", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_FX("Materials"))
-        .PreFunc(SectionGap)
-        .Options(CheckboxOptions()
+        .Options(CheckboxOptions().Switch()
                      .Tooltip("Normal, metal, roughness and emission maps on materials made in Blender. Nothing changes "
                               "without a mod that has them.")
                      .DefaultValue(true));
@@ -1667,6 +1598,87 @@ void RegisterEffectsMenu() {
                      .Step(0.01f)
                      .Format("%.2f")
                      .Tooltip("How strongly shiny and metal surfaces reflect light."));
+
+    SectionTitle(path, "Bloom");
+    Checkbox(path, "Bloom", CVAR_FX("Bloom"), "A soft glow around bright parts of the world. The HUD never glows.");
+    Slider(path, "Glow Strength", CVAR_FX("BloomStrength"), 0.0f, 1.0f, d.bloomStrength, "How bright the glow is.", CVAR_FX("Bloom"),
+           "Turn on Bloom to change this.");
+    Slider(path, "Glow Threshold", CVAR_FX("BloomThreshold"), 0.0f, 1.0f, d.bloomThreshold,
+           "How bright something must be to glow. Higher: only the brightest things glow.", CVAR_FX("Bloom"),
+           "Turn on Bloom to change this.");
+    Slider(path, "Glow Spread", CVAR_FX("BloomRadius"), 0.0f, 1.0f, d.bloomRadius, "How far the glow spreads.", CVAR_FX("Bloom"),
+           "Turn on Bloom to change this.");
+
+    path.column = SECTION_COLUMN_2;
+    SectionTitle(path, "God Light");
+    Checkbox(path, "God Light", CVAR_FX("Godlight"),
+             "The sun and the moon cast real shadows and shine through the air in beams. Indoors, the room's main light "
+             "casts the shadows of characters and objects. Replaces the round shadows under characters. Turns off while "
+             "MSAA is on.");
+    Slider(path, "Cast Shadow Strength", CVAR_FX("CastShadowStrength"), 0.0f, 1.0f, d.shadowStrength,
+           "How dark the shadows of the sun, the moon and room lights are.", CVAR_FX("Godlight"),
+           "Turn on God Light to change this.");
+    Slider(path, "Beam Strength", CVAR_FX("GodlightStrength"), 0.0f, 1.0f, d.godlightStrength, "How bright the beams are.",
+           CVAR_FX("Godlight"), "Turn on God Light to change this.");
+    Slider(path, "Beam Length", CVAR_FX("GodlightLength"), 0.1f, 1.5f, d.godlightLength,
+           "How far the beams reach across the screen. 1 is the height of the screen.", CVAR_FX("Godlight"),
+           "Turn on God Light to change this.");
+
+    SectionTitle(path, "Ambient Occlusion");
+    Checkbox(path, "Ambient Occlusion", CVAR_FX("AmbientOcclusion"),
+             "Soft shadows in corners and creases. Turns off while MSAA is on.");
+    Slider(path, "Shadow Strength", CVAR_FX("AOStrength"), 0.0f, 2.0f, d.aoStrength, "How dark the shadows get.", CVAR_FX("AmbientOcclusion"),
+           "Turn on Ambient Occlusion to change this.");
+    Slider(path, "Shadow Radius", CVAR_FX("AORadius"), 1.0f, 32.0f, d.aoRadius,
+           "How far the shadows reach, in game units.", CVAR_FX("AmbientOcclusion"),
+           "Turn on Ambient Occlusion to change this.");
+
+    SectionTitle(path, "Haze");
+    Checkbox(path, "Distance Haze", CVAR_FX("Haze"),
+             "Far-away scenery fades into blue haze (indigo at night). Turns off while MSAA is on.");
+    Slider(path, "Haze Amount", CVAR_FX("HazeAmount"), 0.0f, 1.0f, d.hazeAmount, "The most haze anything gets.", CVAR_FX("Haze"),
+           "Turn on Distance Haze to change this.");
+    Slider(path, "Haze Start", CVAR_FX("HazeStart"), 0.0f, 6000.0f, d.hazeStart,
+           "How far away the haze begins, in game units.", CVAR_FX("Haze"),
+           "Turn on Distance Haze to change this.");
+    Slider(path, "Haze Falloff", CVAR_FX("HazeDistance"), 100.0f, 12000.0f, d.hazeDistance,
+           "How gradually the haze thickens past its start. Higher: more gradual.", CVAR_FX("Haze"),
+           "Turn on Distance Haze to change this.");
+
+    // Effects: painted grass and the sky.
+    menu->AddSidebarEntry("Artist Hub", "Effects", 2);
+    path = { "Artist Hub", "Effects", SECTION_COLUMN_1 };
+    SectionTitle(path, "Grass");
+    Checkbox(path, "Painted Grass", CVAR_PAINTED_GRASS,
+             "Shows the grass that mods have painted. Turn it off if the game gets slow near it.", true);
+    Slider(path, "Wind Strength", CVAR_GRASS_WIND, 0.0f, 2.0f, GRASS_WIND_DEFAULT,
+           "How hard the wind blows through painted grass. 0: no wind.", CVAR_PAINTED_GRASS,
+           "Turn on Painted Grass to change this.");
+    Slider(path, "Wind Speed", CVAR_GRASS_WIND_SPEED, 0.0f, 3.0f, GRASS_WIND_SPEED_DEFAULT,
+           "How fast the gusts roll across the field and the blades flutter. 0: the wind holds still.", CVAR_PAINTED_GRASS,
+           "Turn on Painted Grass to change this.");
+
+    WholeSlider(path, "Wind Direction", CVAR_GRASS_WIND_DIRECTION, 0, 360, GRASS_WIND_DIRECTION_DEFAULT, "%.0f°",
+                "Which way the wind blows, in degrees around the compass.", CVAR_PAINTED_GRASS,
+                "Turn on Painted Grass to change this.");
+    WholeSlider(path, "Gust Size", CVAR_GRASS_GUST_SIZE, 200, 4000, GRASS_GUST_SIZE_DEFAULT, "%.0f",
+                "How far apart the waves of wind are, in game units. Link is about 50 tall.", CVAR_PAINTED_GRASS,
+                "Turn on Painted Grass to change this.");
+    Slider(path, "Wind Shine", CVAR_GRASS_WIND_SHINE, 0.0f, 1.0f, GRASS_WIND_SHINE_DEFAULT,
+           "How much the grass catches the light where a gust bends it. 0: not at all.", CVAR_PAINTED_GRASS,
+           "Turn on Painted Grass to change this.");
+
+    path.column = SECTION_COLUMN_2;
+    SectionTitle(path, "Sky");
+    menu->AddWidget(path, "Modern Sky", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_FX("ModernSky"))
+        .Options(CheckboxOptions().Switch().DefaultValue(false));
+    menu->AddWidget(path, "Modern Sky Description", WIDGET_CUSTOM)
+        .CustomFunction([](WidgetInfo& info) {
+            ImGui::TextWrapped("Replaces the game's sky with smooth colours through the day, drifting clouds, a "
+                               "bright sun and stars at night. Works with any colour preset, or none.");
+        })
+        .HideInSearch(true);
 
     // Colour: the finished look, then photo-editor adjustments grouped like Lightroom's.
     menu->AddSidebarEntry("Artist Hub", "Colour", 3);
@@ -1807,7 +1819,7 @@ void RegisterEffectsMenu() {
     menu->AddWidget(path, "Buttons", WIDGET_SEPARATOR_TEXT);
     menu->AddWidget(path, "Modern Buttons", WIDGET_CVAR_CHECKBOX)
         .CVar("gArtistHub.Hud.ModernButtons")
-        .Options(CheckboxOptions()
+        .Options(CheckboxOptions().Switch()
                      .Tooltip("Shows the buttons you really press, on plain white badges. They follow your controller "
                               "and its button mapping. Place them with the HUD Editor, colour them with the "
                               "Cosmetics Editor.")
@@ -1843,7 +1855,7 @@ void RegisterEffectsMenu() {
     menu->AddWidget(path, "Quick Items", WIDGET_SEPARATOR_TEXT);
     menu->AddWidget(path, "Quick Item Switching", WIDGET_CVAR_CHECKBOX)
         .CVar("gArtistHub.Hud.QuickItems")
-        .Options(CheckboxOptions()
+        .Options(CheckboxOptions().Switch()
                      .Tooltip("Change items without opening the pause screen. Hold your Quick Items button and time "
                               "stops: pick with the stick, then press the item button you want it on. Up and down "
                               "switch between items and masks. Let go to carry on.")
@@ -1877,13 +1889,13 @@ void RegisterEffectsMenu() {
                 info.options->disabledTooltip = "Turn on Quick Item Switching to change this.";
             }
         })
-        .Options(CheckboxOptions()
+        .Options(CheckboxOptions().Switch()
                      .Tooltip("Press the Quick Items button once to open the row, and again to close it.")
                      .DefaultValue(false));
     menu->AddWidget(path, "Hearts", WIDGET_SEPARATOR_TEXT);
     menu->AddWidget(path, "Modern Hearts", WIDGET_CVAR_CHECKBOX)
         .CVar("gArtistHub.Hud.ModernHearts")
-        .Options(CheckboxOptions()
+        .Options(CheckboxOptions().Switch()
                      .Tooltip("Plain, flat hearts. Double defence shows as a white rim. Colour them with the Cosmetics "
                               "Editor.")
                      .DefaultValue(false));
@@ -1971,7 +1983,7 @@ void RegisterEffectsMenu() {
     menu->AddWidget(path, "Font", WIDGET_SEPARATOR_TEXT);
     menu->AddWidget(path, "Custom Dialogue Text", WIDGET_CVAR_CHECKBOX)
         .CVar(TitleFonts::kDialogueOn)
-        .Options(CheckboxOptions().DefaultValue(false).Tooltip(
+        .Options(CheckboxOptions().Switch().DefaultValue(false).Tooltip(
             "Draws what characters say in the font, size and Text Style below. Coloured words and button "
             "icons keep the game's colours. Off: the game draws its own dialogue."));
     menu->AddWidget(path, "Dialogue Font", WIDGET_CUSTOM).CustomFunction(DrawDialogueFontPicker);
@@ -1991,6 +2003,23 @@ void RegisterEffectsMenu() {
     path.column = SECTION_COLUMN_2;
     menu->AddWidget(path, "Text Style", WIDGET_SEPARATOR_TEXT);
     AddTextStyleWidgets(path, TitleFonts::kDialogueStyle, "one line of dialogue to the next");
+
+    // General: what isn't about the picture. Last in the sidebar.
+    menu->AddSidebarEntry("Artist Hub", "General", 1);
+    path = { "Artist Hub", "General", SECTION_COLUMN_1 };
+    SectionTitle(path, "Problem Log");
+    menu->AddWidget(path, "Keep a Log", WIDGET_CVAR_CHECKBOX)
+        .CVar(HubLog::kOn)
+        .Options(CheckboxOptions().Switch()
+                     .Tooltip("Notes the frame rate, every stutter and what caused it, and each setting you change. It "
+                              "stays on your computer; attach it when you report a problem.")
+                     .DefaultValue(true));
+    menu->AddWidget(path, "Open Log Folder", WIDGET_BUTTON)
+        .Callback([](WidgetInfo& info) {
+            const std::string folder = std::filesystem::absolute(HubLog::File().parent_path()).string();
+            SDL_OpenURL(("file:///" + folder).c_str());
+        })
+        .Options(ButtonOptions().Tooltip("Opens the folder with \"Artist Hub.log\" in it."));
 }
 
 RegisterMenuInitFunc sInitEffectsMenu(RegisterEffectsMenu);

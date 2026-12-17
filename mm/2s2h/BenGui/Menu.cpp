@@ -284,7 +284,20 @@ uint32_t Menu::DrawSearchResults(std::string& menuSearchText) {
                     std::transform(widgetStr.begin(), widgetStr.end(), widgetStr.begin(), ::tolower);
                     widgetStr.erase(std::remove(widgetStr.begin(), widgetStr.end(), ' '), widgetStr.end());
                     if (widgetStr.find(menuSearchText) != std::string::npos) {
+                        // A switch that leaves its name to the section title above it needs the name here.
+                        std::shared_ptr<UIWidgets::CheckboxOptions> checkbox;
+                        if (info.type == WIDGET_CVAR_CHECKBOX) {
+                            checkbox = std::static_pointer_cast<UIWidgets::CheckboxOptions>(info.options);
+                        }
+                        const bool unnamed =
+                            checkbox != nullptr && checkbox->labelPosition == UIWidgets::LabelPosition::None;
+                        if (unnamed) {
+                            checkbox->labelPosition = UIWidgets::LabelPosition::Near;
+                        }
                         MenuDrawItem(info, 90 / sidebar.columnCount, menuThemeIndex);
+                        if (unnamed) {
+                            checkbox->labelPosition = UIWidgets::LabelPosition::None;
+                        }
                         ImGui::PushStyleColor(ImGuiCol_Text, UIWidgets::ColorValues.at(UIWidgets::Colors::Gray));
                         std::string origin = fmt::format("  ({} -> {}, Col {})", menuEntry.label, sidebarLabel, i + 1);
                         ImGui::Text("%s", origin.c_str());
@@ -396,7 +409,8 @@ void Menu::MenuDrawItem(WidgetInfo& widget, uint32_t width, UIWidgets::Colors me
             case WIDGET_CVAR_CHECKBOX: {
                 auto options = std::static_pointer_cast<UIWidgets::CheckboxOptions>(widget.options);
                 options->color = menuThemeIndex;
-                const uint32_t fits = std::min(width, fitCharacters(ImGui::GetFontSize() + 16.0f + 24.0f));
+                const float box = (ImGui::GetFontSize() + 16.0f) * (options->isSwitch ? UIWidgets::SWITCH_WIDTH : 1.0f);
+                const uint32_t fits = std::min(width, fitCharacters(box + 24.0f));
                 if (UIWidgets::CVarCheckbox(UIWidgets::WrappedText(widget.name.c_str(), fits).c_str(), widget.cVar,
                                             *options)) {
                     if (widget.callback != nullptr) {
@@ -715,13 +729,13 @@ void Menu::DrawElement() {
     static float sMenuFade = 1.0f;
     // Only while a value is really changing: pressing a greyed-out slider makes ImGui treat the
     // press as a drag on the window background, which edits nothing.
-    // Only on the pages that change the picture (Effects, Shading, Colour, HUD): the font pages have
+    // Only on the pages that change the picture (Light & Shadow, Effects, Colour, HUD): the font pages have
     // their own previews, so fading there just hides the slider.
     bool picturePage = false;
     if (std::string(CVarGetString("gSettings.Menu.ActiveHeader", "")) == "Artist Hub" &&
         menuEntries.contains("Artist Hub")) {
         const std::string page = CVarGetString(menuEntries.at("Artist Hub").sidebarCvar, "");
-        picturePage = page == "Effects" || page == "Shading" || page == "Colour" || page == "HUD";
+        picturePage = page == "Light & Shadow" || page == "Effects" || page == "Colour" || page == "HUD";
     }
     const bool draggingLook = ImGui::IsAnyItemActive() && GImGui->ActiveIdHasBeenEditedBefore &&
                               ImGui::IsMouseDragging(ImGuiMouseButton_Left, 2.0f) && picturePage;
@@ -1198,6 +1212,8 @@ void Menu::DrawElement() {
     const ImVec2 pagePos(block.Min.x + sidebarWidth + gutter, bodyTop + std::floor((1.0f - pageEase) * 12.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, sMenuFade * pageEase);
     const float sectionWidth = block.Max.x - pagePos.x;
+    // As wide as the sidebar's divider, so every column starts equally far from the line on its left.
+    const float columnGap = gutter;
     // Text and rulers wrap to the width on screen. (ImGui keeps laying them out to the widest the
     // page has ever been, so a page opened in a big window stayed too wide in a small one.)
     auto fitPage = []() {
@@ -1220,10 +1236,10 @@ void Menu::DrawElement() {
     }
     columns = std::max(1, std::min(columns, filledColumns));
     // Fewer columns when they would get too narrow for the text (big menu text sizes).
-    while (columns > 1 && (sectionWidth - headerGap * (columns - 1)) / columns < 360.0f * textScale) {
+    while (columns > 1 && (sectionWidth - columnGap * (columns - 1)) / columns < 360.0f * textScale) {
         columns--;
     }
-    const float columnWidth = std::floor((sectionWidth - headerGap * (columns - 1)) / columns);
+    const float columnWidth = std::floor((sectionWidth - columnGap * (columns - 1)) / columns);
     bool useColumns = columns > 1;
     if (!useColumns || (headerSearch && menuSearchText.length() > 0)) {
         ImGui::SetCursorScreenPos(pagePos);
@@ -1271,7 +1287,7 @@ void Menu::DrawElement() {
         for (size_t c = 0; c < drawColumns; c++) {
             std::string sectionId = fmt::format("{} Column {}", sectionMenuId, c);
             if (useColumns) {
-                ImGui::SetCursorScreenPos(pagePos + ImVec2(c * (columnWidth + headerGap), 0.0f));
+                ImGui::SetCursorScreenPos(pagePos + ImVec2(c * (columnWidth + columnGap), 0.0f));
                 ImGui::SetNextWindowSizeConstraints({ columnWidth, 0 }, { columnWidth, columnHeight });
                 ImGui::BeginChild(sectionId.c_str(), { columnWidth, windowHeight * 4 }, ImGuiChildFlags_AutoResizeY,
                                   ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_HorizontalScrollbar);
@@ -1285,6 +1301,14 @@ void Menu::DrawElement() {
             if (useColumns) {
                 ImGui::EndChild();
             }
+        }
+        // A line between columns, so the two sides read as separate.
+        for (size_t c = 1; useColumns && c < drawColumns; c++) {
+            const float x = std::floor(pagePos.x + c * (columnWidth + columnGap) - columnGap * 0.5f) + 0.5f;
+            ImVec4 line = ImGui::GetStyleColorVec4(ImGuiCol_Text);
+            line.w *= 0.4f * sMenuFade;
+            ImGui::GetWindowDrawList()->AddLine(ImVec2(x, pagePos.y), ImVec2(x, pagePos.y + columnHeight),
+                                                ImGui::GetColorU32(line), 2.0f);
         }
     }
     if (!useColumns || menuSearchText.length() > 0) {
