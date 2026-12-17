@@ -1,6 +1,7 @@
 #include "Effects.h"
 #include "GrassSounds.h"
 #include "PaintedGrass.h"
+#include "Water.h"
 #include "PhotoMode.h"
 #include "PhotoAlbum.h"
 #include <cstring>
@@ -352,6 +353,7 @@ void ReadSettings(Fast::PostFxSettings& s) {
     s.aoStrength = CVarGetFloat(CVAR_FX("AOStrength"), d.aoStrength);
     s.aoRadius = CVarGetFloat(CVAR_FX("AORadius"), d.aoRadius);
     s.haze = CVarGetInteger(CVAR_FX("Haze"), 0);
+    s.water = CVarGetInteger(CVAR_WATER(""), 0);
     s.hazeAmount = CVarGetFloat(CVAR_FX("HazeAmount"), d.hazeAmount);
     s.hazeDistance = CVarGetFloat(CVAR_FX("HazeDistance"), d.hazeDistance);
     s.hazeStart = CVarGetFloat(CVAR_FX("HazeStart"), d.hazeStart);
@@ -489,6 +491,20 @@ static bool IsOutdoors(PlayState* play) {
             return play->skyboxId != SKYBOX_NONE && !play->envCtx.sunDisabled &&
                    play->envCtx.lightMode == LIGHT_MODE_TIME && play->roomCtx.curRoom.type != ROOM_TYPE_INDOORS;
     }
+}
+
+extern "C" int ArtistHubEffects_SkyColors(PlayState* play, float zenith[3], float horizon[3]) {
+    if (!IsOutdoors(play)) {
+        return 0;
+    }
+    Fast::PostFxSettings sky;
+    SetSkyForHour(sky, gSaveContext.save.time * (24.0f / 65536.0f),
+                  play->envCtx.precipitation[PRECIP_RAIN_CUR] != 0 ? 1.0f : 0.0f);
+    for (int c = 0; c < 3; c++) {
+        zenith[c] = sky.skyZenith[c];
+        horizon[c] = sky.skyHorizon[c];
+    }
+    return 1;
 }
 
 // The lamp, torch or fire that lights the player the most.
@@ -1727,6 +1743,30 @@ void RegisterEffectsMenu() {
                                "bright sun and stars at night. Works with any colour preset, or none.");
         })
         .HideInSearch(true);
+
+    SectionTitle(path, "Water");
+    const Fast::WaterField water;
+    const char* waterOff = "Turn on Better Water to change this.";
+    Checkbox(path, "Better Water", CVAR_WATER(""),
+             "Seas, lakes and ponds get darker with depth and reflect what's around them, with moving ripples, sun "
+             "glints and foam along the shore. Drawn over the game's own water. Turns off while MSAA is on.");
+    Slider(path, "Water Depth", CVAR_WATER("Darkness"), 0.0f, 1.0f, water.darkness,
+           "How quickly the water gets darker where it's deep. 0: not at all.", CVAR_WATER(""), waterOff);
+    Slider(path, "Ripples", CVAR_WATER("Ripples"), 0.0f, 1.0f, water.ripples,
+           "How rough the surface is. 0: still as a mirror. They follow Wind Direction.", CVAR_WATER(""), waterOff);
+    Slider(path, "Reflections", CVAR_WATER("Reflections"), 0.0f, 1.0f, water.reflections,
+           "How strongly the sky and the scenery show in the water.", CVAR_WATER(""), waterOff);
+    Slider(path, "Glints", CVAR_WATER("Glints"), 0.0f, 1.0f, water.glints,
+           "How much the sun and the moon sparkle on the ripples.", CVAR_WATER(""), waterOff);
+    Slider(path, "Foam", CVAR_WATER("Foam"), 0.0f, 1.0f, water.foam,
+           "How much foam there is along the shore and around things in the water.", CVAR_WATER(""), waterOff);
+    Slider(path, "Painted Water", CVAR_WATER("Painted"), 0.0f, 1.0f, water.painted,
+           "How much of the painted water texture still shows, from the game or from a mod.", CVAR_WATER(""), waterOff);
+
+    Slider(path, "Mist", CVAR_WATER("Mist"), 0.0f, 1.0f, 0.5f,
+           "Soft mist that rolls over water underground, over the laundry pool at night and around Great Bay Temple. "
+           "0: none, and the temple has the game's own.",
+           CVAR_WATER(""), waterOff);
 
     SectionTitle(path, "Sound");
     Checkbox(path, "Varied Footsteps", "gArtistHub.VariedFootsteps",

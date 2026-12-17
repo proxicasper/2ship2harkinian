@@ -14,6 +14,7 @@
 #include "objects/object_ikninside_obj/object_ikninside_obj.h"
 #include "objects/object_kaizoku_obj/object_kaizoku_obj.h"
 #include "objects/object_spot11_obj/object_spot11_obj.h"
+#include "2s2h/ArtistHub/Water.h"
 
 #define FLAGS (ACTOR_FLAG_UPDATE_CULLING_DISABLED | ACTOR_FLAG_DRAW_CULLING_DISABLED)
 
@@ -414,6 +415,24 @@ void BgBreakwall_Draw(Actor* thisx, PlayState* play) {
     s32 pad;
     BgBreakwall* this = (BgBreakwall*)thisx;
     BgBreakwallStruct* temp_s2 = &D_808B8140[BGBREAKWALL_GET_F(&this->dyna.actor)];
+
+    // Artist Hub: the mist around Great Bay Temple, without the hard edges of its picture cards.
+    if (temp_s2->unk_1C == func_808B7A90) {
+        Color_RGBA8 light;
+        Color_RGBA8 dark;
+        Vec3f foot = this->dyna.actor.world.pos;
+        u8 color[3];
+
+        Environment_LerpSandstormColors(D_808B82F0, &light);
+        Environment_LerpSandstormColors(D_808B8300, &dark);
+        color[0] = (light.r * 3 + dark.r) / 4;
+        color[1] = (light.g * 3 + dark.g) / 4;
+        color[2] = (light.b * 3 + dark.b) / 4;
+        foot.x -= 150.0f;
+        if (ArtistHubMist_Add(play, &foot, 900.0f, 620.0f, color)) {
+            return;
+        }
+    }
 
     OPEN_DISPS(play->state.gfxCtx);
 

@@ -2,6 +2,7 @@
 #include "PhotoAlbum.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <SDL2/SDL.h>
 #include <imgui_internal.h>
@@ -109,6 +110,8 @@ float sFlySpeed = kFlySpeed;
 // What's in focus: a place in the world, so it stays in focus while the camera moves.
 Vec sFocus = { 0.0f, 0.0f, 0.0f };
 double sFocusShown = -10.0; // when the mark was put on it
+std::atomic<bool> sStartPressed = false; // Start was pressed, which does nothing here
+double sStartShown = -10.0;
 ImVec2 sFocusMark;
 
 enum class Shutter { Ready, Pressed, Open };
@@ -612,11 +615,18 @@ void DrawSigns() {
                             IM_COL32(0, 0, 0, (int)(110 * left))); // dark, like a shutter: no bright flash
     }
     std::string news = PhotoAlbum::News();
+    ImFont* font = OTRGlobals::Instance->fontStandardLargest;
+    if (sStartPressed.exchange(false)) {
+        sStartShown = now;
+    }
+    if (now - sStartShown < 2.5) {
+        news = "Exit photo mode first";
+        font = OTRGlobals::Instance->fontStandardBold;
+    }
     if (sChangingLens) {
         news = std::to_string((int)std::lround(CVarGetFloat(CVAR_PHOTO_LENS, PHOTO_LENS_DEFAULT))) + " mm";
     }
     if (!news.empty()) {
-        ImFont* font = OTRGlobals::Instance->fontStandardLargest;
         const float size = font->FontSize * ImGui::GetIO().FontGlobalScale, pad = size * 0.5f;
         const ImVec2 text = font->CalcTextSizeA(size, FLT_MAX, 0.0f, news.c_str());
         const ImGuiViewport* view = ImGui::GetMainViewport();
@@ -746,6 +756,9 @@ extern "C" s32 PhotoMode_Update(PlayState* play) {
     }
     if (!sOpen) {
         return sClosing > 0 && sClosing-- > 0;
+    }
+    if (CHECK_BTN_ALL(CONTROLLER1(&play->state)->press.button, BTN_START)) {
+        sStartPressed = true;
     }
     RunShutter();
     Pose pose = sPose;

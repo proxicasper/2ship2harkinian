@@ -48,6 +48,7 @@ u8 sMotionBlurStatus;
 #include "2s2h/DeveloperTools/CollisionViewer.h"
 #include "2s2h/ArtistHub/Effects.h"
 #include "2s2h/ArtistHub/PaintedGrass.h"
+#include "2s2h/ArtistHub/Water.h"
 #include "2s2h/ArtistHub/PhotoMode.h"
 #include "2s2h/framebuffer_effects.h"
 #include <string.h>
@@ -1426,6 +1427,7 @@ void Play_DrawMain(PlayState* this) {
                     ArtistHubEffects_BeginWorld(this);
 
                     PaintedGrass_Draw(this);
+                    ArtistHubWater_Begin(this);
 
                     // Artist Hub: cel shading tells rooms apart from characters and objects.
                     gSPSetExtraGeometryMode(POLY_OPA_DISP++, G_EX_SCENERY);
@@ -1436,6 +1438,7 @@ void Play_DrawMain(PlayState* this) {
                         Room_Draw(this, &this->roomCtx.curRoom, roomDrawFlags & 3);
                         Room_Draw(this, &this->roomCtx.prevRoom, roomDrawFlags & 3);
                     }
+                    ArtistHubWater_Draw(this);
 
                     gSPClearExtraGeometryMode(POLY_OPA_DISP++, G_EX_SCENERY);
                     gSPClearExtraGeometryMode(POLY_XLU_DISP++, G_EX_SCENERY);
@@ -1467,6 +1470,7 @@ void Play_DrawMain(PlayState* this) {
 
             if (1) {
                 Actor_DrawAll(this, &this->actorCtx);
+                ArtistHubMist_Draw(this);
             }
 
             if (1) {

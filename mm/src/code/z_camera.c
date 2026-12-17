@@ -287,6 +287,10 @@ f32 Camera_GetFocalActorHeight(Camera* camera) {
 
     if (focalActor == &GET_PLAYER(camera->play)->actor) {
         focalActorHeight = Player_GetHeight((Player*)focalActor);
+        // 2S2H [Artist Hub] The camera keeps as far back from Deku Link as from child Link, instead of close up.
+        if (((Player*)focalActor)->transformation == PLAYER_FORM_DEKU) {
+            focalActorHeight += 44.0f - 36.0f;
+        }
     } else {
         focalActorFocus = Actor_GetFocus(focalActor);
         focalActorHeight = focalActorFocus.pos.y - camera->focalActorPosRot.pos.y;

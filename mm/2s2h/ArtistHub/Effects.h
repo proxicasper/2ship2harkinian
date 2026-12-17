@@ -26,6 +26,9 @@ float ArtistHubEffects_FakeShadows(void);
 // moves in steps.
 void ArtistHubEffects_LightDirection(const LightParams* light, float to[3]);
 
+// The colours of the sky right now, straight up and at the horizon. 0 under a ceiling.
+int ArtistHubEffects_SkyColors(PlayState* play, float zenith[3], float horizon[3]);
+
 #ifdef __cplusplus
 }
 #endif

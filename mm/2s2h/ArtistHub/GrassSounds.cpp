@@ -138,13 +138,15 @@ bool Read(const std::vector<uint8_t>& data, std::vector<PlantSounds>& plants) {
     return true;
 }
 
-// How tall a plant grows there, as GrowGrass sizes them, halfway between the smallest and the largest.
+// How tall a plant grows there, as GrowGrass sizes them, with the middle of its random part.
 float Tall(const Fast::GrassPlant& kind, float where, float height) {
-    return kind.top * (kind.smallest + kind.largest) * 0.5f * (0.6f + 0.4f * where) * (0.25f + 1.5f * height);
+    const float grown = (height + (0.5f - height) * kind.heightVariation) * (0.6f + 0.4f * where);
+    return kind.top * (kind.smallest + (kind.largest - kind.smallest) * grown);
 }
 
-// The plant painted under a spot, or -1, and how tall it grows there.
-int PlantAt(const Vec3f& spot, float& tall) {
+// The plant painted under a spot, or -1, how tall it grows there, and how thickly: how much of it there is seen from
+// the side for the ground it's on, so it's the same for a few big plants as for many small ones.
+int PlantAt(const Vec3f& spot, float& tall, float& thick) {
     constexpr float kAbove = 30.0f; // feet are lifted while walking, and slopes are uneven
     const Fast::GrassField& field = Fast::GetGrassField();
     float best = 0.1f; // paint thinner than this hardly grows anything
@@ -174,6 +176,8 @@ int PlantAt(const Vec3f& spot, float& tall) {
                 plant = cell.plant;
                 tall = Tall(field.plants[cell.plant], where,
                             (r * c[0].height + s * c[1].height + t * c[2].height) / 255.0f);
+                const Fast::GrassPlant& kind = field.plants[cell.plant];
+                thick = kind.density / 10000.0f * where * kind.side * SQ(tall / kind.top);
             }
         }
     }
@@ -278,13 +282,14 @@ extern "C" void GrassSounds_Step(const Vec3f* foot, const Vec3f* projected, f32 
     if (sPlants.empty() || !CVarGetInteger(CVAR_PAINTED_GRASS, 1)) {
         return;
     }
-    float tall = 0.0f;
-    const int index = PlantAt(*foot, tall);
+    float tall = 0.0f, thick = 0.0f;
+    const int index = PlantAt(*foot, tall, thick);
     if (index < 0 || (size_t)index >= sPlants.size() || sPlants[index].brushes.sounds.empty()) {
         return;
     }
     // Nothing below Link's knees, all of it from his waist up (as a child; he is about 45 tall).
-    const float brush = std::clamp((tall - 14.0f) / 10.0f, 0.0f, 1.0f);
+    // Nothing either where only a few plants stand: he walks between them.
+    const float brush = std::clamp((tall - 14.0f) / 10.0f, 0.0f, 1.0f) * std::clamp((thick - 0.05f) / 0.1f, 0.0f, 1.0f);
     if (brush <= 0.0f) {
         return;
     }
