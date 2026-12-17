@@ -1,4 +1,5 @@
 #include "Effects.h"
+#include "GrassSounds.h"
 #include "PaintedGrass.h"
 #include "PhotoMode.h"
 #include "PhotoAlbum.h"
@@ -1708,6 +1709,12 @@ void RegisterEffectsMenu() {
     Slider(path, "Wind Shine", CVAR_GRASS_WIND_SHINE, 0.0f, 1.0f, GRASS_WIND_SHINE_DEFAULT,
            "How much the grass catches the light where a gust bends it. 0: not at all.", CVAR_PAINTED_GRASS,
            "Turn on Painted Grass to change this.");
+    Slider(path, "Tall Grass Volume", CVAR_GRASS_BRUSH_VOLUME, 0.0f, 2.0f, GRASS_BRUSH_VOLUME_DEFAULT,
+           "How loud tall grass brushes against Link. Only for mods that bring their own sounds for it.",
+           CVAR_PAINTED_GRASS, "Turn on Painted Grass to change this.");
+    Slider(path, "Rustle Volume", CVAR_GRASS_RUSTLE_VOLUME, 0.0f, 2.0f, GRASS_RUSTLE_VOLUME_DEFAULT,
+           "How loud the grass rustles in the wind. Only for mods that bring their own sounds for it.",
+           CVAR_PAINTED_GRASS, "Turn on Painted Grass to change this.");
 
     path.column = SECTION_COLUMN_2;
     SectionTitle(path, "Sky");
@@ -1720,6 +1727,11 @@ void RegisterEffectsMenu() {
                                "bright sun and stars at night. Works with any colour preset, or none.");
         })
         .HideInSearch(true);
+
+    SectionTitle(path, "Sound");
+    Checkbox(path, "Varied Footsteps", "gArtistHub.VariedFootsteps",
+             "Each of Link's footsteps sounds slightly higher or lower than the last, so they don't sound the same "
+             "over and over.");
 
     // Colour: the finished look, then photo-editor adjustments grouped like Lightroom's.
     menu->AddSidebarEntry("Artist Hub", "Colour", 3);

@@ -4327,6 +4327,11 @@ void Audio_PlaySfx_AtPosForMetalEffectsWithSyncedFreqAndVolume(Vec3f* pos, u16 s
     u16 metalSfxId = NA_SE_NONE;
 
     sp2C = Audio_SetSyncedSfxFreqAndVolume(freqVolParam);
+    // #region 2S2H [Artist Hub] No two footsteps quite alike: up to 5% higher or lower
+    if (CVarGetInteger("gArtistHub.VariedFootsteps", 0)) {
+        sSfxSyncedFreq *= 0.95f + 0.1f * (((gAudioCtx.audioRandom >> 8) & 0xFF) / 255.0f);
+    }
+    // #endregion
     AudioSfx_PlaySfx(sfxId, pos, 4, &sSfxSyncedFreq, &sSfxSyncedVolume, &gSfxDefaultReverb);
 
     if ((sfxId & 0xF0) == 0xB0) {

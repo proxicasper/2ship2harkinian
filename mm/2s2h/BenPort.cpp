@@ -69,6 +69,7 @@ CrowdControl* CrowdControl::Instance;
 #include "2s2h/ShipInit.hpp"
 #include "2s2h/PresetManager/PresetManager.h"
 #include "2s2h/ArtistHub/TitleFonts.h"
+#include "2s2h/ArtistHub/GrassSounds.h"
 #include "2s2h/ArtistHub/HudButtons.h"
 #include "2s2h/ArtistHub/HudPictures.h"
 #include "2s2h/ArtistHub/HubLog.h"
@@ -857,6 +858,7 @@ void OTRAudio_Thread() {
             AudioMgr_CreateNextAudioBuffer(audio_buffer + i * (num_audio_samples * NUM_AUDIO_CHANNELS),
                                            num_audio_samples);
         }
+        GrassSounds_Mix(audio_buffer, num_audio_samples * AUDIO_FRAMES_PER_UPDATE);
 
         AudioPlayer_Play((u8*)audio_buffer,
                          num_audio_samples * (sizeof(int16_t) * NUM_AUDIO_CHANNELS * AUDIO_FRAMES_PER_UPDATE));

@@ -45,6 +45,7 @@
 #include "objects/object_link_nuts/object_link_nuts.h"
 #include "objects/object_link_child/object_link_child.h"
 
+#include "2s2h/ArtistHub/GrassSounds.h"
 #include "2s2h/ArtistHub/PhotoMode.h"
 #include "2s2h/BenPort.h"
 #include "2s2h/GameInteractor/GameInteractor.h"
@@ -1808,6 +1809,11 @@ void Player_AnimSfx_PlayFloorWalk(Player* this, f32 freqVolumeLerp) {
     if (this->currentMask == PLAYER_MASK_GIANT) {
         sfxId = NA_SE_PL_GIANT_WALK;
     } else {
+        // #region 2S2H [Artist Hub] Tall painted grass brushes against Link
+        if (!(this->actor.bgCheckFlags & BGCHECKFLAG_WATER)) {
+            GrassSounds_Step(&this->actor.world.pos, &this->actor.projectedPos, freqVolumeLerp);
+        }
+        // #endregion
         sfxId = Player_GetFloorSfxByAge(this, NA_SE_PL_WALK_GROUND);
     }
 

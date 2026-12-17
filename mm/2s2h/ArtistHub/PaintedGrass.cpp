@@ -1,5 +1,6 @@
 #include "PaintedGrass.h"
 #include "Effects.h"
+#include "GrassSounds.h"
 #include "PhotoMode.h"
 
 #include <algorithm>
@@ -92,6 +93,7 @@ extern "C" void PaintedGrass_Draw(PlayState* play) {
     if (sScene != play->loadedScene->segment.fileName) {
         sScene = play->loadedScene->segment.fileName;
         LoadFor(sScene.c_str());
+        GrassSounds_Load(sScene.c_str());
     }
     Fast::GrassField& field = Fast::GetGrassField();
     if (field.cells.empty() || !CVarGetInteger(CVAR_PAINTED_GRASS, 1)) {
@@ -120,7 +122,11 @@ extern "C" void PaintedGrass_Draw(PlayState* play) {
     field.windSpeed = std::clamp(CVarGetFloat(CVAR_GRASS_WIND_SPEED, GRASS_WIND_SPEED_DEFAULT), 0.0f, 3.0f);
     field.windShine = std::clamp(CVarGetFloat(CVAR_GRASS_WIND_SHINE, GRASS_WIND_SHINE_DEFAULT), 0.0f, 1.0f);
     field.wind[3] = std::max(CVarGetFloat(CVAR_GRASS_GUST_SIZE, GRASS_GUST_SIZE_DEFAULT), 50.0f);
+    const float eye[3] = { play->view.eye.x, play->view.eye.y, play->view.eye.z };
+    const float at[3] = { play->view.at.x, play->view.at.y, play->view.at.z };
+    GrassSounds_Rustle(eye, at);
     OPEN_DISPS(play->state.gfxCtx);
     gDPSunShadows(POLY_OPA_DISP++, G_SUNSHADOWS_GRASS);
+    gDPSunShadows(POLY_XLU_DISP++, G_SUNSHADOWS_GRASS_GROUND); // everything solid is drawn by then
     CLOSE_DISPS(play->state.gfxCtx);
 }
