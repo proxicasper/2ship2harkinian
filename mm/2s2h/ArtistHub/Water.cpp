@@ -3,6 +3,7 @@
 #include "PaintedGrass.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <map>
@@ -158,6 +159,27 @@ float GroundAt(const CollisionHeader* scene, const std::vector<int>& floors, flo
 
 // Where a pool spills over, the outer corners of its shape hang over the water below. One that does so right beside a
 // rock would stick out past it as a loose triangle in the air: it goes to the rock's side.
+std::array<float, 3> Tucked(const CollisionHeader* scene, const std::array<float, 3>& was, float lowest) {
+    if (was[1] < lowest + 5.0f) {
+        return was; // nothing is below the lowest water
+    }
+    const std::vector<int> floors = FloorsNear(scene, was[0], was[2], 15.0f);
+    if (GroundAt(scene, floors, was[0], was[2], was[1] + 60.0f) >= lowest) {
+        return was;
+    }
+    for (int step = 1; step <= 28; step++) {
+        for (int turn = 0; turn < 32; turn++) {
+            const float angle = turn * (float)M_PI / 16.0f, far = step * 0.5f;
+            const float x = was[0] + cosf(angle) * far, z = was[2] + sinf(angle) * far;
+            if (GroundAt(scene, floors, x, z, was[1] + 60.0f) > was[1]) {
+                SPDLOG_INFO("Water: the corner at {}, {}, {} goes {} into the rock", was[0], was[1], was[2], far);
+                return { x, was[1], z };
+            }
+        }
+    }
+    return was;
+}
+
 void TuckIntoRock(const CollisionHeader* scene, std::vector<std::array<float, 4>>& shape) {
     float lowest = 1e9f;
     for (const auto& corner : shape) {
@@ -166,27 +188,9 @@ void TuckIntoRock(const CollisionHeader* scene, std::vector<std::array<float, 4>
     std::map<std::array<float, 3>, std::array<float, 3>> moved; // the same corner is in several triangles
     for (auto& corner : shape) {
         const std::array<float, 3> was = { corner[0], corner[1], corner[2] };
-        if (was[1] < lowest + 5.0f) {
-            continue; // nothing is below the lowest water
-        }
         const auto [found, added] = moved.insert({ was, was });
-        if (!added) {
-            std::copy(found->second.begin(), found->second.end(), corner.begin());
-            continue;
-        }
-        const std::vector<int> floors = FloorsNear(scene, was[0], was[2], 15.0f);
-        if (GroundAt(scene, floors, was[0], was[2], was[1] + 60.0f) < lowest) {
-            for (int step = 1; step <= 28 && found->second == was; step++) {
-                for (int turn = 0; turn < 32; turn++) {
-                    const float angle = turn * (float)M_PI / 16.0f, far = step * 0.5f;
-                    const float x = was[0] + cosf(angle) * far, z = was[2] + sinf(angle) * far;
-                    if (GroundAt(scene, floors, x, z, was[1] + 60.0f) > was[1]) {
-                        found->second = { x, was[1], z };
-                        SPDLOG_INFO("Water: the corner at {}, {}, {} goes {} into the rock", was[0], was[1], was[2], far);
-                        break;
-                    }
-                }
-            }
+        if (added) {
+            found->second = Tucked(scene, was, lowest);
         }
         std::copy(found->second.begin(), found->second.end(), corner.begin());
     }
@@ -219,19 +223,94 @@ extern "C" void ArtistHubMist_Draw(PlayState* play) {
     CLOSE_DISPS(play->state.gfxCtx);
 }
 
+extern "C" s32 ArtistHubWater_StillSand(PlayState* play, s32 segment) {
+    return segment == 8 && (play->sceneId == SCENE_30GYOSON || play->sceneId == SCENE_31MISAKI) &&
+           CVarGetInteger(CVAR_WATER(""), 0);
+}
+
+extern "C" s32 ArtistHubWater_Dry(PlayState* play, const Vec3f* pos, f32 depth) {
+    const Fast::WaterField& field = Fast::GetWaterField();
+    return CVarGetInteger(CVAR_WATER(""), 0) && field.waves && !field.areas.empty() && depth > 0.0f &&
+           !Fast::WaveCovers(field, pos->x, pos->z, depth);
+}
+
+extern "C" s32 ArtistHubWater_Ring(PlayState* play, const void* of, f32 x, f32 y, f32 z, f32 wide, f32 strong) {
+    Fast::WaterField& field = Fast::GetWaterField();
+    if (!CVarGetInteger(CVAR_WATER(""), 0) || !field.waves || field.areas.empty() || play->view.eye.y < y) {
+        return false;
+    }
+    const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    std::erase_if(field.rings, [now](const auto& ring) { return now - ring.since > 0.3; });
+    for (auto& ring : field.rings) {
+        if (ring.of == of && ring.pos[0] == x && ring.pos[2] == z && wide >= ring.wide[1]) {
+            ring = { of, { x, y, z }, { ring.wide[1], wide }, { ring.strong[1], strong }, now };
+            return true;
+        }
+    }
+    if (field.rings.size() < Fast::WaterField::kRings) {
+        field.rings.push_back({ of, { x, y, z }, { wide, wide }, { 0.0f, strong }, now });
+    }
+    return true;
+}
+
+// Where objects draw the water instead of the room, so it's there only once they are drawn.
+extern "C" s32 ArtistHubWater_FromObjects(PlayState* play) {
+    return play->sceneId == SCENE_21MITURINMAE || play->sceneId == SCENE_GORON_HAKA ||
+           (play->sceneId == SCENE_IKANA && play->roomCtx.curRoom.num == 4); // the cave of the spring
+}
+
+// The game draws see-through things, such as hearts, after the water. Under water they would look as if there were no
+// water over them: they are drawn before it instead, after everything solid so far.
+extern "C" void ArtistHubWater_ActorDrawn(PlayState* play, Actor* actor, Gfx* from) {
+    GraphicsContext* gfxCtx = play->state.gfxCtx;
+    const ptrdiff_t count = gfxCtx->polyXlu.p - from;
+    if (count <= 0 || !CVarGetInteger(CVAR_WATER(""), 0) || actor->category == ACTORCAT_PLAYER ||
+        actor->category == ACTORCAT_BG || actor->category == ACTORCAT_DOOR || actor->id == ACTOR_DM_CHAR01 ||
+        Fast::GetWaterField().areas.empty() || gfxCtx->polyOpa.p + count + 0x400 > (Gfx*)gfxCtx->polyOpa.d) {
+        return;
+    }
+    f32 surface;
+    WaterBox* box;
+    if (!BgCheck_GetWaterSurfaceNoBgId(play, &play->colCtx, actor->world.pos.x, actor->world.pos.z, &surface, &box) ||
+        actor->world.pos.y + 8.0f > surface) {
+        return;
+    }
+    memcpy(gfxCtx->polyOpa.p, from, count * sizeof(Gfx));
+    gfxCtx->polyOpa.p += count;
+    gfxCtx->polyXlu.p = from;
+}
+
 extern "C" void ArtistHubWater_Begin(PlayState* play) {
     Fast::WaterField& field = Fast::GetWaterField();
     const Fast::WaterField standard;
     field.areas.clear();
     Fast::GetMist().clear();
     const CollisionHeader* scene = play->colCtx.colHeader;
-    if (scene == nullptr || scene->waterBoxes == nullptr) {
+    if (scene == nullptr) {
         return;
     }
-    for (int i = 0; i < scene->numWaterBoxes; i++) {
-        const WaterBox& box = scene->waterBoxes[i];
+    const auto add = [&](const WaterBox& box) {
         field.areas.push_back({ (float)box.minPos.x, (float)box.minPos.x + box.xLength, (float)box.minPos.z,
                                 (float)box.minPos.z + box.zLength, (float)box.minPos.y });
+    };
+    // The scene's own first: AddMistOverWater counts on that.
+    for (int i = 0; i < scene->numWaterBoxes && scene->waterBoxes != nullptr; i++) {
+        add(scene->waterBoxes[i]);
+    }
+    // Water that objects bring along, such as the hot spring in the Goron graveyard.
+    const DynaCollisionContext& dyna = play->colCtx.dyna;
+    for (int i = 0; i < BG_ACTOR_MAX; i++) {
+        const BgActor& object = dyna.bgActors[i];
+        if (!(dyna.bgActorFlags[i] & BGACTOR_IN_USE) || (dyna.bgActorFlags[i] & BGACTOR_COLLISION_DISABLED) ||
+            object.colHeader == nullptr || object.colHeader->waterBoxes == nullptr) {
+            continue;
+        }
+        for (int k = 0; k < object.colHeader->numWaterBoxes; k++) {
+            const WaterBox& box = dyna.waterBoxList.boxes[object.waterboxesStartIndex + k];
+            if (!(box.properties & WATERBOX_IS_DISABLED)) {
+                add(box);
+            }
+        }
     }
     if (field.areas.empty()) {
         return;
@@ -242,6 +321,26 @@ extern "C" void ArtistHubWater_Begin(PlayState* play) {
         sShapeScene = sceneName;
         LoadShape(sceneName, field.shape);
         TuckIntoRock(scene, field.shape);
+    }
+    // The same for the game's own water, whose corners are only known once it was drawn.
+    static const CollisionHeader* sTucked = nullptr;
+    if (sTucked != scene) {
+        sTucked = scene;
+        field.tucked.clear();
+        field.unknown.clear();
+    }
+    if (!field.unknown.empty()) {
+        float lowest = 1e9f;
+        for (const Fast::WaterArea& area : field.areas) {
+            lowest = std::min(lowest, area.surface);
+        }
+        for (const auto& corner : field.unknown) {
+            const auto [found, added] = field.tucked.insert({ corner, corner });
+            if (added) {
+                found->second = Tucked(scene, corner, lowest);
+            }
+        }
+        field.unknown.clear();
     }
     field.plain = !CVarGetInteger(CVAR_WATER(""), 0);
     if (field.plain && field.shape.empty()) {
@@ -258,12 +357,27 @@ extern "C" void ArtistHubWater_Begin(PlayState* play) {
     // The floors are looked up once, the water can rise and fall.
     static const CollisionHeader* sScene = nullptr;
     static int sSceneId = -1;
-    static s16 sSurface = 0;
-    if (sScene != scene || sSceneId != play->sceneId || sSurface != scene->waterBoxes[0].minPos.y) {
+    static float sSurface = 0.0f;
+    if (sScene != scene || sSceneId != play->sceneId || sSurface != field.areas[0].surface) {
         sScene = scene;
         sSceneId = play->sceneId;
-        sSurface = scene->waterBoxes[0].minPos.y;
+        sSurface = field.areas[0].surface;
         field.floors.clear();
+        std::vector<std::array<float, 3>> steep;
+        if (play->sceneId == SCENE_30GYOSON || play->sceneId == SCENE_31MISAKI) { // where the sea washes against rocks
+            for (int i = 0; i < scene->numPolygons; i++) {
+                const CollisionPoly& poly = scene->polyList[i];
+                if (poly.normal.y > 0.8f * 0x7FFF) {
+                    continue;
+                }
+                for (const int corner : { COLPOLY_VTX_INDEX(poly.flags_vIA), COLPOLY_VTX_INDEX(poly.flags_vIB),
+                                          COLPOLY_VTX_INDEX(poly.vIC) }) {
+                    const Vec3s& at = scene->vtxList[corner];
+                    steep.push_back({ (float)at.x, (float)at.y, (float)at.z });
+                }
+            }
+        }
+        Fast::FindRocks(field, steep);
         for (int i = 0; i < scene->numPolygons; i++) {
             const CollisionPoly& poly = scene->polyList[i];
             if (poly.normal.y < 0x7F00) {
@@ -295,6 +409,11 @@ extern "C" void ArtistHubWater_Begin(PlayState* play) {
     // Where the palm trees are.
     field.tropical = play->sceneId == SCENE_30GYOSON || play->sceneId == SCENE_31MISAKI;
     field.poison = Poison(play);
+    // The Goron graveyard's hot spring: a beam of light shines on it, and foam would draw a white line around it.
+    field.falls = play->sceneId != SCENE_GORON_HAKA;
+    if (!field.falls) {
+        field.foam = 0.0f;
+    }
     // Only the sea washes up the shore; pools, ponds and rivers lie still at their edges.
     field.waves = field.tropical;
     if (field.plain) {

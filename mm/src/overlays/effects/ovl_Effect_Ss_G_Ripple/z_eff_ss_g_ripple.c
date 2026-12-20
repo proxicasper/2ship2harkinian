@@ -6,6 +6,7 @@
 
 #include "z_eff_ss_g_ripple.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
+#include "2s2h/ArtistHub/Water.h"
 
 #define rWaterBoxNum regs[0]
 #define rRadius regs[1]
@@ -85,6 +86,11 @@ void EffectSsGRipple_DrawRipple(PlayState* play2, EffectSs* this, TexturePtr tex
         yPos = this->pos.y;
     }
 
+    // 2S2H [Artist Hub] Better Water draws it where the waves are: the model is 32 wide from its middle.
+    if (ArtistHubWater_Ring(play, this, this->pos.x, yPos, this->pos.z, radius * 32.0f, this->rPrimColorA / 255.0f)) {
+        goto drawn;
+    }
+
     SkinMatrix_SetTranslate(&mfTrans, this->pos.x, yPos, this->pos.z);
     SkinMatrix_SetScale(&mfScale, radius, radius, radius);
     SkinMatrix_MtxFMtxFMult(&mfTrans, &mfScale, &mfResult);
@@ -102,6 +108,7 @@ void EffectSsGRipple_DrawRipple(PlayState* play2, EffectSs* this, TexturePtr tex
         gSPDisplayList(POLY_XLU_DISP++, this->gfx);
     }
 
+drawn:;
     CLOSE_DISPS(gfxCtx);
 }
 

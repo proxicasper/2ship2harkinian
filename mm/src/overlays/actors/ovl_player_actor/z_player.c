@@ -51,6 +51,7 @@
 #include "2s2h/GameInteractor/GameInteractor.h"
 #include "2s2h/CustomMessage/CustomMessage.h"
 #include <libultraship/bridge/consolevariablebridge.h>
+#include "2s2h/ArtistHub/Water.h"
 
 void Player_Init(Actor* thisx, PlayState* play);
 void Player_Destroy(Actor* thisx, PlayState* play);
@@ -7374,7 +7375,9 @@ s32 func_80837730(PlayState* play, Player* this, f32 arg2, s32 scale) {
         pos.y += 20.0f;
         if (BgCheck_GetWaterSurfaceNoBgIdAlt(play, &play->colCtx, pos.x, pos.z, &pos.y, &waterBox)) {
             sp34 = pos.y - this->bodyPartsPos[PLAYER_BODYPART_LEFT_FOOT].y;
-            if ((sp34 > -2.0f) && (sp34 < 100.0f)) {
+            // 2S2H [Artist Hub] No splash on the sand a wave isn't on
+            if ((sp34 > -2.0f) && (sp34 < 100.0f) &&
+                !ArtistHubWater_Dry(play, &this->actor.world.pos, pos.y - this->actor.world.pos.y)) {
                 EffectSsGSplash_Spawn(play, &pos, NULL, NULL,
                                       (sp3C <= 10.0f) ? EFFSSGSPLASH_TYPE_0 : EFFSSGSPLASH_TYPE_1, scale);
                 return true;
@@ -9239,7 +9242,8 @@ void func_8083BF54(PlayState* play, Player* this) {
         this->unk_AB8 = 0.0f;
     }
 
-    if ((this->stateFlags3 & PLAYER_STATE3_10) && (this->actor.bgCheckFlags & BGCHECKFLAG_WATER)) {
+    if ((this->stateFlags3 & PLAYER_STATE3_10) && (this->actor.bgCheckFlags & BGCHECKFLAG_WATER) &&
+        !ArtistHubWater_Dry(play, &this->actor.world.pos, this->actor.depthInWater)) {
         if (this->actor.depthInWater < 50.0f) {
             f32 temp_fv1_5;
             Vec3f* bodyPartsPos;
@@ -12107,7 +12111,8 @@ void Player_ProcessSceneCollision(PlayState* play, Player* this) {
             return;
         }
 
-        if (this->actor.bgCheckFlags & BGCHECKFLAG_WATER) {
+        if ((this->actor.bgCheckFlags & BGCHECKFLAG_WATER) &&
+            !ArtistHubWater_Dry(play, &this->actor.world.pos, this->actor.depthInWater)) {
             if (this->actor.depthInWater < 50.0f) {
                 if (this->actor.depthInWater < 20.0f) {
                     this->floorSfxOffset = (sPlayerFloorType == FLOOR_TYPE_13) ? NA_SE_PL_WALK_DIRT - SFX_FLAG

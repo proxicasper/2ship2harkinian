@@ -264,7 +264,9 @@ void BgIknvDoukutu_DrawSpringWater(Actor* thisx, PlayState* play) {
 
     gDPSetPrimColor(POLY_XLU_DISP++, 0, 0x80, 255, 255, 255, (s32)(140.0f * opacity));
 
+    gSPSetExtraGeometryMode(POLY_XLU_DISP++, G_EX_WATER); // [Artist Hub] for Better Water
     gSPDisplayList(POLY_XLU_DISP++, gIkanaCaveSpringWaterDL);
+    gSPClearExtraGeometryMode(POLY_XLU_DISP++, G_EX_WATER);
 
     CLOSE_DISPS(play->state.gfxCtx);
 }

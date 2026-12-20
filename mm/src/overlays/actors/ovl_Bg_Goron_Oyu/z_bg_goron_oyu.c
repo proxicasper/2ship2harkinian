@@ -186,7 +186,9 @@ void BgGoronOyu_Draw(Actor* thisx, PlayState* play) {
     AnimatedMat_Draw(play, Lib_SegmentedToVirtual(gGoronGraveyardHotSpringWaterTexAnim));
     MATRIX_FINALIZE_AND_LOAD(POLY_XLU_DISP++, play->state.gfxCtx);
     gSPDisplayList(POLY_XLU_DISP++, &gGoronGraveyardHotSpringWaterEmptyDL);
+    gSPSetExtraGeometryMode(POLY_XLU_DISP++, G_EX_WATER); // [Artist Hub] for Better Water
     gSPDisplayList(POLY_XLU_DISP++, &gGoronGraveyardHotSpringWaterDL);
+    gSPClearExtraGeometryMode(POLY_XLU_DISP++, G_EX_WATER);
 
     CLOSE_DISPS(play->state.gfxCtx);
 }

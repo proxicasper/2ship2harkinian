@@ -3,6 +3,7 @@
 #include "BenPort.h"
 #include "2s2h/BenGui/CosmeticEditor.h"
 #include <string.h>
+#include "2s2h/ArtistHub/Water.h"
 
 s32 sMatAnimStep;
 u32 sMatAnimFlags;
@@ -410,7 +411,17 @@ void AnimatedMat_DrawMain(PlayState* play, AnimatedMaterial* matAnim, f32 alphaR
         do {
             segment = matAnim->segment;
             segmentAbs = ABS_ALT(segment) + 7;
-            matAnimDrawHandlers[matAnim->type](play, segmentAbs, Lib_SegmentedToVirtual(matAnim->params));
+            void* matParams = Lib_SegmentedToVirtual(matAnim->params);
+            // 2S2H [Artist Hub] The sand of the shore without the game's moving shine, as Better Water has its own waves.
+            AnimatedMatTexScrollParams still[2];
+            if (matAnim->type <= 1 && ArtistHubWater_StillSand(play, segmentAbs)) {
+                for (s32 i = 0; i <= matAnim->type; i++) {
+                    still[i] = ((AnimatedMatTexScrollParams*)matParams)[i];
+                    still[i].xStep = still[i].yStep = 0;
+                }
+                matParams = still;
+            }
+            matAnimDrawHandlers[matAnim->type](play, segmentAbs, matParams);
             matAnim++;
         } while (segment >= 0);
     }

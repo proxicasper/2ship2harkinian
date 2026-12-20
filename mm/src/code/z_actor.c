@@ -29,6 +29,7 @@
 #include "2s2h/BenPort.h"
 #include "2s2h/ArtistHub/Effects.h"
 #include "2s2h/ArtistHub/PhotoMode.h"
+#include "2s2h/ArtistHub/Water.h"
 #include "2s2h/ShipUtils.h"
 #include "2s2h/ObjectExtension/ObjectExtension.h"
 #include "2s2h/ObjectExtension/ActorListIndex.h"
@@ -2938,6 +2939,7 @@ void Actor_Draw(PlayState* play, Actor* actor) {
 
     FrameInterpolation_RecordOpenChild(actor, 0);
     OPEN_DISPS(play->state.gfxCtx);
+    Gfx* xluStart = POLY_XLU_DISP;
 
     light = LightContext_NewLights(&play->lightCtx, play->state.gfxCtx);
     if ((actor->flags & ACTOR_FLAG_UCODE_POINT_LIGHT_ENABLED) &&
@@ -3016,6 +3018,7 @@ void Actor_Draw(PlayState* play, Actor* actor) {
     if (actor->shape.shadowDraw != NULL) {
         actor->shape.shadowDraw(actor, light, play);
     }
+    ArtistHubWater_ActorDrawn(play, actor, xluStart);
     actor->isDrawn = true;
 
     CLOSE_DISPS(play->state.gfxCtx);
