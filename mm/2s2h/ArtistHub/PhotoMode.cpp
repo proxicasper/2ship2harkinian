@@ -784,6 +784,10 @@ extern "C" s32 PhotoMode_IsOpen(void) {
     return sOpen;
 }
 
+extern "C" s32 PhotoMode_HidesActor(Actor* actor) {
+    return actor->category == ACTORCAT_ENEMY && CVarGetInteger(CVAR_PHOTO_HIDE_ENEMIES, 0) != 0;
+}
+
 extern "C" f32 PhotoMode_LensReach(void) {
     return sOpen ? std::max(Reach(), 1.0f) : 1.0f;
 }

@@ -555,6 +555,10 @@ void KaleidoScope_HandlePageToggles(PlayState* play, Input* input) {
             Interface_SetAButtonDoAction(play, DO_ACTION_INFO);
         }
         KaleidoScope_SwitchPage(pauseCtx, SWITCH_PAGE_RIGHT);
+        // 2S2H [Artist Hub] With the buttons' own symbols, the cursor goes to the one that was pressed, not across the page
+        if (CVarGetInteger("gArtistHub.Hud.ModernButtons", 0) && CHECK_BTN_ALL(input->press.button, BTN_R)) {
+            pauseCtx->cursorSpecialPos = PAUSE_CURSOR_PAGE_RIGHT;
+        }
         return;
     }
 
@@ -567,6 +571,9 @@ void KaleidoScope_HandlePageToggles(PlayState* play, Input* input) {
             Interface_SetAButtonDoAction(play, DO_ACTION_INFO);
         }
         KaleidoScope_SwitchPage(pauseCtx, SWITCH_PAGE_LEFT);
+        if (CVarGetInteger("gArtistHub.Hud.ModernButtons", 0) && CHECK_BTN_ALL(input->press.button, BTN_Z)) {
+            pauseCtx->cursorSpecialPos = PAUSE_CURSOR_PAGE_LEFT;
+        }
         return;
     }
 

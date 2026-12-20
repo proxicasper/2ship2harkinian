@@ -8,6 +8,7 @@
 #define CVAR_PHOTO_BLUR "gArtistHub.Photo.Blur"
 #define CVAR_PHOTO_SHARP "gArtistHub.Photo.SharpRange"
 #define CVAR_PHOTO_LENS "gArtistHub.Photo.FocalLength"
+#define CVAR_PHOTO_HIDE_ENEMIES "gArtistHub.Photo.HideEnemies"
 #define PHOTO_LENS_MIN 12.0f // millimetres, on a full-frame camera (24 mm high)
 #define PHOTO_LENS_MAX 200.0f
 #define PHOTO_LENS_DEFAULT 20.8f // the game's own 60 degrees
@@ -28,6 +29,9 @@ s32 PhotoMode_IsOpen(void);
 /// How many times nearer than the game's own view the lens makes things look; 1 for wider lenses and outside photo
 /// mode. What's left out or simplified because it's far away has to ask.
 f32 PhotoMode_LensReach(void);
+/// True for enemies while Hide Enemies is on, in or out of photo mode: they stay where they are, but aren't drawn, don't
+/// move or hurt, and can't be targeted. They are back as soon as it's off.
+s32 PhotoMode_HidesActor(Actor* actor);
 
 #ifdef __cplusplus
 }

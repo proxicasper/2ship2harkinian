@@ -1764,8 +1764,8 @@ void RegisterEffectsMenu() {
            "How much of the painted water texture still shows, from the game or from a mod.", CVAR_WATER(""), waterOff);
 
     Slider(path, "Mist", CVAR_WATER("Mist"), 0.0f, 1.0f, 0.5f,
-           "Soft mist that rolls over water underground, over the laundry pool at night and around Great Bay Temple. "
-           "0: none, and the temple has the game's own.",
+           "Soft mist that rolls over water underground, over the laundry pool at night, over Woodfall's poison and "
+           "around Great Bay Temple, and spray under tall waterfalls. 0: none, and the temple has the game's own.",
            CVAR_WATER(""), waterOff);
 
     SectionTitle(path, "Sound");
@@ -2156,6 +2156,12 @@ void RegisterEffectsMenu() {
     // General: what isn't about the picture. Last in the sidebar.
     menu->AddSidebarEntry("Artist Hub", "General", 1);
     path = { "Artist Hub", "General", SECTION_COLUMN_1 };
+    SectionTitle(path, "Enemies");
+    menu->AddWidget(path, "Hide Enemies", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_PHOTO_HIDE_ENEMIES)
+        .Options(CheckboxOptions().Switch().Tooltip(
+            "Enemies disappear and leave you alone while you play, so you can look around and take pictures. They're "
+            "back when you turn it off. Bosses stay. Doors that open once the enemies are beaten stay shut."));
     SectionTitle(path, "Problem Log");
     menu->AddWidget(path, "Keep a Log", WIDGET_CVAR_CHECKBOX)
         .CVar(HubLog::kOn)

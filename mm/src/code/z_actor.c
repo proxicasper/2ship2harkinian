@@ -2783,7 +2783,7 @@ Actor* Actor_UpdateActor(UpdateActor_Params* params) {
                     actor->colorFilterTimer--;
                 }
 
-                if (GameInteractor_ShouldActorUpdate(actor)) {
+                if (!PhotoMode_HidesActor(actor) && GameInteractor_ShouldActorUpdate(actor)) {
                     actor->update(actor, play);
                     GameInteractor_ExecuteOnActorUpdate(actor);
                 }
@@ -3444,7 +3444,8 @@ void Actor_DrawAll(PlayState* play, ActorContext* actorCtx) {
             }
 
             actor->isDrawn = false;
-            if ((actor->init == NULL) && (actor->draw != NULL) && (shipActorFlagsCopy & drawActorFlagsMask)) {
+            if ((actor->init == NULL) && (actor->draw != NULL) && (shipActorFlagsCopy & drawActorFlagsMask) &&
+                !PhotoMode_HidesActor(actor)) {
                 // #endregion
                 if ((actor->flags & ACTOR_FLAG_REACT_TO_LENS) &&
                     ((play->roomCtx.curRoom.lensMode == LENS_MODE_SHOW_ACTORS) ||
@@ -4007,7 +4008,7 @@ void Attention_FindActorInCategory(PlayState* play, ActorContext* actorCtx, Play
     s32 isNearestCameraDriftActor;
 
     for (; actor != NULL; actor = actor->next) {
-        if ((actor->update == NULL) || ((Player*)actor == player)) {
+        if ((actor->update == NULL) || ((Player*)actor == player) || PhotoMode_HidesActor(actor)) {
             continue;
         }
 

@@ -396,6 +396,21 @@ void DmChar01_Update(Actor* thisx, PlayState* play2) {
     }
 }
 
+// [Artist Hub] Better Water only looks for water in rooms, and this isn't part of one.
+static void DmChar01_DrawWater(PlayState* play, u8 seeThrough, Gfx* dList) {
+    OPEN_DISPS(play->state.gfxCtx);
+    if (seeThrough) {
+        gSPSetExtraGeometryMode(POLY_XLU_DISP++, G_EX_WATER);
+        Gfx_DrawDListXlu(play, dList);
+        gSPClearExtraGeometryMode(POLY_XLU_DISP++, G_EX_WATER);
+    } else {
+        gSPSetExtraGeometryMode(POLY_OPA_DISP++, G_EX_WATER);
+        Gfx_DrawDListOpa(play, dList);
+        gSPClearExtraGeometryMode(POLY_OPA_DISP++, G_EX_WATER);
+    }
+    CLOSE_DISPS(play->state.gfxCtx);
+}
+
 void DmChar01_Draw(Actor* thisx, PlayState* play) {
     static f32 D_80AAAAB8 = 0.0f;
     static f32 D_80AAAABC = 0.0f;
@@ -414,14 +429,14 @@ void DmChar01_Draw(Actor* thisx, PlayState* play) {
             switch (this->unk_34C) {
                 case 0:
                     AnimatedMat_Draw(play, Lib_SegmentedToVirtual(gWoodfallSceneryPoisonWaterTexAnim));
-                    Gfx_DrawDListOpa(play, gWoodfallSceneryPoisonWaterDL);
+                    DmChar01_DrawWater(play, false, gWoodfallSceneryPoisonWaterDL);
                     break;
 
                 case 1:
                     if (gSaveContext.sceneLayer == 1) {
                         AnimatedMat_Draw(play, Lib_SegmentedToVirtual(gWoodfallSceneryPurifiedWaterTexAnim));
                         Gfx_DrawDListOpa(play, gWoodfallSceneryFloorDL);
-                        Gfx_DrawDListXlu(play, gWoodfallSceneryPurifiedWaterDL);
+                        DmChar01_DrawWater(play, true, gWoodfallSceneryPurifiedWaterDL);
                         Matrix_Translate(0.0f, 10.0f, 0.0f, MTXMODE_APPLY);
                     }
                     AnimatedMat_Draw(play, Lib_SegmentedToVirtual(gWoodfallSceneryDynamicPoisonWaterTexAnim));
@@ -458,7 +473,7 @@ void DmChar01_Draw(Actor* thisx, PlayState* play) {
                 case 2:
                     AnimatedMat_Draw(play, Lib_SegmentedToVirtual(gWoodfallSceneryPurifiedWaterTexAnim));
                     Gfx_DrawDListOpa(play, gWoodfallSceneryFloorDL);
-                    Gfx_DrawDListXlu(play, gWoodfallSceneryPurifiedWaterDL);
+                    DmChar01_DrawWater(play, true, gWoodfallSceneryPurifiedWaterDL);
                     break;
             }
             break;

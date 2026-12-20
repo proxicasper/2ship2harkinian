@@ -6412,6 +6412,15 @@ s32 Player_ActionHandler_12(Player* this, PlayState* play) {
 
                 yIntersect =
                     BgCheck_EntityRaycastFloor5(&play->colCtx, &poly, &bgId, &this->actor, &this->actor.world.pos);
+                // #region 2S2H [Artist Hub] Reshaped rocks can slope between the wall and the ledge. Link would hang in
+                // the air over that slope: put them where the ledge was found, a little further in.
+                if ((this->actor.world.pos.y - yIntersect) > 20.0f) {
+                    this->actor.world.pos.x -= 9.5f * wallPolyNormalX;
+                    this->actor.world.pos.z -= 9.5f * wallPolyNormalZ;
+                    yIntersect =
+                        BgCheck_EntityRaycastFloor5(&play->colCtx, &poly, &bgId, &this->actor, &this->actor.world.pos);
+                }
+                // #endregion
                 if ((this->actor.world.pos.y - yIntersect) <= 20.0f) {
                     this->actor.world.pos.y = yIntersect;
                     if (bgId != BGCHECK_SCENE) {

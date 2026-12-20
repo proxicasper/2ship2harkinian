@@ -1438,7 +1438,10 @@ void Play_DrawMain(PlayState* this) {
                         Room_Draw(this, &this->roomCtx.curRoom, roomDrawFlags & 3);
                         Room_Draw(this, &this->roomCtx.prevRoom, roomDrawFlags & 3);
                     }
-                    ArtistHubWater_Draw(this);
+                    // Woodfall's water isn't part of the room, but one of the objects.
+                    if (this->sceneId != SCENE_21MITURINMAE) {
+                        ArtistHubWater_Draw(this);
+                    }
 
                     gSPClearExtraGeometryMode(POLY_OPA_DISP++, G_EX_SCENERY);
                     gSPClearExtraGeometryMode(POLY_XLU_DISP++, G_EX_SCENERY);
@@ -1470,6 +1473,9 @@ void Play_DrawMain(PlayState* this) {
 
             if (1) {
                 Actor_DrawAll(this, &this->actorCtx);
+                if (this->sceneId == SCENE_21MITURINMAE) {
+                    ArtistHubWater_Draw(this);
+                }
                 ArtistHubMist_Draw(this);
             }
 
