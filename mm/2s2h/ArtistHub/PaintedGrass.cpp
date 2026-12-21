@@ -85,8 +85,13 @@ void LightLikeScenery(Fast::GrassField& field) {
 
 } // namespace
 
+static std::string sScene; // whose grass is loaded
+
+extern "C" void PaintedGrass_Reload(void) {
+    sScene.clear();
+}
+
 extern "C" void PaintedGrass_Draw(PlayState* play) {
-    static std::string sScene;
     if (play->loadedScene == nullptr || play->loadedScene->segment.fileName == nullptr) {
         return;
     }

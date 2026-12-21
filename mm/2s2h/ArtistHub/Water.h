@@ -12,6 +12,8 @@ extern "C" {
 // Around the drawing of the rooms: finds the water they draw, then lays Better Water over it.
 void ArtistHubWater_Begin(PlayState* play);
 void ArtistHubWater_Draw(PlayState* play);
+// Reads the water drawn in Blender again, as its file has changed.
+void ArtistHubWater_Reload(void);
 s32 ArtistHubWater_FromObjects(PlayState* play);
 // Whether this moving texture is the shine on the sand at the sea, which would show up to the edge, wherever the waves are.
 s32 ArtistHubWater_StillSand(PlayState* play, s32 segment);

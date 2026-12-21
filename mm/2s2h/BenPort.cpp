@@ -74,6 +74,7 @@ CrowdControl* CrowdControl::Instance;
 #include "2s2h/ArtistHub/HudPictures.h"
 #include "2s2h/ArtistHub/HubLog.h"
 #include "2s2h/ArtistHub/VideoRecorder.h"
+#include "2s2h/ArtistHub/LiveReload.h"
 #include "2s2h/ArtistHub/PhotoMode.h"
 #include <fast/Picture.h>
 #include "2s2h/config/ConfigUpdaters.h"
@@ -1289,6 +1290,8 @@ extern "C" void Graph_ProcessGfxCommands(Gfx* commands) {
             audio.cv_from_thread.wait(Lock);
         }
     }
+
+    LiveReload::Update();
 
     bool curAltAssets = CVarGetInteger("gEnhancements.Mods.AlternateAssets", 0);
     if (prevAltAssets != curAltAssets) {

@@ -23,6 +23,8 @@ extern "C" {
 
 // Right before the scenery is drawn: draws the grass a mod has painted for this scene, if any.
 void PaintedGrass_Draw(PlayState* play);
+// Reads the scene's grass again before it's drawn next, as its file has changed.
+void PaintedGrass_Reload(void);
 
 #ifdef __cplusplus
 }

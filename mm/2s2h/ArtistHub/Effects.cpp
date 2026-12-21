@@ -5,6 +5,7 @@
 #include "PhotoMode.h"
 #include "PhotoAlbum.h"
 #include "VideoRecorder.h"
+#include "LiveReload.h"
 #include <cstring>
 
 #include <cmath>
@@ -2300,6 +2301,15 @@ void RegisterEffectsMenu() {
                      .Tooltip("Draws what Link can stand on and bump into, coloured by kind of surface: the ground, "
                               "walls, slopes, ways out and more. See-Through lets you compare it with the models. The "
                               "Collision Viewer under Developer Tools has more choices and the colours."));
+    SectionTitle(path, "Live Reload");
+    menu->AddWidget(path, "Watch My Mods", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_LIVE_RELOAD)
+        .Options(CheckboxOptions().Switch().DefaultValue(true).Tooltip(
+            "Export a mod again while the game runs, and its textures, normal maps, painted grass and water change "
+            "a moment later. For changed models or collision, or a mod that's new, restart the game."));
+    menu->AddWidget(path, "Check Now", WIDGET_BUTTON)
+        .Callback([](WidgetInfo& info) { LiveReload::CheckNow(); })
+        .Options(ButtonOptions().Tooltip("Looks for changed mods once, also while watching is off."));
     SectionTitle(path, "Enemies");
     menu->AddWidget(path, "Hide Enemies", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_PHOTO_HIDE_ENEMIES)

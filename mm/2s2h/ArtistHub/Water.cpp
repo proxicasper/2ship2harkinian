@@ -87,6 +87,8 @@ void AddMistOverWater(PlayState* play, const Fast::WaterField& field) {
     }
 }
 
+bool sShapeChanged = false;
+
 // Where the water is, drawn in Blender (the extension's core/water.py): "WATR", u32 version 1, u32 corner count, then
 // for each corner f32 x, y, z, u8 waves, three bytes unused. Three corners a triangle.
 void LoadShape(const char* scene, std::vector<std::array<float, 4>>& shape) {
@@ -358,7 +360,8 @@ extern "C" void ArtistHubWater_Begin(PlayState* play) {
     static const CollisionHeader* sScene = nullptr;
     static int sSceneId = -1;
     static float sSurface = 0.0f;
-    if (sScene != scene || sSceneId != play->sceneId || sSurface != field.areas[0].surface) {
+    if (sShapeChanged || sScene != scene || sSceneId != play->sceneId || sSurface != field.areas[0].surface) {
+        sShapeChanged = false;
         sScene = scene;
         sSceneId = play->sceneId;
         sSurface = field.areas[0].surface;
@@ -471,4 +474,8 @@ extern "C" void ArtistHubWater_Draw(PlayState* play) {
     OPEN_DISPS(play->state.gfxCtx);
     gDPSunShadows(POLY_XLU_DISP++, G_SUNSHADOWS_WATER);
     CLOSE_DISPS(play->state.gfxCtx);
+}
+
+extern "C" void ArtistHubWater_Reload(void) {
+    sShapeChanged = true;
 }
