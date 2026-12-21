@@ -1716,6 +1716,9 @@ void RegisterEffectsMenu() {
            "How fast the gusts roll across the field and the blades flutter. 0: the wind holds still.", CVAR_PAINTED_GRASS,
            "Turn on Painted Grass to change this.");
 
+    Slider(path, "Looseness", CVAR_GRASS_LOOSE, 0.0f, 1.0f, GRASS_LOOSE_DEFAULT,
+           "How much the small parts of each plant sway by themselves, with the tips trailing behind. 0: every plant "
+           "moves as one stiff piece.", CVAR_PAINTED_GRASS, "Turn on Painted Grass to change this.");
     WholeSlider(path, "Wind Direction", CVAR_GRASS_WIND_DIRECTION, 0, 360, GRASS_WIND_DIRECTION_DEFAULT, "%.0f°",
                 "Which way the wind blows, in degrees around the compass.", CVAR_PAINTED_GRASS,
                 "Turn on Painted Grass to change this.");

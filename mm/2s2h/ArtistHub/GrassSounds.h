@@ -6,7 +6,7 @@
 #define CVAR_GRASS_BRUSH_VOLUME "gArtistHub.GrassBrushVolume"
 #define GRASS_BRUSH_VOLUME_DEFAULT 1.0f
 #define CVAR_GRASS_RUSTLE_VOLUME "gArtistHub.GrassRustleVolume"
-#define GRASS_RUSTLE_VOLUME_DEFAULT 1.0f
+#define GRASS_RUSTLE_VOLUME_DEFAULT 0.91f
 
 #ifdef __cplusplus
 // The sounds for a scene's grass, or none. Right after its grass is loaded.
