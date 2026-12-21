@@ -1,3 +1,5 @@
+#include <cfloat>
+#include <cmath>
 #include "ActorViewer.h"
 #include "2s2h/BenGui/UIWidgets.hpp"
 #include "2s2h/GameInteractor/GameInteractor.h"
@@ -162,7 +164,7 @@ void ActorViewerWindow::DrawElement() {
             toggled = UIWidgets::CVarCheckbox("Actor Name Tags", CVAR_ACTOR_NAME_TAGS("Enabled"),
                                               { { .tooltip = "Adds \"name tags\" above actors for identification" } });
 
-            ImGui::SameLine();
+            UIWidgets::SameLineIfRoom(UIWidgets::ButtonWidth("Display Items"));
 
             UIWidgets::Button("Display Items", { { .tooltip = "Click to add display items on the name tags" } });
 
@@ -209,7 +211,9 @@ void ActorViewerWindow::DrawElement() {
         ImGui::EndChild();
 
         if (ImGui::TreeNode("Select existing Actor")) {
-            if (ImGui::BeginCombo("Actor", comboBoxLabel.c_str())) {
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            UIWidgets::KeepPopupInWindow();
+            if (ImGui::BeginCombo("##Actor", comboBoxLabel.c_str())) {
                 auto list = GetCurrentSceneActors();
                 lastSceneId = gPlayState->sceneId;
 
@@ -239,34 +243,42 @@ void ActorViewerWindow::DrawElement() {
             if (selectedActor != nullptr) {
                 ImGui::BeginGroup();
                 ImGui::Text("ID: %hd", selectedActor->id);
-                ImGui::Text("Description: %s", GetActorDescription(selectedActor->id).c_str());
+                ImGui::TextWrapped("Description: %s", GetActorDescription(selectedActor->id).c_str());
                 ImGui::Text("Category: %s", GetActorCategoryName(selectedActor->category).c_str());
                 ImGui::Text("Params: %hd", selectedActor->params);
                 ImGui::EndGroup();
 
+                // Side by side, or under each other where they don't fit.
+                const float room = ImGui::GetContentRegionAvail().x, gap = ImGui::GetStyle().ItemSpacing.x;
+                const float half = std::floor((room - gap) * 0.5f);
+                const bool beside =
+                    half >= ImGui::CalcTextSize("Continue Updating").x + ImGui::GetStyle().FramePadding.x * 2.0f;
+                const ImVec2 buttonSize(beside ? half : room, 0.0f);
                 ImGui::BeginGroup();
                 if (preventActorDrawHookId) {
-                    if (ImGui::Button("Continue Drawing", ImVec2(ImGui::GetFontSize() * 10, 0))) {
+                    if (ImGui::Button("Continue Drawing", buttonSize)) {
                         GameInteractor::Instance->UnregisterGameHookForPtr<GameInteractor::ShouldActorDraw>(
                             preventActorDrawHookId);
                         preventActorDrawHookId = 0;
                     }
                 } else {
-                    if (ImGui::Button("Stop Drawing", ImVec2(ImGui::GetFontSize() * 10, 0))) {
+                    if (ImGui::Button("Stop Drawing", buttonSize)) {
                         preventActorDrawHookId =
                             GameInteractor::Instance->RegisterGameHookForPtr<GameInteractor::ShouldActorDraw>(
                                 (uintptr_t)selectedActor, [](Actor* _, bool* result) { *result = false; });
                     }
                 }
-                ImGui::SameLine();
+                if (beside) {
+                    ImGui::SameLine();
+                }
                 if (preventActorUpdateHookId) {
-                    if (ImGui::Button("Continue Updating", ImVec2(ImGui::GetFontSize() * 10, 0))) {
+                    if (ImGui::Button("Continue Updating", buttonSize)) {
                         GameInteractor::Instance->UnregisterGameHookForPtr<GameInteractor::ShouldActorUpdate>(
                             preventActorUpdateHookId);
                         preventActorUpdateHookId = 0;
                     }
                 } else {
-                    if (ImGui::Button("Stop Updating", ImVec2(ImGui::GetFontSize() * 10, 0))) {
+                    if (ImGui::Button("Stop Updating", buttonSize)) {
                         preventActorUpdateHookId =
                             GameInteractor::Instance->RegisterGameHookForPtr<GameInteractor::ShouldActorUpdate>(
                                 (uintptr_t)selectedActor, [](Actor* _, bool* result) { *result = false; });
@@ -278,20 +290,12 @@ void ActorViewerWindow::DrawElement() {
 
                 ImGui::BeginGroup();
                 ImGui::Text("Actor Position");
-                ImGui::InputScalar("x", ImGuiDataType_Float, &selectedActor->world.pos.x);
-                ImGui::SameLine();
-                ImGui::InputScalar("y", ImGuiDataType_Float, &selectedActor->world.pos.y);
-                ImGui::SameLine();
-                ImGui::InputScalar("z", ImGuiDataType_Float, &selectedActor->world.pos.z);
+                UIWidgets::NumberRow(ImGuiDataType_Float, { { "x", &selectedActor->world.pos.x }, { "y", &selectedActor->world.pos.y }, { "z", &selectedActor->world.pos.z } });
                 ImGui::EndGroup();
 
                 ImGui::BeginGroup();
                 ImGui::Text("Actor Rotation");
-                ImGui::InputScalar("rx", ImGuiDataType_S16, &selectedActor->world.rot.x);
-                ImGui::SameLine();
-                ImGui::InputScalar("ry", ImGuiDataType_S16, &selectedActor->world.rot.y);
-                ImGui::SameLine();
-                ImGui::InputScalar("rz", ImGuiDataType_S16, &selectedActor->world.rot.z);
+                UIWidgets::NumberRow(ImGuiDataType_S16, { { "rx", &selectedActor->world.rot.x }, { "ry", &selectedActor->world.rot.y }, { "rz", &selectedActor->world.rot.z } });
                 ImGui::EndGroup();
 
                 ImGui::PopItemWidth();
@@ -343,36 +347,29 @@ void ActorViewerWindow::DrawElement() {
         }
 
         if (ImGui::TreeNode("Spawn new Actor")) {
-            ImGui::PushItemWidth(ImGui::GetFontSize() * 10);
             ImU16 one = 1;
 
-            ImGui::Text("%s", GetActorDescription(newActor.id).c_str());
+            ImGui::TextWrapped("%s", GetActorDescription(newActor.id).c_str());
+            ImGui::PushItemWidth(-ImGui::CalcTextSize("Params").x - ImGui::GetStyle().ItemInnerSpacing.x);
             ImGui::InputScalar("ID", ImGuiDataType_S16, &newActor.id, &one);
             ImGui::InputScalar("Params", ImGuiDataType_S16, &newActor.params, &one);
+            ImGui::PopItemWidth();
 
             ImGui::BeginGroup();
             ImGui::Text("New Actor Position");
-            ImGui::InputScalar("x", ImGuiDataType_Float, &newActor.pos.x);
-            ImGui::SameLine();
-            ImGui::InputScalar("y", ImGuiDataType_Float, &newActor.pos.y);
-            ImGui::SameLine();
-            ImGui::InputScalar("z", ImGuiDataType_Float, &newActor.pos.z);
+            UIWidgets::NumberRow(ImGuiDataType_Float, { { "x", &newActor.pos.x }, { "y", &newActor.pos.y }, { "z", &newActor.pos.z } });
             ImGui::EndGroup();
 
             ImGui::BeginGroup();
             ImGui::Text("New Actor Rotation");
-            ImGui::InputScalar("rX", ImGuiDataType_S16, &newActor.rot.x);
-            ImGui::SameLine();
-            ImGui::InputScalar("rY", ImGuiDataType_S16, &newActor.rot.y);
-            ImGui::SameLine();
-            ImGui::InputScalar("rZ", ImGuiDataType_S16, &newActor.rot.z);
+            UIWidgets::NumberRow(ImGuiDataType_S16, { { "rX", &newActor.rot.x }, { "rY", &newActor.rot.y }, { "rZ", &newActor.rot.z } });
             ImGui::EndGroup();
 
             UIWidgets::CVarCheckbox("Disable Object Dependency", "gDeveloperTools.DisableObjectDependency");
             if (ImGui::IsItemHovered()) {
                 ImGui::BeginTooltip();
                 ImGui::TextColored(
-                    ImVec4(1.0f, 1.0f, 0.0f, 1.0f),
+                    UIWidgets::ColorValues.at(UIWidgets::Colors::Yellow),
                     "Warning: This will cause some actors to spawn in places they normally wouldn't,\nplease ensure "
                     "this is disabled before reporting any actor related issues");
                 ImGui::EndTooltip();

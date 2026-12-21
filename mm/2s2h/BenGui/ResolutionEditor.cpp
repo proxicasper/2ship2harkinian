@@ -52,13 +52,20 @@ const uint32_t maxVerticalPixelCount = 4320; // 18x native, or 8K TV resolution
 const unsigned short default_maxIntegerScaleFactor = 6; // Default size of Integer scale factor slider.
 
 enum messageType { MESSAGE_ERROR, MESSAGE_WARNING, MESSAGE_QUESTION, MESSAGE_INFO, MESSAGE_GRAY_75 };
-const ImVec4 messageColor[]{
-    { 0.85f, 0.0f, 0.0f, 1.0f },  // MESSAGE_ERROR
-    { 0.85f, 0.85f, 0.0f, 1.0f }, // MESSAGE_WARNING
-    { 0.0f, 0.85f, 0.85f, 1.0f }, // MESSAGE_QUESTION
-    { 0.0f, 0.85f, 0.55f, 1.0f }, // MESSAGE_INFO
-    { 0.75f, 0.75f, 0.75f, 1.0f } // MESSAGE_GRAY_75
-};
+static ImVec4 MessageColour(messageType type) {
+    switch (type) {
+        case MESSAGE_ERROR:
+            return UIWidgets::ColorValues.at(UIWidgets::Colors::Red);
+        case MESSAGE_WARNING:
+            return UIWidgets::ColorValues.at(UIWidgets::Colors::Yellow);
+        case MESSAGE_QUESTION:
+            return UIWidgets::ColorValues.at(UIWidgets::Colors::Cyan);
+        case MESSAGE_INFO:
+            return UIWidgets::ColorValues.at(UIWidgets::Colors::Green);
+        default:
+            return UIWidgets::ColorValues.at(UIWidgets::Colors::LightGray);
+    }
+}
 static const float enhancementSpacerHeight = 19.0f;
 // Initialise update flags.
 static bool update[3];
@@ -137,7 +144,7 @@ void ResolutionCustomWidget(WidgetInfo& info) {
             }
             UIWidgets::PopStyleInput();
         } else { // Display a notice instead.
-            ImGui::TextColored(messageColor[MESSAGE_QUESTION],
+            ImGui::TextColored(MessageColour(MESSAGE_QUESTION),
                                ICON_FA_QUESTION_CIRCLE " \"Force aspect ratio\" required.");
             // ImGui::Text(" ");
             ImGui::SameLine();
@@ -207,7 +214,7 @@ void ResolutionCustomWidget(WidgetInfo& info) {
             (CVarGetInteger(CVAR_PREFIX_ADVANCED_RESOLUTION ".IntegerScale.NeverExceedBounds", 1) &&
              CVarGetInteger(CVAR_PREFIX_ADVANCED_RESOLUTION ".IntegerScale.Factor", 1) > integerScale_maximumBounds)) {
             ImGui::SameLine();
-            ImGui::TextColored(messageColor[MESSAGE_WARNING], ICON_FA_EXCLAMATION_TRIANGLE " Window exceeded.");
+            ImGui::TextColored(MessageColour(MESSAGE_WARNING), ICON_FA_EXCLAMATION_TRIANGLE " Window exceeded.");
         }
         UIWidgets::CVarCheckbox(
             "Automatically scale image to fit viewport",
@@ -246,7 +253,7 @@ void ResolutionCustomWidget(WidgetInfo& info) {
             // This setting is intentionally not exposed on PC platforms,
             // but may be accidentally activated for varying reasons.
             // Having this button should hopefully prevent support headaches.
-            ImGui::TextColored(messageColor[MESSAGE_QUESTION], ICON_FA_QUESTION_CIRCLE
+            ImGui::TextColored(MessageColour(MESSAGE_QUESTION), ICON_FA_QUESTION_CIRCLE
                                " If the image is stretched and you don't know why, click this.");
             if (ImGui::Button("Click to reenable aspect correction.")) {
                 CVarSetInteger(CVAR_PREFIX_ADVANCED_RESOLUTION ".IgnoreAspectCorrection", 0);
@@ -318,7 +325,7 @@ void ResolutionCustomWidget(WidgetInfo& info) {
             // Display an info message about the scroll bar.
             if (!CVarGetInteger(CVAR_PREFIX_ADVANCED_RESOLUTION ".IntegerScale.NeverExceedBounds", 1) ||
                 CVarGetInteger(CVAR_PREFIX_ADVANCED_RESOLUTION ".IntegerScale.ExceedBoundsBy", 0)) {
-                ImGui::TextColored(messageColor[MESSAGE_INFO],
+                ImGui::TextColored(MessageColour(MESSAGE_INFO),
                                    " " ICON_FA_INFO_CIRCLE
                                    " A scroll bar may become visible if screen bounds are exceeded.");
             } else {

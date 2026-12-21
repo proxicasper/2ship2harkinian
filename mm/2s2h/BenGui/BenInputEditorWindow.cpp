@@ -1,3 +1,4 @@
+#include "2s2h/ArtistHub/ControllerView.h"
 #include "2s2h/ArtistHub/NewBadges.h"
 #include "BenInputEditorWindow.h"
 #include <ship/Context.h>
@@ -169,43 +170,43 @@ void BenInputEditorWindow::DrawAnalogPreview(const char* label, ImVec2 stick, fl
     ImGui::EndChild();
 }
 
-#define CHIP_COLOR_N64_GREY ImVec4(0.4f, 0.4f, 0.4f, 1.0f)
-#define CHIP_COLOR_N64_BLUE ImVec4(0.176f, 0.176f, 0.5f, 1.0f)
-#define CHIP_COLOR_N64_GREEN ImVec4(0.0f, 0.294f, 0.0f, 1.0f)
-#define CHIP_COLOR_N64_YELLOW ImVec4(0.5f, 0.314f, 0.0f, 1.0f)
-#define CHIP_COLOR_N64_RED ImVec4(0.392f, 0.0f, 0.0f, 1.0f)
+#define CHIP_COLOR_OTHER UIWidgets::ColorValues.at(UIWidgets::Colors::Gray)
+#define CHIP_COLOR_A UIWidgets::ColorValues.at(UIWidgets::Colors::Blue)
+#define CHIP_COLOR_B UIWidgets::ColorValues.at(UIWidgets::Colors::Green)
+#define CHIP_COLOR_C UIWidgets::ColorValues.at(UIWidgets::Colors::Yellow)
+#define CHIP_COLOR_START UIWidgets::ColorValues.at(UIWidgets::Colors::Red)
 
-#define BUTTON_COLOR_KEYBOARD_BEIGE ImVec4(0.651f, 0.482f, 0.357f, 0.5f)
-#define BUTTON_COLOR_KEYBOARD_BEIGE_HOVERED ImVec4(0.651f, 0.482f, 0.357f, 1.0f)
+#define BUTTON_COLOR_KEYBOARD ImVec4(0.37f, 0.35f, 0.56f, 1.0f)
+#define BUTTON_COLOR_KEYBOARD_HOVERED ImVec4(0.46f, 0.42f, 0.67f, 1.0f)
 
-#define BUTTON_COLOR_MOUSE_BEIGE ImVec4(0.5f, 0.5f, 0.5f, 0.5f)
-#define BUTTON_COLOR_MOUSE_BEIGE_HOVERED ImVec4(0.5f, 0.5f, 0.5f, 1.0f)
+#define BUTTON_COLOR_MOUSE ImVec4(0.29f, 0.42f, 0.53f, 1.0f)
+#define BUTTON_COLOR_MOUSE_HOVERED ImVec4(0.36f, 0.50f, 0.63f, 1.0f)
 
-#define BUTTON_COLOR_GAMEPAD_BLUE ImVec4(0.0f, 0.255f, 0.976f, 0.5f)
-#define BUTTON_COLOR_GAMEPAD_BLUE_HOVERED ImVec4(0.0f, 0.255f, 0.976f, 1.0f)
+#define BUTTON_COLOR_GAMEPAD_BLUE ImVec4(0.25f, 0.36f, 0.67f, 1.0f)
+#define BUTTON_COLOR_GAMEPAD_BLUE_HOVERED ImVec4(0.29f, 0.42f, 0.73f, 1.0f)
 
-#define BUTTON_COLOR_GAMEPAD_RED ImVec4(0.976f, 0.0f, 0.094f, 0.5f)
-#define BUTTON_COLOR_GAMEPAD_RED_HOVERED ImVec4(0.976f, 0.0f, 0.094f, 1.0f)
+#define BUTTON_COLOR_GAMEPAD_RED ImVec4(0.54f, 0.23f, 0.33f, 1.0f)
+#define BUTTON_COLOR_GAMEPAD_RED_HOVERED ImVec4(0.64f, 0.28f, 0.42f, 1.0f)
 
-#define BUTTON_COLOR_GAMEPAD_ORANGE ImVec4(0.976f, 0.376f, 0.0f, 0.5f)
-#define BUTTON_COLOR_GAMEPAD_ORANGE_HOVERED ImVec4(0.976f, 0.376f, 0.0f, 1.0f)
+#define BUTTON_COLOR_GAMEPAD_ORANGE ImVec4(0.53f, 0.35f, 0.29f, 1.0f)
+#define BUTTON_COLOR_GAMEPAD_ORANGE_HOVERED ImVec4(0.63f, 0.42f, 0.35f, 1.0f)
 
-#define BUTTON_COLOR_GAMEPAD_GREEN ImVec4(0.0f, 0.5f, 0.0f, 0.5f)
-#define BUTTON_COLOR_GAMEPAD_GREEN_HOVERED ImVec4(0.0f, 0.5f, 0.0f, 1.0f)
+#define BUTTON_COLOR_GAMEPAD_GREEN ImVec4(0.18f, 0.42f, 0.38f, 1.0f)
+#define BUTTON_COLOR_GAMEPAD_GREEN_HOVERED ImVec4(0.23f, 0.51f, 0.47f, 1.0f)
 
-#define BUTTON_COLOR_GAMEPAD_PURPLE ImVec4(0.431f, 0.369f, 0.706f, 0.5f)
-#define BUTTON_COLOR_GAMEPAD_PURPLE_HOVERED ImVec4(0.431f, 0.369f, 0.706f, 1.0f)
+#define BUTTON_COLOR_GAMEPAD_PURPLE ImVec4(0.39f, 0.38f, 0.54f, 1.0f)
+#define BUTTON_COLOR_GAMEPAD_PURPLE_HOVERED ImVec4(0.50f, 0.49f, 0.66f, 1.0f)
 
 void BenInputEditorWindow::GetButtonColorsForDeviceType(Ship::PhysicalDeviceType lusIndex, ImVec4& buttonColor,
                                                         ImVec4& buttonHoveredColor) {
     switch (lusIndex) {
         case Ship::PhysicalDeviceType::Keyboard:
-            buttonColor = BUTTON_COLOR_KEYBOARD_BEIGE;
-            buttonHoveredColor = BUTTON_COLOR_KEYBOARD_BEIGE_HOVERED;
+            buttonColor = BUTTON_COLOR_KEYBOARD;
+            buttonHoveredColor = BUTTON_COLOR_KEYBOARD_HOVERED;
             break;
         case Ship::PhysicalDeviceType::Mouse:
-            buttonColor = BUTTON_COLOR_MOUSE_BEIGE;
-            buttonHoveredColor = BUTTON_COLOR_MOUSE_BEIGE_HOVERED;
+            buttonColor = BUTTON_COLOR_MOUSE;
+            buttonHoveredColor = BUTTON_COLOR_MOUSE_HOVERED;
             break;
         case Ship::PhysicalDeviceType::SDLGamepad:
             buttonColor = BUTTON_COLOR_GAMEPAD_BLUE;
@@ -217,12 +218,16 @@ void BenInputEditorWindow::GetButtonColorsForDeviceType(Ship::PhysicalDeviceType
     }
 }
 
-void BenInputEditorWindow::DrawInputChip(const char* buttonName, ImVec4 color = CHIP_COLOR_N64_GREY) {
+void BenInputEditorWindow::DrawInputChip(const char* buttonName, ImVec4 color = CHIP_COLOR_OTHER) {
+    // A label, not a greyed-out button.
+    ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha, 1.0f);
     ImGui::BeginDisabled();
     ImGui::PushStyleColor(ImGuiCol_Button, color);
+    ImGui::PushStyleColor(ImGuiCol_Text, UIWidgets::TextOn(color)); // dark on the bright ones
     ImGui::Button(buttonName, ImVec2(SCALE_IMGUI_SIZE(50.0f), 0));
-    ImGui::PopStyleColor();
+    ImGui::PopStyleColor(2);
     ImGui::EndDisabled();
+    ImGui::PopStyleVar();
 }
 
 void BenInputEditorWindow::DrawButtonLineAddMappingButton(uint8_t port, N64ButtonMask bitmask) {
@@ -252,6 +257,16 @@ void BenInputEditorWindow::DrawButtonLineAddMappingButton(uint8_t port, N64Butto
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
+    }
+}
+
+// A line's mappings go on below, under its first one, when the next has no room.
+static void WrapMapping(float left, const std::string& name, int smallButtons) {
+    const float width = ImGui::CalcTextSize((ICON_FA_GAMEPAD " " + name).c_str()).x + SCALE_IMGUI_SIZE(12.0f) +
+                        smallButtons * SCALE_IMGUI_SIZE(22.0f);
+    if (ImGui::GetCursorPosX() > left + 1.0f && ImGui::GetContentRegionAvail().x < width) {
+        ImGui::NewLine();
+        ImGui::SetCursorPosX(left);
     }
 }
 
@@ -456,7 +471,7 @@ void BenInputEditorWindow::DrawButtonLineEditMappingButton(uint8_t port, N64Butt
 }
 
 void BenInputEditorWindow::DrawButtonLine(const char* buttonName, uint8_t port, N64ButtonMask bitmask,
-                                          ImVec4 color = CHIP_COLOR_N64_GREY) {
+                                          ImVec4 color = CHIP_COLOR_OTHER) {
     ImGui::NewLine();
     ImGui::SameLine(SCALE_IMGUI_SIZE(32.0f));
     if (heldInputs & bitmask) {
@@ -464,9 +479,17 @@ void BenInputEditorWindow::DrawButtonLine(const char* buttonName, uint8_t port, 
     }
     DrawInputChip(buttonName, color);
     ImGui::SameLine(SCALE_IMGUI_SIZE(86.0f));
+    const float left = ImGui::GetCursorPosX();
+    auto button =
+        Ship::Context::GetRawInstance()->GetControlDeck()->GetControllerByPort(port)->GetButton(bitmask);
     for (auto id : mBitmaskToMappingIds[port][bitmask]) {
+        if (auto mapping = button->GetButtonMappingById(id); mapping != nullptr) {
+            const bool axis = std::dynamic_pointer_cast<Ship::SDLAxisDirectionToButtonMapping>(mapping) != nullptr;
+            WrapMapping(left, mapping->GetPhysicalInputName(), axis ? 2 : 1);
+        }
         DrawButtonLineEditMappingButton(port, bitmask, id);
     }
+    WrapMapping(left, "", 0);
     DrawButtonLineAddMappingButton(port, bitmask);
 }
 
@@ -630,22 +653,32 @@ void BenInputEditorWindow::DrawStickDirectionLineEditMappingButton(uint8_t port,
 }
 
 void BenInputEditorWindow::DrawStickDirectionLine(const char* axisDirectionName, uint8_t port, uint8_t stick,
-                                                  Ship::Direction direction, ImVec4 color = CHIP_COLOR_N64_GREY) {
+                                                  Ship::Direction direction, ImVec4 color = CHIP_COLOR_OTHER) {
     ImGui::NewLine();
     ImGui::SameLine();
+    ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha, 1.0f);
     ImGui::BeginDisabled();
     ImGui::PushStyleColor(ImGuiCol_Button, color);
+    ImGui::PushStyleColor(ImGuiCol_Text, UIWidgets::TextOn(color)); // dark on the bright ones
     ImGui::Button(axisDirectionName, ImVec2(SCALE_IMGUI_SIZE(26.0f), 0));
-    ImGui::PopStyleColor();
+    ImGui::PopStyleColor(2);
     ImGui::EndDisabled();
+    ImGui::PopStyleVar();
     ImGui::SameLine(0.0f, SCALE_IMGUI_SIZE(4.0f));
+    const float left = ImGui::GetCursorPosX();
+    auto controller = Ship::Context::GetRawInstance()->GetControlDeck()->GetControllerByPort(port);
+    auto mapped = stick == Ship::LEFT ? controller->GetLeftStick() : controller->GetRightStick();
     for (auto id : mStickDirectionToMappingIds[port][stick][direction]) {
+        if (auto mapping = mapped->GetAxisDirectionMappingById(direction, id); mapping != nullptr) {
+            WrapMapping(left, mapping->GetPhysicalInputName(), 1);
+        }
         DrawStickDirectionLineEditMappingButton(port, stick, direction, id);
     }
+    WrapMapping(left, "", 0);
     DrawStickDirectionLineAddMappingButton(port, stick, direction);
 }
 
-void BenInputEditorWindow::DrawStickSection(uint8_t port, uint8_t stick, ImVec4 color = CHIP_COLOR_N64_GREY) {
+void BenInputEditorWindow::DrawStickSection(uint8_t port, uint8_t stick, ImVec4 color = CHIP_COLOR_OTHER) {
     static int8_t sX, sY;
     std::shared_ptr<Ship::ControllerStick> controllerStick = nullptr;
     if (stick == Ship::LEFT) {
@@ -1371,25 +1404,29 @@ void BenInputEditorWindow::DrawPortTabContents(uint8_t portIndex) {
     UpdateBitmaskToMappingIds(portIndex);
     UpdateStickDirectionToMappingIds(portIndex);
 
-    ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.133f, 0.133f, 0.133f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0.0f, 0.0f, 0.0f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0.0f, 0.0f, 0.0f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_Header, ImGui::GetStyleColorVec4(ImGuiCol_Header));
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImGui::GetStyleColorVec4(ImGuiCol_HeaderHovered));
+    ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImGui::GetStyleColorVec4(ImGuiCol_HeaderActive));
+
+    if (ImGui::CollapsingHeader("Your Controller", NULL, ImGuiTreeNodeFlags_DefaultOpen)) {
+        ControllerView::DrawMappings(portIndex);
+    }
 
     if (ImGui::CollapsingHeader("Buttons", NULL, ImGuiTreeNodeFlags_DefaultOpen)) {
-        DrawButtonLine("A", portIndex, BTN_A, CHIP_COLOR_N64_BLUE);
-        DrawButtonLine("B", portIndex, BTN_B, CHIP_COLOR_N64_GREEN);
-        DrawButtonLine("Start", portIndex, BTN_START, CHIP_COLOR_N64_RED);
+        DrawButtonLine("A", portIndex, BTN_A, CHIP_COLOR_A);
+        DrawButtonLine("B", portIndex, BTN_B, CHIP_COLOR_B);
+        DrawButtonLine("Start", portIndex, BTN_START, CHIP_COLOR_START);
         DrawButtonLine("L", portIndex, BTN_L);
         DrawButtonLine("R", portIndex, BTN_R);
         DrawButtonLine("Z", portIndex, BTN_Z);
         DrawButtonLine(StringHelper::Sprintf("C %s", ICON_FA_ARROW_UP).c_str(), portIndex, BTN_CUP,
-                       CHIP_COLOR_N64_YELLOW);
+                       CHIP_COLOR_C);
         DrawButtonLine(StringHelper::Sprintf("C %s", ICON_FA_ARROW_DOWN).c_str(), portIndex, BTN_CDOWN,
-                       CHIP_COLOR_N64_YELLOW);
+                       CHIP_COLOR_C);
         DrawButtonLine(StringHelper::Sprintf("C %s", ICON_FA_ARROW_LEFT).c_str(), portIndex, BTN_CLEFT,
-                       CHIP_COLOR_N64_YELLOW);
+                       CHIP_COLOR_C);
         DrawButtonLine(StringHelper::Sprintf("C %s", ICON_FA_ARROW_RIGHT).c_str(), portIndex, BTN_CRIGHT,
-                       CHIP_COLOR_N64_YELLOW);
+                       CHIP_COLOR_C);
     }
 
     if (ImGui::CollapsingHeader("D-Pad", NULL, ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -1426,7 +1463,7 @@ void BenInputEditorWindow::DrawPortTabContents(uint8_t portIndex) {
     }
 
     if (ImGui::CollapsingHeader("Additional (\"Right\") Stick")) {
-        DrawStickSection(portIndex, Ship::RIGHT, CHIP_COLOR_N64_YELLOW);
+        DrawStickSection(portIndex, Ship::RIGHT, CHIP_COLOR_C);
     }
 
     if (ImGui::CollapsingHeader("Rumble")) {
@@ -1484,7 +1521,7 @@ void BenInputEditorWindow::DrawPortTabContents(uint8_t portIndex) {
 }
 
 void BenInputEditorWindow::DrawSetDefaultsButton(uint8_t portIndex) {
-    ImGui::SameLine();
+    UIWidgets::SameLineIfRoom(ImGui::CalcTextSize("Set Defaults").x * 2.0f);
     auto popupId = StringHelper::Sprintf("setDefaultsPopup##%d", portIndex);
     if (ImGui::Button(StringHelper::Sprintf("Set Defaults##%d", portIndex).c_str(),
                       ImVec2(ImGui::CalcTextSize("Set Defaults") * 2))) {
@@ -1493,8 +1530,8 @@ void BenInputEditorWindow::DrawSetDefaultsButton(uint8_t portIndex) {
 
     if (ImGui::BeginPopup(popupId.c_str())) {
         bool shouldClose = false;
-        ImGui::PushStyleColor(ImGuiCol_Button, BUTTON_COLOR_KEYBOARD_BEIGE);
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, BUTTON_COLOR_KEYBOARD_BEIGE_HOVERED);
+        ImGui::PushStyleColor(ImGuiCol_Button, BUTTON_COLOR_KEYBOARD);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, BUTTON_COLOR_KEYBOARD_HOVERED);
         if (ImGui::Button(StringHelper::Sprintf("%s Keyboard", ICON_FA_KEYBOARD_O).c_str())) {
             ImGui::OpenPopup("Set Defaults for Keyboard");
         }

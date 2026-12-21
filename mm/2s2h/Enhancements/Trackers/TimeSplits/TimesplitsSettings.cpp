@@ -381,10 +381,9 @@ ImVec2 GetItemImageSizeById(uint32_t itemId) {
 }
 
 void DrawOptions() {
-    if (ImGui::BeginTable("Options", 3)) {
-        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch);
+    const float optionWidth = UIWidgets::CheckboxWidth("Highlight Active Split") + ImGui::GetStyle().CellPadding.x * 2.0f;
+    const int columns = std::clamp((int)(ImGui::GetContentRegionAvail().x / optionWidth), 1, 3);
+    if (ImGui::BeginTable("Options", columns, ImGuiTableFlags_SizingStretchSame)) {
 
         ImGui::TableNextColumn();
         UIWidgets::CVarCheckbox("Enable Time Splits", "gSettings.TimeSplits.Enable",
@@ -456,9 +455,11 @@ void DrawOptions() {
 }
 
 void DrawActionButtons() {
-    if (ImGui::BeginTable("Action Buttons", 2)) {
-        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch);
+    // Two columns, with the save and load buttons side by side in one of them, where their text has room.
+    const float pairWidth = UIWidgets::ButtonWidth("Save Splits") + UIWidgets::ButtonWidth("Load Splits") +
+                            ImGui::GetStyle().ItemSpacing.x + ImGui::GetStyle().CellPadding.x * 2.0f;
+    const int columns = ImGui::GetContentRegionAvail().x >= pairWidth * 2.0f ? 2 : 1;
+    if (ImGui::BeginTable("Action Buttons", columns, ImGuiTableFlags_SizingStretchSame)) {
 
         ImGui::TableNextColumn();
         UIWidgets::InputString("New List", &listInputName,
@@ -493,7 +494,7 @@ void DrawActionButtons() {
 
         ImGui::TableNextColumn();
         if (UIWidgets::Button("Save Splits", {
-                                                 .size = { (ImGui::GetContentRegionAvail().x * 0.5f), 0 },
+                                                 .size = { (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f, 0 },
                                                  .color = UIWidgets::Colors(CVarGetInteger("gSettings.Menu.Theme", 5)),
                                              })) {
             if (savedLists[0] != "Create a List First") {

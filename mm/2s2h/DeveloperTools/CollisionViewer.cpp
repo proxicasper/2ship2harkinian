@@ -41,13 +41,15 @@ static std::vector<Vtx> sphereVtx;
 void CollisionViewerWindow::DrawElement() {
     UIWidgets::CVarCheckbox("Enabled", "gCollisionViewer.Enabled");
 
-    ImGui::SameLine();
+    UIWidgets::SameLineIfRoom(UIWidgets::CheckboxWidth("Apply Shading"));
 
     ImGui::BeginDisabled(CVarGetInteger("gCollisionViewer.Enabled", 0) == 0);
 
     UIWidgets::CVarCheckbox("Apply Shading", "gCollisionViewer.ApplyShading");
 
-    ImGui::SameLine();
+    // As wide as its text, where there's room behind the checkbox; else a row of its own.
+    const float resetWidth = UIWidgets::ButtonWidth("Reset Colors");
+    UIWidgets::SameLineIfRoom(resetWidth);
 
     if (UIWidgets::Button("Reset Colors")) {
         CVarClear("gCollisionViewer.SceneCollisionColor");
@@ -77,32 +79,33 @@ void CollisionViewerWindow::DrawElement() {
 
     UIWidgets::SeparatorText("Colors");
 
-    if (ImGui::BeginTable("table table", 3, ImGuiTableFlags_NoBordersInBody)) {
-        ImGui::TableNextColumn();
-        UIWidgets::CVarColorPicker("Normal", "gCollisionViewer.SceneCollisionColor.Value", { 255, 255, 255, 255 });
-        ImGui::TableNextColumn();
-        UIWidgets::CVarColorPicker("Void", "gCollisionViewer.VoidCollisionColor.Value", { 255, 0, 0, 255 });
-        ImGui::TableNextColumn();
-        UIWidgets::CVarColorPicker("Entrance", "gCollisionViewer.EntranceCollisionColor.Value", { 0, 255, 0, 255 });
-        ImGui::TableNextColumn();
-        UIWidgets::CVarColorPicker("Slope", "gCollisionViewer.SlopeCollisionColor.Value", { 255, 255, 128, 255 });
-        ImGui::TableNextColumn();
-        UIWidgets::CVarColorPicker("Hookshotable", "gCollisionViewer.HookshotCollisionColor.Value",
-                                   { 128, 128, 255, 255 });
-        ImGui::TableNextColumn();
-        UIWidgets::CVarColorPicker("Waterbox", "gCollisionViewer.WaterboxCollisionColor.Value", { 0, 0, 255, 255 });
-        ImGui::TableNextColumn();
-        UIWidgets::CVarColorPicker("OC", "gCollisionViewer.OCollisionColor.Value", { 255, 255, 255, 255 });
-        ImGui::TableNextColumn();
-        UIWidgets::CVarColorPicker("AC", "gCollisionViewer.ACollisionColor.Value", { 0, 0, 255, 255 });
-        ImGui::TableNextColumn();
-        UIWidgets::CVarColorPicker("AT", "gCollisionViewer.ATCollisionColor.Value", { 255, 0, 0, 255 });
-        ImGui::EndTable();
+    // Side by side while they fit, each as wide as its name; the rest go on the next row.
+    struct Swatch {
+        const char* label;
+        const char* cvar;
+        Color_RGBA8 colour;
+    };
+    static const Swatch kSwatches[] = {
+        { "Normal", "gCollisionViewer.SceneCollisionColor.Value", { 255, 255, 255, 255 } },
+        { "Void", "gCollisionViewer.VoidCollisionColor.Value", { 255, 0, 0, 255 } },
+        { "Entrance", "gCollisionViewer.EntranceCollisionColor.Value", { 0, 255, 0, 255 } },
+        { "Slope", "gCollisionViewer.SlopeCollisionColor.Value", { 255, 255, 128, 255 } },
+        { "Hookshotable", "gCollisionViewer.HookshotCollisionColor.Value", { 128, 128, 255, 255 } },
+        { "Waterbox", "gCollisionViewer.WaterboxCollisionColor.Value", { 0, 0, 255, 255 } },
+        { "OC", "gCollisionViewer.OCollisionColor.Value", { 255, 255, 255, 255 } },
+        { "AC", "gCollisionViewer.ACollisionColor.Value", { 0, 0, 255, 255 } },
+        { "AT", "gCollisionViewer.ATCollisionColor.Value", { 255, 0, 0, 255 } },
+        { "Special Surface (Grass/Sand/Etc)", "gCollisionViewer.SpecialSurfaceColor.Value", { 192, 255, 192, 255 } },
+        { "Interactable (Vines/Crawlspace/Etc)", "gCollisionViewer.InteractableColor.Value", { 192, 0, 192, 255 } },
+    };
+    bool first = true;
+    for (const Swatch& swatch : kSwatches) {
+        if (!first) {
+            UIWidgets::SameLineIfRoom(UIWidgets::CheckboxWidth(swatch.label));
+        }
+        first = false;
+        UIWidgets::CVarColorPicker(swatch.label, swatch.cvar, swatch.colour);
     }
-    UIWidgets::CVarColorPicker("Special Surface (Grass/Sand/Etc)", "gCollisionViewer.SpecialSurfaceColor.Value",
-                               { 192, 255, 192, 255 });
-    UIWidgets::CVarColorPicker("Interactable (Vines/Crawlspace/Etc)", "gCollisionViewer.InteractableColor.Value",
-                               { 192, 0, 192, 255 });
 
     ImGui::EndDisabled();
 }

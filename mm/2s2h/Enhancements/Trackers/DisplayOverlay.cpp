@@ -1,5 +1,6 @@
 
 #include "DisplayOverlay.h"
+#include "2s2h/BenGui/UIWidgets.hpp"
 #include <spdlog/fmt/fmt.h>
 #include <libultraship/bridge/consolevariablebridge.h>
 #include <ship/Context.h>
@@ -100,7 +101,7 @@ void DisplayOverlayWindow::Draw() {
             default:
                 break;
         }
-        DrawInGameTimer(timeToDisplay / 100, ImVec4(0, 1, 0, 1));
+        DrawInGameTimer(timeToDisplay / 100, UIWidgets::ColorValues.at(UIWidgets::Colors::Green));
     }
 
     ImGui::End();

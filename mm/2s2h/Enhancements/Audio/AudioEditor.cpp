@@ -414,7 +414,7 @@ void Draw_SfxTab(const std::string& tabId, SeqType type) {
             ReplayCurrentBGM();
         }
     }
-    ImGui::SameLine();
+    UIWidgets::SameLineIfRoom(UIWidgets::ButtonWidth("Randomize All"));
     if (ImGui::Button(randomizeAllButton.c_str())) {
         auto currentBGM = AudioSeq_GetActiveSeqId(SEQ_PLAYER_BGM_MAIN);
         auto prevReplacement = AudioCollection::Instance->GetReplacementSequence(currentBGM);
@@ -425,7 +425,7 @@ void Draw_SfxTab(const std::string& tabId, SeqType type) {
             ReplayCurrentBGM();
         }
     }
-    ImGui::SameLine();
+    UIWidgets::SameLineIfRoom(UIWidgets::ButtonWidth("Lock All"));
     if (ImGui::Button(lockAllButton.c_str())) {
         auto currentBGM = AudioSeq_GetActiveSeqId(SEQ_PLAYER_BGM_MAIN);
         auto prevReplacement = AudioCollection::Instance->GetReplacementSequence(currentBGM);
@@ -436,7 +436,7 @@ void Draw_SfxTab(const std::string& tabId, SeqType type) {
             ReplayCurrentBGM();
         }
     }
-    ImGui::SameLine();
+    UIWidgets::SameLineIfRoom(UIWidgets::ButtonWidth("Unlock All"));
     if (ImGui::Button(unlockAllButton.c_str())) {
         auto currentBGM = AudioSeq_GetActiveSeqId(SEQ_PLAYER_BGM_MAIN);
         auto prevReplacement = AudioCollection::Instance->GetReplacementSequence(currentBGM);
@@ -606,28 +606,33 @@ const char* GetSequenceTypeName(SeqType type) {
     }
 }
 
+// Deep enough for the light text on it.
+static ImVec4 Chip(UIWidgets::Colors colour) {
+    return UIWidgets::DeepenForLightText(UIWidgets::ColorValues.at(colour));
+}
+
 ImVec4 GetSequenceTypeColor(SeqType type) {
     switch (type) {
         case SEQ_BGM_WORLD:
-            return ImVec4(0.0f, 0.2f, 0.0f, 1.0f);
+            return Chip(UIWidgets::Colors::Green);
         case SEQ_BGM_EVENT:
-            return ImVec4(0.3f, 0.0f, 0.15f, 1.0f);
+            return Chip(UIWidgets::Colors::Pink);
         case SEQ_BGM_BATTLE:
-            return ImVec4(0.2f, 0.07f, 0.0f, 1.0f);
+            return Chip(UIWidgets::Colors::Red);
         case SEQ_OCARINA:
-            return ImVec4(0.0f, 0.0f, 0.4f, 1.0f);
+            return Chip(UIWidgets::Colors::Blue);
         case SEQ_FANFARE:
-            return ImVec4(0.3f, 0.0f, 0.3f, 1.0f);
+            return Chip(UIWidgets::Colors::Violet);
         case SEQ_SFX:
-            return ImVec4(0.4f, 0.33f, 0.0f, 1.0f);
+            return Chip(UIWidgets::Colors::Yellow);
         case SEQ_VOICE:
-            return ImVec4(0.3f, 0.42f, 0.09f, 1.0f);
+            return Chip(UIWidgets::Colors::Lime);
         case SEQ_INSTRUMENT:
-            return ImVec4(0.0f, 0.25f, 0.5f, 1.0f);
+            return Chip(UIWidgets::Colors::Cyan);
         case SEQ_BGM_CUSTOM:
-            return ImVec4(0.9f, 0.0f, 0.9f, 1.0f);
+            return Chip(UIWidgets::Colors::Orange);
         default:
-            return ImVec4(1.0f, 0.0f, 0.0f, 1.0f);
+            return Chip(UIWidgets::Colors::Gray);
     }
 }
 
@@ -658,7 +663,11 @@ void AudioEditor::InitElement() {
 void AudioEditor::DrawElement() {
     AudioCollection::Instance->InitializeShufflePool();
 
-    ImGui::BeginTable("##TopButtons", 4, ImGuiTableFlags_SizingStretchSame);
+    // Four in a row, two rows of two, or one above the other: whatever the longest one has room for.
+    const float topButton = ImGui::CalcTextSize("Randomize All Groups").x +
+                            2.0f * (UIWidgets::ButtonOptions().padding.x + ImGui::GetStyle().CellPadding.x);
+    const int fit = (int)(ImGui::GetContentRegionAvail().x / topButton);
+    ImGui::BeginTable("##TopButtons", fit >= 4 ? 4 : fit >= 2 ? 2 : 1, ImGuiTableFlags_SizingStretchSame);
     ImGui::TableNextColumn();
     UIWidgets::PushStyleButton(THEME_COLOR);
     if (ImGui::Button("Randomize All Groups", ImVec2(-FLT_MIN, 0))) {

@@ -285,14 +285,16 @@ bool editing = false;
 
 void ModMenuWindow::DrawElement() {
     BenGui::mBenMenu->MenuDrawItem(enableModsWidget, 200, THEME_COLOR);
-    ImGui::SameLine();
+    UIWidgets::SameLineIfRoom(200.0f);
     BenGui::mBenMenu->MenuDrawItem(tabHotkeyWidget, 200, THEME_COLOR);
 
+    ImGui::PushTextWrapPos(0.0f);
     ImGui::TextColored(
         UIWidgets::ColorValues.at(UIWidgets::Colors::Yellow),
         "Mods are currently not reloaded at runtime. Close and re-open 2Ship for the changes to take effect.\n"
         "Drag ordering for the enabled list is available.\nMod priority is top to bottom. They override mods listed "
         "below them.");
+    ImGui::PopTextWrapPos();
 
     // if (UIWidgets::Button(
     //         "Update", UIWidgets::ButtonOptions({ { .disabled = editing, .disabledTooltip = "Currently editing..." }

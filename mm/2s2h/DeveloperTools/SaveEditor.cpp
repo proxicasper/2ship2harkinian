@@ -460,13 +460,15 @@ void DrawGeneralTab() {
     };
     float availWidth = ImGui::GetContentRegionAvail().x;
     float spacing = ImGui::GetStyle().ItemSpacing.x;
-    float buttonWidth = (availWidth - (3 * spacing)) / 4;
+    // Four in a row, or two rows of two.
+    const size_t perRow = (availWidth - 3 * spacing) / 4 >= UIWidgets::ButtonWidth("+15m") ? 4 : 2;
+    float buttonWidth = (availWidth - ((perRow - 1) * spacing)) / perRow;
     for (size_t i = 0; i < timeSkipAmounts.size(); i++) {
         const auto& skip = timeSkipAmounts.at(i);
         if (UIWidgets::Button(skip.second, { .size = ImVec2(buttonWidth, 0), .color = UIWidgets::Colors::LightBlue })) {
             UpdateGameTime(CURRENT_TIME + CLOCK_TIME(0, skip.first));
         }
-        if (i < timeSkipAmounts.size() - 1) {
+        if (i % perRow < perRow - 1) {
             ImGui::SameLine();
         }
     }
@@ -565,7 +567,7 @@ void DrawGeneralTab() {
             gSaveContext.save.saveInfo.inventory.defenseHearts = 0;
         }
     }
-    UIWidgets::PushStyleSlider(UIWidgets::Colors::DarkRed);
+    UIWidgets::PushStyleSlider(UIWidgets::Colors::Red);
     int16_t heartCount = (int16_t)gSaveContext.save.saveInfo.playerData.healthCapacity / 16;
     if (ImGui::SliderScalar("##heartCountSlider", ImGuiDataType_U16, &heartCount, &HEART_COUNT_MIN, &HEART_COUNT_MAX,
                             "Max Hearts: %d")) {
@@ -580,7 +582,7 @@ void DrawGeneralTab() {
 
     // Card 5: Magic
     UIWidgets::BeginCard("magicCard");
-    if (UIWidgets::Button("Max Magic", { .size = UIWidgets::Sizes::Inline, .color = UIWidgets::Colors::DarkGreen })) {
+    if (UIWidgets::Button("Max Magic", { .size = UIWidgets::Sizes::Inline, .color = UIWidgets::Colors::Lime })) {
         gSaveContext.magicCapacity = gSaveContext.save.saveInfo.playerData.magic = MAGIC_DOUBLE_METER;
         gSaveContext.save.saveInfo.playerData.magicLevel = 2;
         gSaveContext.save.saveInfo.playerData.isMagicAcquired = true;
@@ -596,7 +598,7 @@ void DrawGeneralTab() {
         gSaveContext.save.saveInfo.playerData.isDoubleMagicAcquired = false;
     }
     bool spinAttack = CHECK_WEEKEVENTREG(WEEKEVENTREG_RECEIVED_GREAT_SPIN_ATTACK);
-    if (UIWidgets::Checkbox("Spin Lv2", &spinAttack, { .color = UIWidgets::Colors::DarkGreen })) {
+    if (UIWidgets::Checkbox("Spin Lv2", &spinAttack, { .color = UIWidgets::Colors::Lime })) {
         if (spinAttack) {
             SET_WEEKEVENTREG(WEEKEVENTREG_RECEIVED_GREAT_SPIN_ATTACK);
         } else {
@@ -605,14 +607,14 @@ void DrawGeneralTab() {
     }
     ImGui::SameLine();
     bool drankChateau = CHECK_WEEKEVENTREG(WEEKEVENTREG_DRANK_CHATEAU_ROMANI);
-    if (UIWidgets::Checkbox("Drank Chateau", &drankChateau, { .color = UIWidgets::Colors::DarkGreen })) {
+    if (UIWidgets::Checkbox("Drank Chateau", &drankChateau, { .color = UIWidgets::Colors::Lime })) {
         if (drankChateau) {
             SET_WEEKEVENTREG(WEEKEVENTREG_DRANK_CHATEAU_ROMANI);
         } else {
             CLEAR_WEEKEVENTREG(WEEKEVENTREG_DRANK_CHATEAU_ROMANI);
         }
     }
-    UIWidgets::PushStyleSlider(UIWidgets::Colors::DarkGreen);
+    UIWidgets::PushStyleSlider(UIWidgets::Colors::Lime);
     if (ImGui::SliderScalar("##magicLevelSlider", ImGuiDataType_S8, &gSaveContext.save.saveInfo.playerData.magicLevel,
                             &S8_ZERO, &MAGIC_LEVEL_MAX,
                             MAGIC_LEVEL_NAMES[gSaveContext.save.saveInfo.playerData.magicLevel])) {
@@ -1507,7 +1509,7 @@ void GetPlayerForm(uint32_t form) {
             break;
         case PLAYER_FORM_GORON:
             curForm = "Goron";
-            formColor = UIWidgets::Colors::Brown;
+            formColor = UIWidgets::Colors::Yellow;
             formObject = OBJECT_LINK_GORON;
             break;
         case PLAYER_FORM_ZORA:
@@ -1517,7 +1519,7 @@ void GetPlayerForm(uint32_t form) {
             break;
         case PLAYER_FORM_DEKU:
             curForm = "Deku";
-            formColor = UIWidgets::Colors::DarkGreen;
+            formColor = UIWidgets::Colors::Lime;
             formObject = OBJECT_LINK_NUTS;
             break;
         case PLAYER_FORM_HUMAN:
@@ -1569,6 +1571,13 @@ void ClearAllEquippedItems() {
     }
 }
 
+// As many letters wide as asked, or less if the name behind it needs the room.
+static float FieldWidth(const char* label, float letters) {
+    const float room =
+        ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(label).x - ImGui::GetStyle().ItemInnerSpacing.x;
+    return std::max(std::min(ImGui::GetFontSize() * letters, room), ImGui::GetFontSize() * 4.0f);
+}
+
 void DrawPlayerTab() {
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1.0f, 1.0f, 1.0f, 0.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 3.0f);
@@ -1583,7 +1592,7 @@ void DrawPlayerTab() {
         UIWidgets::BeginCard("playerSpeed");
         ImGui::Text("Link's Speed");
         UIWidgets::PushStyleCombobox(formColor);
-        ImGui::PushItemWidth(ImGui::GetFontSize() * 6);
+        ImGui::PushItemWidth(FieldWidth("Invincibility Timer", 6.0f));
         ImGui::InputScalar("XZ Speed", ImGuiDataType_Float, &player->speedXZ);
         ImGui::InputScalar("Y Velocity", ImGuiDataType_Float, &player->actor.velocity.y);
         ImGui::InputScalar("Ledge Height", ImGuiDataType_Float, &player->yDistToLedge);
@@ -1599,17 +1608,13 @@ void DrawPlayerTab() {
         ImGui::Text("Position:");
         UIWidgets::PushStyleCombobox(formColor);
         ImGui::PushItemWidth(ImGui::GetFontSize() * 6);
-        ImGui::InputScalar("X Pos", ImGuiDataType_Float, &player->actor.world.pos.x);
-        ImGui::SameLine();
-        ImGui::InputScalar("Y Pos", ImGuiDataType_Float, &player->actor.world.pos.y);
-        ImGui::SameLine();
-        ImGui::InputScalar("Z Pos", ImGuiDataType_Float, &player->actor.world.pos.z);
+        UIWidgets::NumberRow(ImGuiDataType_Float, { { "X##Pos", &player->actor.world.pos.x },
+                                      { "Y##Pos", &player->actor.world.pos.y },
+                                      { "Z##Pos", &player->actor.world.pos.z } });
         ImGui::Text("Rotation:");
-        ImGui::InputScalar("X Rot", ImGuiDataType_S16, &player->actor.world.rot.x);
-        ImGui::SameLine();
-        ImGui::InputScalar("Y Rot", ImGuiDataType_S16, &player->actor.world.rot.y);
-        ImGui::SameLine();
-        ImGui::InputScalar("Z Rot", ImGuiDataType_S16, &player->actor.world.rot.z);
+        UIWidgets::NumberRow(ImGuiDataType_S16, { { "X##Rot", &player->actor.world.rot.x },
+                                      { "Y##Rot", &player->actor.world.rot.y },
+                                      { "Z##Rot", &player->actor.world.rot.z } });
         ImGui::PopItemWidth();
         UIWidgets::PopStyleCombobox();
         UIWidgets::EndCard();
@@ -1618,8 +1623,10 @@ void DrawPlayerTab() {
         ImGui::Text("Change Link's Current Form");
         for (int i = PLAYER_FORM_FIERCE_DEITY; i <= PLAYER_FORM_HUMAN; i++) {
             GetPlayerForm(i);
-            UIWidgets::PushStyleButton(formColor);
-            if (ImGui::Button(curForm)) {
+            if (i != PLAYER_FORM_FIERCE_DEITY) {
+                UIWidgets::SameLineIfRoom(UIWidgets::ButtonWidth(curForm));
+            }
+            if (UIWidgets::Button(curForm, { .size = UIWidgets::Sizes::Inline, .color = formColor })) {
                 s16 objectId = formObject;
                 if (i != PLAYER_FORM_HUMAN) {
                     gSaveContext.save.equippedMask = PLAYER_MASK_FIERCE_DEITY + i;
@@ -1641,10 +1648,6 @@ void DrawPlayerTab() {
                 R_TRANS_FADE_FLASH_ALPHA_STEP = -1;
                 Player_PlaySfx(GET_PLAYER(gPlayState), NA_SE_SY_TRANSFORM_MASK_FLASH);
             }
-            UIWidgets::PopStyleButton();
-            if (i != PLAYER_FORM_HUMAN) {
-                ImGui::SameLine();
-            }
         }
 
         ImGui::Separator();
@@ -1656,7 +1659,7 @@ void DrawPlayerTab() {
             static int currentShield = 0;
 
             UIWidgets::PushStyleCombobox(UIWidgets::Colors::Green);
-            ImGui::PushItemWidth(ImGui::GetFontSize() * 15);
+            ImGui::PushItemWidth(FieldWidth("Equipped Shield", 15.0f));
             if (ImGui::BeginCombo("Equipped Sword", weaponCombo[currentWeapon])) {
                 for (int i = EQUIP_VALUE_SWORD_KOKIRI; i <= EQUIP_VALUE_SWORD_GILDED; i++) {
                     const bool isSelected = (currentWeapon == i);
@@ -1704,11 +1707,15 @@ void DrawPlayerTab() {
         UIWidgets::BeginCard("currentItems");
         ImGui::Text("Current Items");
 
-        // Two-column layout
-        ImGui::Columns(2, nullptr, false);
+        // Two columns, if the longest name has room in half the card.
+        const float itemWidth = ImGui::GetFontSize() * 2.0f + 20.0f + // three digits and the space around them
+                                (ImGui::GetFontSize() + 16.0f + ImGui::GetStyle().ItemInnerSpacing.x) * 2.0f;
+        const float itemRoom = itemWidth + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize("D-Pad Right").x;
+        ImGui::Columns(ImGui::GetContentRegionAvail().x >= itemRoom * 2.0f + ImGui::GetStyle().ItemSpacing.x * 3.0f ? 2 : 1,
+                       nullptr, false);
 
         // Left column: C-buttons
-        ImGui::PushItemWidth(ImGui::GetFontSize() * 6);
+        ImGui::PushItemWidth(itemWidth);
         UIWidgets::PushStyleInput();
         static u8 one = 1;
         ImGui::InputScalar("B Button", ImGuiDataType_U8, &CUR_FORM_EQUIP(0), &one, NULL);
@@ -1720,7 +1727,7 @@ void DrawPlayerTab() {
 
         // Right column: D-pad
         ImGui::NextColumn();
-        ImGui::PushItemWidth(ImGui::GetFontSize() * 6);
+        ImGui::PushItemWidth(itemWidth);
         UIWidgets::PushStyleInput();
         ImGui::InputScalar("D-Pad Right", ImGuiDataType_U8, &DPAD_GET_CUR_FORM_BTN_ITEM(EQUIP_SLOT_D_RIGHT), &one,
                            NULL);
@@ -1748,7 +1755,8 @@ void DrawPlayerTab() {
         if (ImGui::BeginTable("stateTable", 4)) {
             GetPlayerForm(GET_PLAYER_FORM);
             ImGui::PushStyleVar(ImGuiTableColumnFlags_WidthFixed, 15.0f);
-            ImGui::PushStyleColor(ImGuiCol_TableHeaderBg, formColor);
+            ImGui::PushStyleColor(ImGuiCol_TableHeaderBg,
+                                  UIWidgets::DeepenForLightText(UIWidgets::ColorValues.at(formColor)));
             ImGui::TableSetupColumn("State 1");
             ImGui::TableSetupColumn("State 2");
             ImGui::TableSetupColumn("State 3");
@@ -1834,6 +1842,28 @@ const char* flagEditorSections[] = { "currentSceneFlags", "weekEventReg",  "even
                                      "scenesVisible",     "owlActivation", "permanentSceneFlags",
                                      "cycleSceneFlags",   "randoInf",      "collectedHearts" };
 
+// The space for a group's name and its buttons: the longest name, so all the buttons line up.
+static float FlagNameWidth() {
+    return ImGui::CalcTextSize("collectible[0]").x + ImGui::GetFontSize() * 0.5f;
+}
+
+static void FlagGroupName(const char* name) {
+    ImGui::Text("%s", name);
+    ImGui::SameLine(FlagNameWidth()); // from the start of the group
+}
+
+// The next group goes beside the last one if it fits, and under it if it doesn't.
+static void NextFlagGroup() {
+    const float gap = ImGui::GetFontSize();
+    const float width = std::max(FlagNameWidth() + UIWidgets::ButtonWidth("All") + UIWidgets::ButtonWidth("Clear"),
+                                 (ImGui::GetFontSize() + 12.0f) * 8.0f) +
+                        ImGui::GetStyle().ItemSpacing.x * 8.0f;
+    const float right = ImGui::GetItemRectMax().x;
+    if (right + gap + width <= ImGui::GetWindowPos().x + ImGui::GetContentRegionMax().x) {
+        ImGui::SameLine(0, gap);
+    }
+}
+
 void DrawFlagsTab() {
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 3.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 8.0f));
@@ -1881,8 +1911,7 @@ void DrawFlagsTab() {
 
             ImGui::BeginGroup();
             ImGui::AlignTextToFramePadding();
-            ImGui::Text("switches[0]");
-            ImGui::SameLine(110);
+            FlagGroupName("switches[0]");
             if (UIWidgets::Button("All##switches0",
                                   { .size = UIWidgets::Sizes::Inline, .color = UIWidgets::Colors::Gray })) {
                 gPlayState->actorCtx.sceneFlags.switches[0] = UINT32_MAX;
@@ -1894,11 +1923,10 @@ void DrawFlagsTab() {
             }
             UIWidgets::DrawFlagArray32("##switches0", gPlayState->actorCtx.sceneFlags.switches[0]);
             ImGui::EndGroup();
-            ImGui::SameLine(0, 10.0f);
+            NextFlagGroup();
             ImGui::BeginGroup();
             ImGui::AlignTextToFramePadding();
-            ImGui::Text("switches[1]");
-            ImGui::SameLine(110);
+            FlagGroupName("switches[1]");
             if (UIWidgets::Button("All##switches1",
                                   { .size = UIWidgets::Sizes::Inline, .color = UIWidgets::Colors::Gray })) {
                 gPlayState->actorCtx.sceneFlags.switches[1] = UINT32_MAX;
@@ -1912,8 +1940,7 @@ void DrawFlagsTab() {
             ImGui::EndGroup();
             ImGui::BeginGroup();
             ImGui::AlignTextToFramePadding();
-            ImGui::Text("switches[2]");
-            ImGui::SameLine(110);
+            FlagGroupName("switches[2]");
             if (UIWidgets::Button("All##switches2",
                                   { .size = UIWidgets::Sizes::Inline, .color = UIWidgets::Colors::Gray })) {
                 gPlayState->actorCtx.sceneFlags.switches[2] = UINT32_MAX;
@@ -1925,11 +1952,10 @@ void DrawFlagsTab() {
             }
             UIWidgets::DrawFlagArray32("##switches2", gPlayState->actorCtx.sceneFlags.switches[2]);
             ImGui::EndGroup();
-            ImGui::SameLine(0, 10.0f);
+            NextFlagGroup();
             ImGui::BeginGroup();
             ImGui::AlignTextToFramePadding();
-            ImGui::Text("switches[3]");
-            ImGui::SameLine(110);
+            FlagGroupName("switches[3]");
             if (UIWidgets::Button("All##switches3",
                                   { .size = UIWidgets::Sizes::Inline, .color = UIWidgets::Colors::Gray })) {
                 gPlayState->actorCtx.sceneFlags.switches[3] = UINT32_MAX;
@@ -1943,8 +1969,7 @@ void DrawFlagsTab() {
             ImGui::EndGroup();
             ImGui::BeginGroup();
             ImGui::AlignTextToFramePadding();
-            ImGui::Text("chest");
-            ImGui::SameLine(110);
+            FlagGroupName("chest");
             if (UIWidgets::Button("All##chest",
                                   { .size = UIWidgets::Sizes::Inline, .color = UIWidgets::Colors::Gray })) {
                 gPlayState->actorCtx.sceneFlags.chest = UINT32_MAX;
@@ -1956,11 +1981,10 @@ void DrawFlagsTab() {
             }
             UIWidgets::DrawFlagArray32("##chest", gPlayState->actorCtx.sceneFlags.chest);
             ImGui::EndGroup();
-            ImGui::SameLine(0, 10.0f);
+            NextFlagGroup();
             ImGui::BeginGroup();
             ImGui::AlignTextToFramePadding();
-            ImGui::Text("clearedRoom");
-            ImGui::SameLine(110);
+            FlagGroupName("clearedRoom");
             if (UIWidgets::Button("All##clearedRoom",
                                   { .size = UIWidgets::Sizes::Inline, .color = UIWidgets::Colors::Gray })) {
                 gPlayState->actorCtx.sceneFlags.clearedRoom = UINT32_MAX;
@@ -1974,8 +1998,7 @@ void DrawFlagsTab() {
             ImGui::EndGroup();
             ImGui::BeginGroup();
             ImGui::AlignTextToFramePadding();
-            ImGui::Text("clearedRoomTemp");
-            ImGui::SameLine(110);
+            FlagGroupName("clearedRoomTemp");
             if (UIWidgets::Button("All##clearedRoomTemp",
                                   { .size = UIWidgets::Sizes::Inline, .color = UIWidgets::Colors::Gray })) {
                 gPlayState->actorCtx.sceneFlags.clearedRoomTemp = UINT32_MAX;
@@ -1987,11 +2010,10 @@ void DrawFlagsTab() {
             }
             UIWidgets::DrawFlagArray32("##clearedRoomTemp", gPlayState->actorCtx.sceneFlags.clearedRoomTemp);
             ImGui::EndGroup();
-            ImGui::SameLine(0, 10.0f);
+            NextFlagGroup();
             ImGui::BeginGroup();
             ImGui::AlignTextToFramePadding();
-            ImGui::Text("collectible[0]");
-            ImGui::SameLine(110);
+            FlagGroupName("collectible[0]");
             if (UIWidgets::Button("All##collectible0",
                                   { .size = UIWidgets::Sizes::Inline, .color = UIWidgets::Colors::Gray })) {
                 gPlayState->actorCtx.sceneFlags.collectible[0] = UINT32_MAX;
@@ -2005,8 +2027,7 @@ void DrawFlagsTab() {
             ImGui::EndGroup();
             ImGui::BeginGroup();
             ImGui::AlignTextToFramePadding();
-            ImGui::Text("collectible[1]");
-            ImGui::SameLine(110);
+            FlagGroupName("collectible[1]");
             if (UIWidgets::Button("All##collectible1",
                                   { .size = UIWidgets::Sizes::Inline, .color = UIWidgets::Colors::Gray })) {
                 gPlayState->actorCtx.sceneFlags.collectible[1] = UINT32_MAX;
@@ -2018,11 +2039,10 @@ void DrawFlagsTab() {
             }
             UIWidgets::DrawFlagArray32("##collectible1", gPlayState->actorCtx.sceneFlags.collectible[1]);
             ImGui::EndGroup();
-            ImGui::SameLine(0, 10.0f);
+            NextFlagGroup();
             ImGui::BeginGroup();
             ImGui::AlignTextToFramePadding();
-            ImGui::Text("collectible[2]");
-            ImGui::SameLine(110);
+            FlagGroupName("collectible[2]");
             if (UIWidgets::Button("All##collectible2",
                                   { .size = UIWidgets::Sizes::Inline, .color = UIWidgets::Colors::Gray })) {
                 gPlayState->actorCtx.sceneFlags.collectible[2] = UINT32_MAX;
@@ -2036,8 +2056,7 @@ void DrawFlagsTab() {
             ImGui::EndGroup();
             ImGui::BeginGroup();
             ImGui::AlignTextToFramePadding();
-            ImGui::Text("collectible[3]");
-            ImGui::SameLine(110);
+            FlagGroupName("collectible[3]");
             if (UIWidgets::Button("All##collectible3",
                                   { .size = UIWidgets::Sizes::Inline, .color = UIWidgets::Colors::Gray })) {
                 gPlayState->actorCtx.sceneFlags.collectible[3] = UINT32_MAX;
@@ -2105,8 +2124,7 @@ void DrawFlagsTab() {
         case PERMANENT_SCENE_FLAGS:
             ImGui::BeginGroup();
             ImGui::AlignTextToFramePadding();
-            ImGui::Text("chest");
-            ImGui::SameLine(110);
+            FlagGroupName("chest");
             if (UIWidgets::Button("All##chest",
                                   { .size = UIWidgets::Sizes::Inline, .color = UIWidgets::Colors::Gray })) {
                 gSaveContext.save.saveInfo.permanentSceneFlags[selectedScene].chest = UINT32_MAX;
@@ -2118,11 +2136,10 @@ void DrawFlagsTab() {
             }
             UIWidgets::DrawFlagArray32("##chest", gSaveContext.save.saveInfo.permanentSceneFlags[selectedScene].chest);
             ImGui::EndGroup();
-            ImGui::SameLine(0, 10.0f);
+            NextFlagGroup();
             ImGui::BeginGroup();
             ImGui::AlignTextToFramePadding();
-            ImGui::Text("switch0");
-            ImGui::SameLine(110);
+            FlagGroupName("switch0");
             if (UIWidgets::Button("All##switch0",
                                   { .size = UIWidgets::Sizes::Inline, .color = UIWidgets::Colors::Gray })) {
                 gSaveContext.save.saveInfo.permanentSceneFlags[selectedScene].switch0 = UINT32_MAX;
@@ -2137,8 +2154,7 @@ void DrawFlagsTab() {
             ImGui::EndGroup();
             ImGui::BeginGroup();
             ImGui::AlignTextToFramePadding();
-            ImGui::Text("collectible");
-            ImGui::SameLine(110);
+            FlagGroupName("collectible");
             if (UIWidgets::Button("All##collectible",
                                   { .size = UIWidgets::Sizes::Inline, .color = UIWidgets::Colors::Gray })) {
                 gSaveContext.save.saveInfo.permanentSceneFlags[selectedScene].collectible = UINT32_MAX;
@@ -2151,11 +2167,10 @@ void DrawFlagsTab() {
             UIWidgets::DrawFlagArray32("##collectible",
                                        gSaveContext.save.saveInfo.permanentSceneFlags[selectedScene].collectible);
             ImGui::EndGroup();
-            ImGui::SameLine(0, 10.0f);
+            NextFlagGroup();
             ImGui::BeginGroup();
             ImGui::AlignTextToFramePadding();
-            ImGui::Text("switch1");
-            ImGui::SameLine(110);
+            FlagGroupName("switch1");
             if (UIWidgets::Button("All##switch1",
                                   { .size = UIWidgets::Sizes::Inline, .color = UIWidgets::Colors::Gray })) {
                 gSaveContext.save.saveInfo.permanentSceneFlags[selectedScene].switch1 = UINT32_MAX;
@@ -2170,8 +2185,7 @@ void DrawFlagsTab() {
             ImGui::EndGroup();
             ImGui::BeginGroup();
             ImGui::AlignTextToFramePadding();
-            ImGui::Text("clearedRoom");
-            ImGui::SameLine(110);
+            FlagGroupName("clearedRoom");
             if (UIWidgets::Button("All##clearedRoom",
                                   { .size = UIWidgets::Sizes::Inline, .color = UIWidgets::Colors::Gray })) {
                 gSaveContext.save.saveInfo.permanentSceneFlags[selectedScene].clearedRoom = UINT32_MAX;
@@ -2184,11 +2198,10 @@ void DrawFlagsTab() {
             UIWidgets::DrawFlagArray32("##clearedRoom",
                                        gSaveContext.save.saveInfo.permanentSceneFlags[selectedScene].clearedRoom);
             ImGui::EndGroup();
-            ImGui::SameLine(0, 10.0f);
+            NextFlagGroup();
             ImGui::BeginGroup();
             ImGui::AlignTextToFramePadding();
-            ImGui::Text("unk_14");
-            ImGui::SameLine(110);
+            FlagGroupName("unk_14");
             if (UIWidgets::Button("All##unk_14",
                                   { .size = UIWidgets::Sizes::Inline, .color = UIWidgets::Colors::Gray })) {
                 gSaveContext.save.saveInfo.permanentSceneFlags[selectedScene].unk_14 = UINT32_MAX;
@@ -2203,8 +2216,7 @@ void DrawFlagsTab() {
             ImGui::EndGroup();
             ImGui::BeginGroup();
             ImGui::AlignTextToFramePadding();
-            ImGui::Text("rooms");
-            ImGui::SameLine(110);
+            FlagGroupName("rooms");
             if (UIWidgets::Button("All##rooms",
                                   { .size = UIWidgets::Sizes::Inline, .color = UIWidgets::Colors::Gray })) {
                 gSaveContext.save.saveInfo.permanentSceneFlags[selectedScene].rooms = UINT32_MAX;
@@ -2220,8 +2232,7 @@ void DrawFlagsTab() {
         case CYCLE_SCENE_FLAGS:
             ImGui::BeginGroup();
             ImGui::AlignTextToFramePadding();
-            ImGui::Text("chest");
-            ImGui::SameLine(110);
+            FlagGroupName("chest");
             if (UIWidgets::Button("All##chest",
                                   { .size = UIWidgets::Sizes::Inline, .color = UIWidgets::Colors::Gray })) {
                 gSaveContext.cycleSceneFlags[selectedScene].chest = UINT32_MAX;
@@ -2233,11 +2244,10 @@ void DrawFlagsTab() {
             }
             UIWidgets::DrawFlagArray32("##chest", gSaveContext.cycleSceneFlags[selectedScene].chest);
             ImGui::EndGroup();
-            ImGui::SameLine(0, 10.0f);
+            NextFlagGroup();
             ImGui::BeginGroup();
             ImGui::AlignTextToFramePadding();
-            ImGui::Text("switch0");
-            ImGui::SameLine(110);
+            FlagGroupName("switch0");
             if (UIWidgets::Button("All##switch0",
                                   { .size = UIWidgets::Sizes::Inline, .color = UIWidgets::Colors::Gray })) {
                 gSaveContext.cycleSceneFlags[selectedScene].switch0 = UINT32_MAX;
@@ -2251,8 +2261,7 @@ void DrawFlagsTab() {
             ImGui::EndGroup();
             ImGui::BeginGroup();
             ImGui::AlignTextToFramePadding();
-            ImGui::Text("collectible");
-            ImGui::SameLine(110);
+            FlagGroupName("collectible");
             if (UIWidgets::Button("All##collectible",
                                   { .size = UIWidgets::Sizes::Inline, .color = UIWidgets::Colors::Gray })) {
                 gSaveContext.cycleSceneFlags[selectedScene].collectible = UINT32_MAX;
@@ -2264,11 +2273,10 @@ void DrawFlagsTab() {
             }
             UIWidgets::DrawFlagArray32("##collectible", gSaveContext.cycleSceneFlags[selectedScene].collectible);
             ImGui::EndGroup();
-            ImGui::SameLine(0, 10.0f);
+            NextFlagGroup();
             ImGui::BeginGroup();
             ImGui::AlignTextToFramePadding();
-            ImGui::Text("switch1");
-            ImGui::SameLine(110);
+            FlagGroupName("switch1");
             if (UIWidgets::Button("All##switch1",
                                   { .size = UIWidgets::Sizes::Inline, .color = UIWidgets::Colors::Gray })) {
                 gSaveContext.cycleSceneFlags[selectedScene].switch1 = UINT32_MAX;
@@ -2282,8 +2290,7 @@ void DrawFlagsTab() {
             ImGui::EndGroup();
             ImGui::BeginGroup();
             ImGui::AlignTextToFramePadding();
-            ImGui::Text("clearedRoom");
-            ImGui::SameLine(110);
+            FlagGroupName("clearedRoom");
             if (UIWidgets::Button("All##clearedRoom",
                                   { .size = UIWidgets::Sizes::Inline, .color = UIWidgets::Colors::Gray })) {
                 gSaveContext.cycleSceneFlags[selectedScene].clearedRoom = UINT32_MAX;

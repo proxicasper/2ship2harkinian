@@ -597,16 +597,12 @@ static void DrawSeedHealthStrip() {
         statusText = "Overfilled";
     }
     const ImVec4& statusBarColor = ColorValues.at(statusColor);
-    // TODO: light text variants of the palette's dark green/red belong in UIWidgets::ColorValues
-    auto brighten = [](float channel) { return std::min(1.0f, channel + 0.25f); };
-    ImVec4 statusTextColor =
-        ImVec4(brighten(statusBarColor.x), brighten(statusBarColor.y), brighten(statusBarColor.z), statusBarColor.w);
 
     ImGui::BeginGroup();
     ImGui::AlignTextToFramePadding();
     ImGui::TextColored(DIM_TEXT_COLOR, "Seed Health:");
     ImGui::SameLine();
-    ImGui::TextColored(statusTextColor, ICON_FA_CIRCLE " %s", statusText);
+    ImGui::TextColored(statusBarColor, ICON_FA_CIRCLE " %s", statusText);
     ImGui::SameLine(0.0f, 30.0f);
     ImGui::TextColored(DIM_TEXT_COLOR, "%d checks  |  %d important items  |  %d junk fill  |  %d excluded",
                        checksInPool, importantItems, junkInPool, (int)checkExclusionList.size());

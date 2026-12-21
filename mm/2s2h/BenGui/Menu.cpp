@@ -1,3 +1,4 @@
+#include <ship/window/gui/WindowSnap.h>
 #include <algorithm>
 #include <unordered_set>
 #include "2s2h/ArtistHub/NewBadges.h"
@@ -705,25 +706,9 @@ void Menu::DrawElement() {
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), windowCond, { 0.5f, 0.5f });
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     }
-    // Softer, rounder shapes throughout the menu.
-    ImGuiStyle& roundStyle = ImGui::GetStyle();
-    roundStyle.WindowRounding = 12.0f;
-    roundStyle.ChildRounding = 12.0f;
-    roundStyle.FrameRounding = 8.0f;
-    roundStyle.PopupRounding = 10.0f;
-    roundStyle.GrabRounding = 8.0f;
-    roundStyle.ScrollbarRounding = 8.0f;
-    roundStyle.TabRounding = 8.0f;
-
-    roundStyle.Colors[ImGuiCol_Text] = ImVec4(0.92f, 0.92f, 0.96f, 1.0f);
-    roundStyle.Colors[ImGuiCol_TextDisabled] = ImVec4(0.55f, 0.56f, 0.66f, 1.0f);
-    roundStyle.Colors[ImGuiCol_Border] = ImVec4(0.30f, 0.31f, 0.41f, 0.6f);
-    // Scroll bars in the menu's navy greys, a little thicker so they are easy to grab.
-    roundStyle.ScrollbarSize = 16.0f;
-    roundStyle.Colors[ImGuiCol_ScrollbarBg] = ImVec4(0.07f, 0.07f, 0.11f, 0.35f);
-    roundStyle.Colors[ImGuiCol_ScrollbarGrab] = ImVec4(0.30f, 0.31f, 0.41f, 1.0f);
-    roundStyle.Colors[ImGuiCol_ScrollbarGrabHovered] = ImVec4(0.40f, 0.41f, 0.53f, 1.0f);
-    roundStyle.Colors[ImGuiCol_ScrollbarGrabActive] = ImVec4(0.50f, 0.51f, 0.64f, 1.0f);
+    UIWidgets::ApplyMenuStyle(menuThemeIndex);
+    // Thick enough to grab easily.
+    ImGui::GetStyle().ScrollbarSize = 16.0f;
 
     // While a slider on the Artist Hub page is dragged, the menu fades almost away so the
     // change can be seen on the game; it comes back when the slider is let go.
@@ -763,6 +748,9 @@ void Menu::DrawElement() {
                          fx.gameImageMax[1] > fx.gameImageMin[1];
     const ImVec4 menuTint(0.07f, 0.07f, 0.12f, 1.0f);
     ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(menuTint.x, menuTint.y, menuTint.z, frosted ? 0.0f : menuOpacity));
+    if (popout) {
+        Ship::WindowSnap::KeepInGame("Main Menu");
+    }
     if (!ImGui::Begin("Main Menu", NULL, windowFlags)) {
         // The fade alpha, plus the border size when not popped out.
         ImGui::PopStyleVar(popout ? 1 : 2);
@@ -1090,7 +1078,7 @@ void Menu::DrawElement() {
             // The group's own entry: opens its first page; clicking it again folds its pages away.
             const bool active = group == openGroup;
             const bool expanded = active && !sCollapsedGroups.contains(group);
-            UIWidgets::PushStyleButton(menuThemeIndex);
+            UIWidgets::PushStyleButton(UIWidgets::Shade(UIWidgets::ColorValues.at(menuThemeIndex), UIWidgets::Role::TabOpen));
             if (!(active && !expanded)) {
                 ImGui::PushStyleColor(ImGuiCol_Button, { 0, 0, 0, 0 }); // highlighted only when folded over the open page
             }
@@ -1130,7 +1118,7 @@ void Menu::DrawElement() {
             }
             continue;
         }
-        UIWidgets::PushStyleButton(menuThemeIndex);
+        UIWidgets::PushStyleButton(UIWidgets::Shade(UIWidgets::ColorValues.at(menuThemeIndex), UIWidgets::Role::TabOpen));
         if (sectionIndex != sidebarLabel) {
             ImGui::PushStyleColor(ImGuiCol_Button, { 0, 0, 0, 0 });
         }

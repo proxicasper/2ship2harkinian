@@ -787,6 +787,17 @@ void CosmeticEditorUpdateTick() {
     }
 }
 
+// The buttons behind a colour's name line up in a column, or go under the name when there's no room for them there.
+static void CosmeticEditorControls() {
+    const float column = ImGui::CalcTextSize("Message Light Blue (None No Shadow)").x + 60.0f;
+    const float controls = 2.0f * 80.0f + UIWidgets::CheckboxWidth("Rainbow") + UIWidgets::CheckboxWidth("Locked") +
+                           3.0f * ImGui::GetStyle().ItemSpacing.x;
+    const ImGuiWindow* window = ImGui::GetCurrentWindow();
+    if (column + controls <= window->WorkRect.Max.x - window->Pos.x) {
+        ImGui::SameLine(column);
+    }
+}
+
 void CosmeticEditorDrawRow(CosmeticOption& option) {
     if (CosmeticEditorIsSuppressed(option)) {
         return;
@@ -804,21 +815,21 @@ void CosmeticEditorDrawRow(CosmeticOption& option) {
         CosmeticEditorSave();
     }
 
-    ImGui::SameLine((ImGui::CalcTextSize("Message Light Blue (None No Shadow)").x * 1.0f) + 60.0f);
+    CosmeticEditorControls();
     if (UIWidgets::Button(
             ("Random##" + std::string(option.label)).c_str(),
             UIWidgets::ButtonOptions().Size(ImVec2(80, 31)).Padding(ImVec2(2.0f, 0.0f)).Color(THEME_COLOR))) {
         CosmeticEditorRandomizeElement(option);
     }
 
-    ImGui::SameLine();
+    UIWidgets::SameLineIfRoom(UIWidgets::CheckboxWidth("Rainbow"));
     bool rainbowEnabled = CVarGetInteger(option.rainbowCvar, 0);
     if (UIWidgets::Checkbox(("Rainbow##" + std::string(option.label)).c_str(), &rainbowEnabled,
                             UIWidgets::CheckboxOptions().Color(THEME_COLOR))) {
         CosmeticEditorSetRainbowEnabled(option, rainbowEnabled);
     }
 
-    ImGui::SameLine();
+    UIWidgets::SameLineIfRoom(UIWidgets::CheckboxWidth("Locked"));
     bool locked = CVarGetInteger(option.lockedCvar, 0);
     if (UIWidgets::Checkbox(("Locked##" + std::string(option.label)).c_str(), &locked,
                             UIWidgets::CheckboxOptions().Color(THEME_COLOR))) {
@@ -826,7 +837,7 @@ void CosmeticEditorDrawRow(CosmeticOption& option) {
     }
 
     if (CVarGetInteger(option.changedCvar, 0)) {
-        ImGui::SameLine();
+        UIWidgets::SameLineIfRoom(80.0f);
         if (UIWidgets::Button(("Reset##" + std::string(option.label)).c_str(),
                               UIWidgets::ButtonOptions().Size(ImVec2(80, 31)).Padding(ImVec2(2.0f, 0.0f)))) {
             CosmeticEditorResetElement(option);
@@ -842,7 +853,7 @@ static void CosmeticEditorDrawSillySlider(const char* label, const char* cvar, f
                                                 .Max(max)
                                                 .DefaultValue(defaultValue)
                                                 .Step(step)
-                                                .Size(ImVec2(300.0f, 0.0f))
+                                                .Size(ImVec2(std::min(300.0f, ImGui::GetContentRegionAvail().x), 0.0f))
                                                 .Color(THEME_COLOR);
     if (tooltip != nullptr) {
         options = options.Tooltip(tooltip);
@@ -953,7 +964,7 @@ void CosmeticEditorDrawGroup(CosmeticGroup group, const char* displayName = null
 
     std::string label = displayName != nullptr ? displayName : sCosmeticGroupLabels.at(group);
     ImGui::Text("%s", label.c_str());
-    ImGui::SameLine((ImGui::CalcTextSize("Message Light Blue (None No Shadow)").x * 1.0f) + 60.0f);
+    CosmeticEditorControls();
     if (UIWidgets::Button(
             ("Random##" + label).c_str(),
             UIWidgets::ButtonOptions().Size(ImVec2(80, 31)).Padding(ImVec2(2.0f, 0.0f)).Color(THEME_COLOR))) {
@@ -989,7 +1000,7 @@ void CosmeticEditorWindow::DrawElement() {
                                    .Max(1.0f)
                                    .DefaultValue(0.6f)
                                    .Step(0.01f)
-                                   .Size(ImVec2(300.0f, 0.0f))
+                                   .Size(ImVec2(std::min(300.0f, ImGui::GetContentRegionAvail().x), 0.0f))
                                    .Color(THEME_COLOR));
     UIWidgets::CVarCheckbox(
         "Randomize all Cosmetics on Randomizer Generation", kCosmeticRandomizeOnSeedGenCvar,
@@ -997,27 +1008,38 @@ void CosmeticEditorWindow::DrawElement() {
             .Color(THEME_COLOR)
             .Tooltip("Randomizes every unlocked cosmetic entry when a new randomizer seed is generated."));
 
-    if (UIWidgets::Button("Randomize All", UIWidgets::ButtonOptions().Size(ImVec2(250.0f, 0.0f)).Color(THEME_COLOR))) {
+    // Two equal buttons in a row, or one above the other when the text has no room.
+    const float room = ImGui::GetContentRegionAvail().x, gap = ImGui::GetStyle().ItemSpacing.x;
+    const bool pairs = (room - gap) * 0.5f >= UIWidgets::ButtonWidth("Un-Rainbow All");
+    const auto half = UIWidgets::ButtonOptions()
+                          .Size(ImVec2(pairs ? std::min(250.0f, (room - gap) * 0.5f) : room, 0.0f))
+                          .Color(THEME_COLOR);
+    auto beside = [&] {
+        if (pairs) {
+            ImGui::SameLine();
+        }
+    };
+    if (UIWidgets::Button("Randomize All", half)) {
         CosmeticEditorRandomizeAllElements();
     }
-    ImGui::SameLine();
-    if (UIWidgets::Button("Reset All", UIWidgets::ButtonOptions().Size(ImVec2(250.0f, 0.0f)).Color(THEME_COLOR))) {
+    beside();
+    if (UIWidgets::Button("Reset All", half)) {
         CosmeticEditorResetAllElements();
     }
 
-    if (UIWidgets::Button("Lock All", UIWidgets::ButtonOptions().Size(ImVec2(250.0f, 0.0f)).Color(THEME_COLOR))) {
+    if (UIWidgets::Button("Lock All", half)) {
         CosmeticEditorSetAllLocked(true);
     }
-    ImGui::SameLine();
-    if (UIWidgets::Button("Unlock All", UIWidgets::ButtonOptions().Size(ImVec2(250.0f, 0.0f)).Color(THEME_COLOR))) {
+    beside();
+    if (UIWidgets::Button("Unlock All", half)) {
         CosmeticEditorSetAllLocked(false);
     }
 
-    if (UIWidgets::Button("Rainbow All", UIWidgets::ButtonOptions().Size(ImVec2(250.0f, 0.0f)).Color(THEME_COLOR))) {
+    if (UIWidgets::Button("Rainbow All", half)) {
         CosmeticEditorSetAllRainbow(true);
     }
-    ImGui::SameLine();
-    if (UIWidgets::Button("Un-Rainbow All", UIWidgets::ButtonOptions().Size(ImVec2(250.0f, 0.0f)).Color(THEME_COLOR))) {
+    beside();
+    if (UIWidgets::Button("Un-Rainbow All", half)) {
         CosmeticEditorSetAllRainbow(false);
     }
 

@@ -50,6 +50,19 @@ void ShowTooltip(const std::string& text);
 // Call right before opening a dropdown: in the game window, the list stays inside it instead of
 // becoming a desktop window of its own (which the desktop may animate).
 void KeepPopupInWindow();
+// Like ImGui::SameLine, unless what comes next (this wide) has no room there: then it starts a new line.
+void SameLineIfRoom(float width);
+// This width, or less in a window that has no room for it.
+float WidthInWindow(float width);
+// How wide a checkbox or a button with this text is.
+float CheckboxWidth(const char* label);
+float ButtonWidth(const char* label);
+// Number fields that share a row equally, each with its name behind it. Too narrow for that, they're under each other.
+struct NumberField {
+    const char* label;
+    void* value;
+};
+void NumberRow(ImGuiDataType type, std::initializer_list<NumberField> fields);
 
 // mostly in order for colors usable by the menu without custom text color
 enum Colors {
@@ -74,7 +87,8 @@ enum Colors {
     Black,
     LightGray,
     White,
-    NoColor
+    NoColor,
+    Lime // last: the menu's theme is saved by number
 };
 
 enum InputTypes { String, Scalar };
@@ -83,6 +97,11 @@ enum InputTypes { String, Scalar };
 // friendly one (Settings > Accessibility). Look colours up with ColorValues.at(...).
 extern std::unordered_map<Colors, ImVec4> ColorValues;
 void UsePalette(bool colourBlind);
+// What a colour is for. Each has its own shade, so a button, a dropdown and a slider can be told apart.
+enum class Role { Action, Choice, Field, Toggle, Track, Grab, Tab, TabOpen, Group, Title, TitleOff, Line };
+ImVec4 Shade(const ImVec4& theme, Role role);
+// The colours of everything that has none of its own: windows, title bars, plain buttons, scroll bars...
+void ApplyMenuStyle(Colors theme);
 // Text colour (light or dark) with the most contrast on a fill.
 ImVec4 TextOn(const ImVec4& fill);
 // Darkens a fill until light menu text on it reaches 4.5:1 contrast.
@@ -632,6 +651,10 @@ bool MenuItem(const char* label, const char* shortcut = NULL, Colors color = Col
 
 void PushStyleButton(const ImVec4& color, ImVec2 padding = ImVec2(10.0f, 8.0f));
 void PushStyleButton(Colors color = Colors::Gray, ImVec2 padding = ImVec2(10.0f, 8.0f));
+// For one button: bright colours as they are in the palette, with dark text. Also sets the text colour, so nothing
+// else should be drawn before PopStyleSolidButton.
+void PushStyleSolidButton(Colors color, ImVec2 padding = ImVec2(10.0f, 8.0f));
+void PopStyleSolidButton();
 void PopStyleButton();
 bool Button(const char* label, const ButtonOptions& options = {});
 bool IconButton(const char* strId, const char* icon, const ButtonOptions& options = {});
@@ -713,7 +736,7 @@ bool Combobox(const char* label, T* value, const std::unordered_map<T, const cha
             length = len;
         }
     }
-    float comboWidth = CalcComboWidth(longest, options.flags);
+    float comboWidth = WidthInWindow(CalcComboWidth(longest, options.flags));
     ImGui::AlignTextToFramePadding();
     if (options.labelPosition != LabelPosition::None) {
         if (options.alignment == ComponentAlignment::Right) {
@@ -797,7 +820,7 @@ bool Combobox(const char* label, T* value, const std::vector<const char*>& combo
             length = len;
         }
     }
-    float comboWidth = CalcComboWidth(longest, options.flags);
+    float comboWidth = WidthInWindow(CalcComboWidth(longest, options.flags));
 
     ImGui::AlignTextToFramePadding();
     if (options.labelPosition != LabelPosition::None) {
@@ -886,7 +909,7 @@ bool Combobox(const char* label, T* value, const std::vector<std::string>& combo
             length = len;
         }
     }
-    float comboWidth = CalcComboWidth(longest, options.flags);
+    float comboWidth = WidthInWindow(CalcComboWidth(longest, options.flags));
 
     ImGui::AlignTextToFramePadding();
     if (options.labelPosition != LabelPosition::None) {
@@ -978,7 +1001,7 @@ bool Combobox(const char* label, T* value, const char* (&comboArray)[N], const C
             length = len;
         }
     }
-    float comboWidth = CalcComboWidth(longest, options.flags);
+    float comboWidth = WidthInWindow(CalcComboWidth(longest, options.flags));
 
     ImGui::AlignTextToFramePadding();
     if (options.labelPosition != LabelPosition::None) {
@@ -1112,7 +1135,7 @@ bool ComboboxWithSearch(const char* label, T* value, const std::unordered_map<T,
             length = len;
         }
     }
-    float comboWidth = CalcComboWidth(longest, options.flags);
+    float comboWidth = WidthInWindow(CalcComboWidth(longest, options.flags));
     
     ImGui::AlignTextToFramePadding();
     if (options.labelPosition != LabelPosition::None) {

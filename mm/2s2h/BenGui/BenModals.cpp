@@ -74,15 +74,16 @@ void BenModalWindow::DrawElement() {
                                        ImGuiWindowFlags_NoSavedSettings)) {
             ImGui::Text("%s", curModal.message_.c_str());
             ImGui::Dummy(ImVec2(0.0f, em * 0.25f));
-            UIWidgets::PushStyleButton(curModal.destructive_ ? UIWidgets::Colors::Red : THEME_COLOR);
-            if (ImGui::Button(curModal.button1_.c_str())) {
+            UIWidgets::PushStyleSolidButton(curModal.destructive_ ? UIWidgets::Colors::Red : THEME_COLOR);
+            const bool chosen = ImGui::Button(curModal.button1_.c_str());
+            UIWidgets::PopStyleSolidButton();
+            if (chosen) {
                 if (curModal.button1callback_ != nullptr) {
                     curModal.button1callback_();
                 }
                 ImGui::CloseCurrentPopup();
                 modals.erase(modals.begin());
             }
-            UIWidgets::PopStyleButton();
             if (curModal.button2_ != "") {
                 ImGui::SameLine();
                 UIWidgets::PushStyleButton(THEME_COLOR);

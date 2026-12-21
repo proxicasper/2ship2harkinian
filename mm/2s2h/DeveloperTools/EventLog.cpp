@@ -261,7 +261,7 @@ void EventLogWindow::DrawElement() {
         RegisterEventLogHooks();
     }
 
-    ImGui::SameLine();
+    UIWidgets::SameLineIfRoom(UIWidgets::ButtonWidth("Filters"));
 
     if (UIWidgets::Button("Filters", UIWidgets::ButtonOptions{}.Size(UIWidgets::Sizes::Inline))) {
         ImGui::OpenPopup("eventLogFiltersPopup");
@@ -328,15 +328,17 @@ void EventLogWindow::DrawElement() {
         ImGui::EndPopup();
     }
 
-    ImGui::SameLine(0);
-
     std::string maxEntriesStr = std::string("Max Entries: ") + std::to_string(eventLogEntries.size()) + "/";
+    const float maxEntriesWidth = ImGui::CalcTextSize("0000").x + ImGui::GetStyle().FramePadding.x * 2.0f + 16.0f;
+    UIWidgets::SameLineIfRoom(ImGui::CalcTextSize(maxEntriesStr.c_str()).x + ImGui::GetStyle().ItemSpacing.x +
+                              maxEntriesWidth);
+    ImGui::AlignTextToFramePadding();
     ImGui::Text("%s", maxEntriesStr.c_str());
 
     ImGui::SameLine(0);
 
     UIWidgets::PushStyleCombobox();
-    ImGui::PushItemWidth(50);
+    ImGui::PushItemWidth(maxEntriesWidth);
     s32 maxEntries = CVarGetInteger("gEventLog.MaxEntries", 1000);
     if (ImGui::InputScalar("##maxEntriesInput", ImGuiDataType_S32, &maxEntries)) {
         CVarSetInteger("gEventLog.MaxEntries", MAX(0, maxEntries));
@@ -346,7 +348,7 @@ void EventLogWindow::DrawElement() {
     ImGui::PopItemWidth();
     UIWidgets::PopStyleCombobox();
 
-    ImGui::SameLine(0);
+    UIWidgets::SameLineIfRoom(UIWidgets::ButtonWidth("Clear"));
 
     if (UIWidgets::Button("Clear",
                           UIWidgets::ButtonOptions{ .color = UIWidgets::Colors::Red }.Size(UIWidgets::Sizes::Inline))) {

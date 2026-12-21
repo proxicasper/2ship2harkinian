@@ -22,10 +22,10 @@ uint64_t GetUnixTimestamp();
 // ImVec4 Colors
 #define COLOR_WHITE ImVec4(1.00f, 1.00f, 1.00f, 1.00f)
 #define COLOR_GREY ImVec4(0.78f, 0.78f, 0.78f, 1.00f)
-#define COLOR_GREEN ImVec4(0.10f, 1.00f, 0.10f, 1.00f)
-#define COLOR_RED ImVec4(1.00f, 0.00f, 0.00f, 1.00f)
-#define COLOR_LIGHTGREEN ImVec4(0.42f, 0.86f, 0.38f, 1.0f)
-#define COLOR_LIGHTRED ImVec4(0.87f, 0.40f, 0.40f, 1.0f)
+#define COLOR_GREEN UIWidgets::ColorValues.at(UIWidgets::Colors::Green)
+#define COLOR_RED UIWidgets::ColorValues.at(UIWidgets::Colors::Red)
+#define COLOR_LIGHTGREEN UIWidgets::ColorValues.at(UIWidgets::Colors::Lime)
+#define COLOR_LIGHTRED UIWidgets::ColorValues.at(UIWidgets::Colors::Orange)
 
 std::vector<TimesplitObject> splitList;
 std::vector<TimesplitObject> comparisonList;

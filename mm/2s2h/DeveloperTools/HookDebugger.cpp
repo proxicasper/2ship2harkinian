@@ -5,15 +5,15 @@
 
 static std::map<const char*, std::map<HOOK_ID, HookInfo>*> hookData;
 
-const ImVec4 grey = ImVec4(0.75, 0.75, 0.75, 1);
-const ImVec4 yellow = ImVec4(1, 1, 0, 1);
-const ImVec4 red = ImVec4(1, 0, 0, 1);
+#define GREY UIWidgets::ColorValues.at(UIWidgets::Colors::LightGray)
+#define YELLOW UIWidgets::ColorValues.at(UIWidgets::Colors::Yellow)
+#define RED UIWidgets::ColorValues.at(UIWidgets::Colors::Red)
 
 void DrawHookRegisteringInfos(const char* hookName) {
     size_t numHooks = (*hookData[hookName]).size();
 
     if (numHooks == 0) {
-        ImGui::TextColored(grey, "No hooks found");
+        ImGui::TextColored(GREY, "No hooks found");
         return;
     }
 
@@ -48,7 +48,7 @@ void DrawHookRegisteringInfos(const char* hookName) {
                     ImGui::Text("Filter");
                     break;
                 default:
-                    ImGui::TextColored(red, "[UNKNOWN]");
+                    ImGui::TextColored(RED, "[UNKNOWN]");
                     break;
             }
 
@@ -64,7 +64,7 @@ void DrawHookRegisteringInfos(const char* hookName) {
                 ImGui::TextWrapped("%s(%d:%d) <-\u00A0%s", hookInfo.registering.file, hookInfo.registering.line,
                                    hookInfo.registering.column, parentFunction.c_str());
             } else {
-                ImGui::TextColored(yellow, "[Unavailable]");
+                ImGui::TextColored(YELLOW, "[Unavailable]");
             }
 
             ImGui::TableNextColumn();
@@ -76,7 +76,7 @@ void DrawHookRegisteringInfos(const char* hookName) {
 
 void HookDebuggerWindow::DrawElement() {
 #ifndef __cpp_lib_source_location
-    ImGui::TextColored(yellow, "Some features of the Hook Debugger are unavailable because SoH was compiled "
+    ImGui::TextColored(YELLOW, "Some features of the Hook Debugger are unavailable because SoH was compiled "
                                "without \"<source_location>\" support "
                                "(\"__cpp_lib_source_location\" not defined in \"<version>\").");
 #endif

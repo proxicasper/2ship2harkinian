@@ -73,6 +73,7 @@ void MessageViewerWindow::DrawElement() {
     UIWidgets::SeparatorText("Vanilla Message Viewer");
 
     PushStyleInput(THEME_COLOR);
+    ImGui::SetNextItemWidth(std::min(ImGui::CalcItemWidth(), ImGui::GetContentRegionAvail().x));
     switch (mTextIdBase) {
         case DECIMAL:
             ImGui::InputText("##TextID", mTextIdBuf, MAX_STRING_SIZE, ImGuiInputTextFlags_CharsDecimal);
@@ -94,7 +95,7 @@ void MessageViewerWindow::DrawElement() {
     PopStyleInput();
 
     // Draw radio buttons on same line as input
-    ImGui::SameLine();
+    SameLineIfRoom(CheckboxWidth("Hex") + CheckboxWidth("Dec"));
     PushStyleCheckbox(THEME_COLOR);
     if (ImGui::RadioButton("Hex", &mTextIdBase, HEXADECIMAL)) {
         memset(mTextIdBuf, 0, sizeof(char) * MAX_STRING_SIZE);
@@ -111,7 +112,7 @@ void MessageViewerWindow::DrawElement() {
     if (ImGui::Button("Display Message##ExistingMessage")) {
         mDisplayExistingMessageClicked = true;
     }
-    ImGui::SameLine();
+    SameLineIfRoom(ButtonWidth("Load Message"));
     if (ImGui::Button("Load Message##ExistingMessage")) {
         mLoadMessageClicked = true;
     }

@@ -466,7 +466,7 @@ void CheckTrackerDrawNonLogicalList() {
                         UIWidgets::Tooltip(accessLogicString.c_str());
                     }
                     ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, ImGui::IsItemHovered()
-                                                                          ? IM_COL32(255, 255, 0, 128)
+                                                                          ? (ImGui::GetColorU32(UIWidgets::ColorValues.at(UIWidgets::Colors::Yellow)) & 0x80FFFFFF)
                                                                           : IM_COL32(255, 255, 255, 0));
                     if (ImGui::IsItemClicked()) {
                         randoSaveCheck.skipped = !randoSaveCheck.skipped;
@@ -600,7 +600,7 @@ void CheckTrackerWindow::Draw() {
                 if (randoCheckType == RCTYPE_FREESTANDING) {
                     tint = ImVec4(0.78f, 1, 0.39f, 1);
                 } else if (randoCheckType == RCTYPE_UNKNOWN) {
-                    tint = ImVec4(1, 0, 0, 1);
+                    tint = UIWidgets::ColorValues.at(UIWidgets::Colors::Red);
                 }
 
                 if (ImGui::ImageButton(std::to_string(randoCheckType).c_str(), textureId, size, ImVec2(0, 0),

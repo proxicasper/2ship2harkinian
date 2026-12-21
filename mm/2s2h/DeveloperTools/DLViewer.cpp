@@ -210,7 +210,19 @@ void DrawDLSelector() {
         ImGui::PushFont(OTRGlobals::Instance->fontMonoLarger);
     }
 
-    if (ImGui::InputText("Search Display Lists", searchString, ARRAY_COUNT(searchString))) {
+    // Names behind the fields, or above them when they'd be cut off there.
+    const float names = ImGui::CalcTextSize("Search Display Lists").x + ImGui::GetStyle().ItemInnerSpacing.x;
+    const float room = ImGui::GetContentRegionAvail().x;
+    const bool above = room < names * 2.0f;
+    auto name = [&](const char* text) {
+        if (above) {
+            ImGui::TextUnformatted(text);
+        }
+        ImGui::SetNextItemWidth(above ? room : room - names);
+        return std::string(above ? "##" : "") + text;
+    };
+
+    if (ImGui::InputText(name("Search Display Lists").c_str(), searchString, ARRAY_COUNT(searchString))) {
         doSearch = true;
         searchDebounceFrames = static_cast<int16_t>(ImGui::GetIO().Framerate * SEARCH_DEBOUNCE_TIME);
     }
@@ -227,7 +239,7 @@ void DrawDLSelector() {
     }
 
     UIWidgets::PushStyleCombobox(THEME_COLOR);
-    if (ImGui::BeginCombo("Active Display List", activeDisplayList.c_str())) {
+    if (ImGui::BeginCombo(name("Active Display List").c_str(), activeDisplayList.c_str())) {
         if (!displayListResultsPopulated) {
             PerformDisplayListSearch();
         }
@@ -667,8 +679,8 @@ void DrawInstructionTable(std::shared_ptr<Fast::DisplayList> res) {
 
     // Display stats - vertically center with button
     ImGui::AlignTextToFramePadding();
-    ImGui::Text("Total: %lu | Filtered: %lu | Patches: %lu", totalInstructions, visibleCount, patchCount);
-    ImGui::SameLine();
+    ImGui::TextWrapped("Total: %lu | Filtered: %lu | Patches: %lu", totalInstructions, visibleCount, patchCount);
+    UIWidgets::SameLineIfRoom(UIWidgets::ButtonWidth("Reset All Patches"));
     if (UIWidgets::Button("Reset All Patches",
                           UIWidgets::ButtonOptions{}.Color(UIWidgets::Colors::Red).Size(UIWidgets::Sizes::Inline))) {
         ResourceMgr_ResetAllPatchesForDL(activeDisplayList.c_str());
@@ -763,7 +775,7 @@ void DrawInstructionTable(std::shared_ptr<Fast::DisplayList> res) {
 
 void DrawTopToolbar() {
     DrawViewOptions();
-    ImGui::SameLine();
+    UIWidgets::SameLineIfRoom(UIWidgets::ButtonWidth("Filters"));
     DrawInstructionFilters();
 }
 

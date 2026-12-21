@@ -7,6 +7,7 @@
 #include "ClockShuffle.h"
 #include <spdlog/spdlog.h>
 #include "2s2h/BenGui/Notification.h"
+#include "2s2h/BenGui/UIWidgets.hpp"
 
 extern "C" {
 #include "functions.h"
@@ -228,7 +229,7 @@ void Rando::MiscBehavior::OnFileCreate(s16 fileNum) {
             Audio_PlaySfx(NA_SE_SY_QUIZ_INCORRECT);
             Notification::Emit({
                 .prefix = "Seed Failure:",
-                .prefixColor = ImVec4(1.0f, 0.2f, 0.2f, 1.0f),
+                .prefixColor = UIWidgets::ColorValues.at(UIWidgets::Colors::Red),
                 .message = e.what(),
             });
             gSaveContext.save.shipSaveInfo.saveType = SAVETYPE_VANILLA;

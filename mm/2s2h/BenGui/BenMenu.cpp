@@ -466,7 +466,7 @@ void BenMenu::AddSettings() {
             ImGui::Text("%s", (char*)gBuildVersion);
         }
         ImGui::PopStyleColor();
-        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.5f, 0.5f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_Text, UIWidgets::ColorValues.at(UIWidgets::Colors::Red));
         UIWidgets::SeparatorText("Thank You");
         ImGui::PopStyleColor();
         ImGui::SameLine();
