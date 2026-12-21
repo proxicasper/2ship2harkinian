@@ -20,6 +20,31 @@ bool SavePicture(const std::filesystem::path& path, int w, int h, const std::vec
 // The picture for a button character in custom dialogue text, and its size in the HUD's 320x240
 // units. False when the game's own icon should be drawn.
 bool TextPicture(unsigned char character, float cell, ImTextureID& texture, ImVec2& size);
+
+// The player's own symbols, one for each place on the controller ("LT", "DpadUp", "LeftStick"…).
+struct SymbolGroup {
+    std::string title;
+    std::vector<std::string> names;
+};
+std::vector<SymbolGroup> Symbols();
+// Holds a symbol's name, "Custom" for the player's own text, or nothing for Automatic.
+std::string SymbolCVar(const std::string& place);
+std::string TextCVar(const std::string& place);
+// Badges for the menu, `face` pixels tall. 0 when there's none.
+ImTextureID SymbolPicture(const std::string& name, int face, ImVec2& size);
+ImTextureID PlacePicture(const std::string& place, int face, ImVec2& size);
+// Whether that button is being pressed right now.
+bool IsHeld(const std::string& place, int port = 0);
+
+// For the pictures of controllers (ControllerView.h).
+constexpr uint32_t kStickInput = 0xFFFFFFFF; // the N64 stick, among its buttons
+bool HasPad(int port);
+// The drawing that looks like the controller that's plugged in ("PS5"); nothing without one.
+std::string PadDrawing(int port);
+// Where on the controller an N64 button is: the places it's mapped to.
+std::vector<std::string> PlacesFor(uint32_t button, int port);
+// The symbol of what an N64 button is mapped to, on the controller or the keyboard.
+ImTextureID InputPicture(uint32_t button, int port, bool keys, int face, ImVec2& size);
 } // namespace HudButtons
 
 extern "C" {

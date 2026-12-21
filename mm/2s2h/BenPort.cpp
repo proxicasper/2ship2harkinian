@@ -73,6 +73,9 @@ CrowdControl* CrowdControl::Instance;
 #include "2s2h/ArtistHub/HudButtons.h"
 #include "2s2h/ArtistHub/HudPictures.h"
 #include "2s2h/ArtistHub/HubLog.h"
+#include "2s2h/ArtistHub/VideoRecorder.h"
+#include "2s2h/ArtistHub/PhotoMode.h"
+#include <fast/Picture.h>
 #include "2s2h/config/ConfigUpdaters.h"
 
 // Resource Types/Factories
@@ -859,6 +862,7 @@ void OTRAudio_Thread() {
                                            num_audio_samples);
         }
         GrassSounds_Mix(audio_buffer, num_audio_samples * AUDIO_FRAMES_PER_UPDATE);
+        VideoRecorder::Sound(audio_buffer, num_audio_samples * AUDIO_FRAMES_PER_UPDATE);
 
         AudioPlayer_Play((u8*)audio_buffer,
                          num_audio_samples * (sizeof(int16_t) * NUM_AUDIO_CHANNELS * AUDIO_FRAMES_PER_UPDATE));
@@ -1040,6 +1044,7 @@ extern "C" void SaveManager_ThreadPoolWait() {
 
 extern "C" void DeinitOTR() {
     SaveManager_ThreadPoolWait();
+    VideoRecorder::Finish();
     OTRAudio_Exit();
 #ifdef ENABLE_CROWD_CONTROL
     CrowdControl::Instance->Disable();
@@ -1236,6 +1241,14 @@ extern "C" void Graph_ProcessGfxCommands(Gfx* commands) {
     if (target_fps == 20 || original_fps > target_fps) {
         fps = original_fps;
     }
+
+    // A video keeps 60 pictures a second. Drawing more only takes time from the game, which slows down rather than
+    // leave any out. Photo mode does without the rest too.
+    const bool calm = (VideoRecorder::IsRecording() || PhotoMode_IsOpen()) && fps >= 60;
+    if (calm) {
+        fps = 60;
+    }
+    Fast::ScreenSetsPace() = calm;
 
     if (last_fps != fps || last_update_rate != R_UPDATE_RATE) {
         time = 0;

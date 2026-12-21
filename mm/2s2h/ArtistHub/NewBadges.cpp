@@ -1,4 +1,5 @@
 #include "NewBadges.h"
+#include "2s2h/BenGui/UIWidgets.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -22,7 +23,7 @@ constexpr float kTextScale = 0.62f; // of the label it stands beside
 constexpr const char* kText = "NEW";
 
 ImU32 Red() {
-    return ImGui::GetColorU32(ImVec4(0.83f, 0.16f, 0.22f, 1.0f)); // 5:1 behind white
+    return ImGui::GetColorU32(UIWidgets::ColorValues.at(UIWidgets::Colors::Red));
 }
 
 std::string Name(std::string what) {
@@ -89,7 +90,7 @@ void NewBadges::Draw(ImDrawList* list, float left, float middle) {
     list->AddRectFilled(min, ImVec2(min.x + size.x, min.y + size.y), Red(), size.y * 0.35f);
     list->AddText(ImGui::GetFont(), font,
                   ImVec2(std::floor(min.x + (size.x - text.x) * 0.5f), std::floor(min.y + (size.y - text.y) * 0.5f)),
-                  ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 1.0f)), kText);
+                  ImGui::GetColorU32(ImVec4(0.07f, 0.07f, 0.11f, 1.0f)), kText);
 }
 
 void NewBadges::DotOnLastItem(const char* what) {

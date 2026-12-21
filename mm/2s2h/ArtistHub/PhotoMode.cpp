@@ -1,5 +1,7 @@
 #include "PhotoMode.h"
 #include "PhotoAlbum.h"
+#include "VideoRecorder.h"
+#include "QuickItems.h"
 
 #include <algorithm>
 #include <atomic>
@@ -89,6 +91,9 @@ int sClosing = 0;     // game frames left to stand still, so the press that clos
 bool sShowHelp = true;
 PlayState* sPlay = nullptr;
 Camera sGameCamera; // as it was, to put back
+bool sLive = false; // the world moves while photo mode is open
+bool sToggleLive = false;
+double sLiveShown = -10.0;
 int sLetterbox = 0, sLetterboxTarget = 0;
 
 Pose sPose, sFrom, sTo;
@@ -103,6 +108,10 @@ Drag sDrag = Drag::None;
 ImGuiMouseButton sDragButton = ImGuiMouseButton_Middle;
 float sOrbitSign = 1.0f;
 bool sFlying = false;
+bool sSpinning = false;
+bool sSettingSpin = false; // the wheel was clicked while spinning: turning it changes the speed
+float sSpinBefore = PHOTO_SPIN_DEFAULT;
+float sDragged = 0.0f; // how far the mouse went since the button went down, in pixels
 bool sSkipMouse = false; // the first movement after the mouse is held is the jump there
 Pose sBeforeFlying;
 float sFlySpeed = kFlySpeed;
@@ -143,7 +152,7 @@ Vec Link() {
 bool MayOpen(PlayState* play) {
     return gSaveContext.gameMode == GAMEMODE_NORMAL && !IS_PAUSED(&play->pauseCtx) &&
            play->gameOverCtx.state == GAMEOVER_INACTIVE && play->transitionTrigger == TRANS_TRIGGER_OFF &&
-           play->transitionMode == TRANS_MODE_OFF && GET_PLAYER(play) != nullptr;
+           play->transitionMode == TRANS_MODE_OFF && GET_PLAYER(play) != nullptr && !QuickItems_IsOpen();
 }
 
 std::shared_ptr<Ship::Window> GameWindow() {
@@ -173,18 +182,21 @@ void Open(PlayState* play) {
     sFocus = Link();
     sTurning = 1.0f;
     sDrag = Drag::None;
-    sFlying = false;
+    sFlying = sSpinning = sSettingSpin = false;
+    sLive = sToggleLive = false;
+    sLiveShown = -10.0;
     sFlySpeed = kFlySpeed;
     sOpen = true;
 }
 
 void ForgetPicture() {
+    VideoRecorder::Stop();
     sShutter = Shutter::Ready;
     Fast::GetPictureRequest() = {};
 }
 
 void Close() {
-    sOpen = false;
+    sOpen = sLive = false;
     ForgetPicture();
     sClosing = 2;
     *GET_ACTIVE_CAM(sPlay) = sGameCamera;
@@ -231,6 +243,40 @@ void Turn(float seconds) {
     sPose.yaw = mix(sFrom.yaw, sTo.yaw);
     sPose.pitch = mix(sFrom.pitch, sTo.pitch);
     sPose.roll = mix(sFrom.roll, sTo.roll);
+}
+
+float SpinSeconds() {
+    return std::clamp(CVarGetFloat(CVAR_PHOTO_SPIN_SECONDS, PHOTO_SPIN_DEFAULT), PHOTO_SPIN_MIN, PHOTO_SPIN_MAX);
+}
+
+// As ChangeLens: the wheel turns it (up is faster), another click keeps it and a right click puts it back.
+void ChangeSpin(float wheel) {
+    if (wheel != 0.0f) {
+        CVarSetFloat(CVAR_PHOTO_SPIN_SECONDS,
+                     std::clamp(SpinSeconds() * powf(1.1f, -wheel), PHOTO_SPIN_MIN, PHOTO_SPIN_MAX));
+    }
+    const bool back = ImGui::IsMouseClicked(ImGuiMouseButton_Right);
+    if (back) {
+        CVarSetFloat(CVAR_PHOTO_SPIN_SECONDS, sSpinBefore);
+    }
+    if (back || !sSpinning || ImGui::IsMouseClicked(ImGuiMouseButton_Left) ||
+        ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) {
+        sSettingSpin = false;
+        GameWindow()->GetGui()->SaveConsoleVariablesNextFrame();
+    }
+}
+
+// Every game frame the same bit further, so it's even however fast pictures are drawn.
+void Spin() {
+    if (!sSpinning || sFlying) {
+        return;
+    }
+    const float seconds = SpinSeconds();
+    const float way = CVarGetInteger(CVAR_PHOTO_SPIN_LEFT, 0) ? -1.0f : 1.0f;
+    const float step = way * 360.0f / seconds * R_UPDATE_RATE / 60.0f;
+    sPose.yaw += step;
+    sFrom.yaw += step; // and what a turn to another view is on its way between
+    sTo.yaw += step;
 }
 
 // Upside down, left and right trade places, as in Blender.
@@ -347,6 +393,22 @@ void NumpadViews(const ImGuiIO& io) {
     TurnTo(to);
 }
 
+// Around Link, so he stays in the middle: the view moves over to him first, as near and as steep as it is now.
+void StartSpin() {
+    sSpinning = true;
+    const Vec to = Link() - sPose.Eye();
+    const float ahead = -to.Dot(sPose.Back()), edge = ahead * HalfHeight(sFov);
+    if (ahead < 1.0f || fabsf(to.Dot(sPose.Up())) > edge || fabsf(to.Dot(sPose.Right())) > edge * 2.0f) {
+        return; // he isn't in the picture
+    }
+    const Player* player = GET_PLAYER(sPlay);
+    const Vec feet = ToVec(player->actor.world.pos), head = Link();
+    Pose pose = sPose;
+    pose.pivot = { feet.x, feet.y + std::max(head.y - feet.y, 20.0f) * 0.6f, feet.z };
+    pose.distance = std::clamp(ahead, 1.0f, 20000.0f);
+    TurnTo(pose);
+}
+
 // Focuses on what's at this place in the picture, (0, 0) its top left corner.
 void FocusOn(float u, float v) {
     const auto window = std::dynamic_pointer_cast<Fast::Fast3dWindow>(GameWindow());
@@ -401,16 +463,21 @@ void PressShutter() {
     }
 }
 
+// The screen's own size, whatever the window or the resolution setting.
+void ScreenSize(uint32_t& width, uint32_t& height) {
+    const auto window = GameWindow();
+    const Ship::WindowRect screen = window->GetPrimaryMonitorRect();
+    const bool whole = window->IsFullscreen() || screen.Right <= screen.Left || screen.Bottom <= screen.Top;
+    width = whole ? window->GetWidth() : (uint32_t)(screen.Right - screen.Left);
+    height = whole ? window->GetHeight() : (uint32_t)(screen.Bottom - screen.Top);
+}
+
 // The game is drawn at the screen's own size for a moment, whatever the window or the resolution setting.
 // The first game frame asks for it, so the second one's world is built for that shape.
 void RunShutter() {
     Fast::PictureRequest& picture = Fast::GetPictureRequest();
     if (sShutter == Shutter::Pressed) {
-        const auto window = GameWindow();
-        const Ship::WindowRect screen = window->GetPrimaryMonitorRect();
-        const bool whole = window->IsFullscreen() || screen.Right <= screen.Left || screen.Bottom <= screen.Top;
-        picture.width = whole ? window->GetWidth() : (uint32_t)(screen.Right - screen.Left);
-        picture.height = whole ? window->GetHeight() : (uint32_t)(screen.Bottom - screen.Top);
+        ScreenSize(picture.width, picture.height);
         picture.ready = false;
         picture.done = [](std::vector<uint8_t>&& rgba, uint32_t width, uint32_t height) {
             PhotoAlbum::Save(std::move(rgba), width, height);
@@ -435,6 +502,7 @@ void StartDrag(const ImGuiIO& io) {
     sDragButton = middle ? ImGuiMouseButton_Middle : ImGuiMouseButton_Left;
     sDrag = io.KeyShift ? Drag::Pan : io.KeyCtrl ? Drag::Zoom : Drag::Orbit;
     sOrbitSign = OrbitSign();
+    sDragged = 0.0f;
     sSkipMouse = true;
 }
 
@@ -477,12 +545,12 @@ void Fly(const ImGuiIO& io, float mouseX, float mouseY) {
 }
 
 // Left stick moves, right stick looks, the triggers go down and up, the shoulder buttons change the speed.
-// A takes a picture, X focuses on the middle, B leaves.
+// A takes a picture, X focuses on the middle, Y spins, B leaves.
 // Read straight from the controller: keys mapped to the N64 sticks shouldn't move the camera.
 void FlyWithController(float seconds, bool listen) {
-    static bool sLeaveHeld = true, sShootHeld = true, sFocusHeld = true;
+    static bool sLeaveHeld = true, sShootHeld = true, sFocusHeld = true, sSpinHeld = true, sFilmHeld = true;
     float stick[4] = {}, down = 0.0f, up = 0.0f;
-    bool slow = false, fast = false, leave = false, shoot = false, focus = false;
+    bool slow = false, fast = false, leave = false, shoot = false, focus = false, spin = false, film = false;
     for (int i = 0; i < SDL_NumJoysticks(); i++) {
         SDL_GameController* pad = SDL_GameControllerFromInstanceID(SDL_JoystickGetDeviceInstanceID(i));
         if (pad == nullptr) {
@@ -506,10 +574,15 @@ void FlyWithController(float seconds, bool listen) {
         leave |= SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_B) != 0;
         shoot |= SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_A) != 0;
         focus |= SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_X) != 0;
+        spin |= SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_Y) != 0;
+        film |= SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_RIGHTSTICK) != 0;
     }
     const bool shootNow = shoot && !sShootHeld, focusNow = focus && !sFocusHeld;
     sShootHeld = shoot || !listen;
     sFocusHeld = focus || !listen;
+    const bool spinNow = spin && !sSpinHeld, filmNow = film && !sFilmHeld;
+    sSpinHeld = spin || !listen;
+    sFilmHeld = film || !listen;
     const bool leaveNow = leave && !sLeaveHeld;
     sLeaveHeld = leave || !listen;
     if (!listen) {
@@ -528,6 +601,12 @@ void FlyWithController(float seconds, bool listen) {
     if (focusNow) {
         FocusOn(0.5f, 0.5f);
     }
+    if (spinNow) {
+        PhotoMode::ToggleSpin();
+    }
+    if (filmNow) {
+        PhotoMode::ToggleRecording();
+    }
     if (leaveNow) {
         PhotoMode::Toggle();
     }
@@ -535,7 +614,8 @@ void FlyWithController(float seconds, bool listen) {
 
 bool MouseOverGame() {
     const ImGuiWindow* over = ImGui::GetCurrentContext()->HoveredWindow;
-    if (over == nullptr) {
+    // The list of controls is only there to be read: the mouse goes through it.
+    if (over == nullptr || strcmp(over->Name, "Photo Mode Controls") == 0) {
         return true;
     }
     const ImGuiWindow* game = ImGui::FindWindowByName("Main Game");
@@ -545,7 +625,11 @@ bool MouseOverGame() {
 void DrawHelp() {
     static const char* const kLines[][2] = {
         { "Space", "Take a photo" },
+        { "Shift + Space", "Record a video. Again to stop" },
         { "Click", "Focus on what's under the mouse" },
+        { "Ctrl + Space", "Let the world move, or stop it" },
+        { "R", "Spin around Link. Again to stop" },
+        { "Click the wheel", "While spinning: set the speed" },
         { "B", "Depth of field on or off" },
         { "F", "Change the focal length with the wheel. Click to stop" },
         { "Middle mouse", "Orbit" },
@@ -558,7 +642,7 @@ void DrawHelp() {
         { "F3", "Leave" },
     };
     static const char* const kFlyLines[][2] = {
-        { "Space", "Take a photo" },  { "W A S D", "Fly" },       { "E  Q", "Up and down" },     { "Shift  Alt", "Faster, slower" },
+        { "Space", "Take a photo" },  { "Shift + Space", "Record a video" }, { "W A S D", "Fly" },       { "E  Q", "Up and down" },     { "Shift  Alt", "Faster, slower" },
         { "Wheel", "Set the speed" }, { "Left click", "Stop here" }, { "Right click", "Go back" },
     };
     const ImGuiViewport* view = ImGui::GetMainViewport();
@@ -614,14 +698,42 @@ void DrawSigns() {
         list->AddRectFilled(view->Pos, ImVec2(view->Pos.x + view->Size.x, view->Pos.y + view->Size.y),
                             IM_COL32(0, 0, 0, (int)(110 * left))); // dark, like a shutter: no bright flash
     }
+    if (VideoRecorder::IsRecording()) {
+        const int seconds = (int)VideoRecorder::Seconds();
+        char time[16];
+        snprintf(time, sizeof(time), "%d:%02d", seconds / 60, seconds % 60);
+        ImFont* bold = OTRGlobals::Instance->fontStandardLargest;
+        const float size = bold->FontSize * ImGui::GetIO().FontGlobalScale, pad = size * 0.5f, dot = size * 0.32f;
+        const ImVec2 text = bold->CalcTextSizeA(size, FLT_MAX, 0.0f, time);
+        const ImGuiViewport* view = ImGui::GetMainViewport();
+        const ImVec2 at(std::floor(view->Pos.x + view->Size.x - text.x - size * 1.5f), std::floor(view->Pos.y + size * 1.5f));
+        list->AddRectFilled(ImVec2(at.x - dot * 3.0f - pad, at.y - pad), ImVec2(at.x + text.x + pad, at.y + text.y + pad),
+                            IM_COL32(13, 13, 15, 210), size * 0.4f);
+        list->AddCircleFilled(ImVec2(at.x - dot * 1.6f, at.y + text.y * 0.5f), dot, IM_COL32(240, 60, 60, 255));
+        list->AddText(bold, size, at, IM_COL32(255, 255, 255, 255), time);
+    }
     std::string news = PhotoAlbum::News();
     ImFont* font = OTRGlobals::Instance->fontStandardLargest;
-    if (sStartPressed.exchange(false)) {
+    // Not for Space, which many keyboards have as Start too.
+    static double sSpaceDown = -10.0;
+    if (ImGui::IsKeyDown(ImGuiKey_Space)) {
+        sSpaceDown = now;
+    }
+    if (sStartPressed.exchange(false) && now - sSpaceDown > 0.3) {
         sStartShown = now;
     }
-    if (now - sStartShown < 2.5) {
+    if (sOpen && now - sStartShown < 2.5) {
         news = "Exit photo mode first";
         font = OTRGlobals::Instance->fontStandardBold;
+    }
+    if (sOpen && now - sLiveShown < 3.0) {
+        news = !sLive                     ? "The world stands still"
+               : SDL_NumJoysticks() > 0 ? "The world moves. Your controller moves Link"
+                                          : "The world moves. Connect a controller to move Link";
+        font = OTRGlobals::Instance->fontStandardBold;
+    }
+    if (sOpen && sSettingSpin) {
+        news = std::to_string((int)std::lround(SpinSeconds())) + " s for one turn";
     }
     if (sChangingLens) {
         news = std::to_string((int)std::lround(CVarGetFloat(CVAR_PHOTO_LENS, PHOTO_LENS_DEFAULT))) + " mm";
@@ -641,7 +753,7 @@ void RegisterPhotoMode() {
     // A loaded save or a reset replaces the world: what was remembered about the old one is gone.
     GameInteractor::Instance->RegisterGameHook<GameInteractor::OnSceneInit>([](s16, s8) {
         if (sOpen) {
-            sOpen = false;
+            sOpen = sLive = false;
             ForgetPicture();
             ShrinkWindow_Letterbox_SetSizeTarget(sLetterboxTarget);
         }
@@ -658,6 +770,31 @@ void PhotoMode::Toggle() {
     sToggle = !sToggle;
 }
 
+void PhotoMode::ToggleSpin() {
+    if (!sOpen) {
+        return;
+    }
+    if (sSpinning) {
+        sSpinning = false;
+    } else {
+        StartSpin();
+    }
+}
+
+void PhotoMode::ToggleRecording() {
+    if (VideoRecorder::IsRecording()) {
+        VideoRecorder::Stop();
+    } else if (gPlayState != nullptr) {
+        uint32_t width = 0, height = 0;
+        ScreenSize(width, height);
+        VideoRecorder::Start(width, height);
+    }
+}
+
+bool PhotoMode::IsSpinning() {
+    return sOpen && sSpinning;
+}
+
 void PhotoMode::Window::Draw() {
     const ImGuiIO& io = ImGui::GetIO();
     const auto window = GameWindow();
@@ -665,9 +802,17 @@ void PhotoMode::Window::Draw() {
     if (!io.WantTextInput && gPlayState != nullptr && ImGui::IsKeyPressed(ImGuiKey_F3, false)) {
         Toggle();
     }
+    if (!io.WantTextInput && gPlayState != nullptr && ImGui::IsKeyPressed(ImGuiKey_F10, false)) {
+        ToggleRecording();
+    }
+    // While the world moves, controllers belong to the game, the keyboard and mouse to the camera.
+    Fast::Fast3dWindow::KeepKeysFromGame(sOpen && sLive);
     if (!sOpen) {
         SetDepthOfField();
         FlyWithController(0.0f, false);
+        if (!menu) {
+            DrawSigns();
+        }
         return;
     }
 
@@ -676,13 +821,24 @@ void PhotoMode::Window::Draw() {
     }
     const bool typing = io.WantTextInput || menu;
     if (sDrag != Drag::None && !ImGui::IsMouseDown(sDragButton)) {
+        // The wheel clicked rather than dragged.
+        if (sDrag == Drag::Orbit && sDragButton == ImGuiMouseButton_Middle && sDragged < 5.0f && sSpinning) {
+            sSettingSpin = !sSettingSpin;
+            if (sSettingSpin) {
+                sSpinBefore = SpinSeconds();
+            } else {
+                window->GetGui()->SaveConsoleVariablesNextFrame();
+            }
+        }
         sDrag = Drag::None;
     }
     if (sDrag == Drag::None && !sFlying && !sChangingLens) {
         if (MouseOverGame()) {
             StartDrag(io);
-            FocusWithMouse(io);
-            if (io.MouseWheel != 0.0f) {
+            if (!sSettingSpin) {
+                FocusWithMouse(io);
+            }
+            if (io.MouseWheel != 0.0f && !sSettingSpin) {
                 StopTurning();
                 Zoom(powf(kZoomStep, -io.MouseWheel));
             }
@@ -691,6 +847,9 @@ void PhotoMode::Window::Draw() {
             NumpadViews(io);
             if (ImGui::IsKeyPressed(ImGuiKey_B, false)) {
                 CVarSetInteger(CVAR_PHOTO_DOF, !CVarGetInteger(CVAR_PHOTO_DOF, 0));
+            }
+            if (ImGui::IsKeyPressed(ImGuiKey_R, false)) {
+                PhotoMode::ToggleSpin();
             }
             if (ImGui::IsKeyPressed(ImGuiKey_H, false)) {
                 sShowHelp = !sShowHelp;
@@ -710,7 +869,13 @@ void PhotoMode::Window::Draw() {
     }
 
     if (!typing && ImGui::IsKeyPressed(ImGuiKey_Space, false)) {
-        PressShutter();
+        if (io.KeyCtrl) {
+            sToggleLive = true;
+        } else if (io.KeyShift) {
+            PhotoMode::ToggleRecording();
+        } else {
+            PressShutter();
+        }
     }
 
     // While the mouse moves the camera it's held in place, so it never runs into the edge of the screen.
@@ -722,16 +887,19 @@ void PhotoMode::Window::Draw() {
         const Ship::Coords moved = window->GetMouseDelta();
         const float x = sSkipMouse ? 0.0f : (float)moved.x, y = sSkipMouse ? 0.0f : (float)moved.y;
         sSkipMouse = false;
+        sDragged += fabsf(x) + fabsf(y);
         if (sFlying) {
             Fly(io, x, y);
         } else {
             DragBy(x, y, std::max(ImGui::GetMainViewport()->Size.y, 1.0f));
         }
     }
-    FlyWithController(io.DeltaTime, !menu);
+    FlyWithController(io.DeltaTime, !menu && !sLive);
     Turn(io.DeltaTime);
     if (sChangingLens) {
         ChangeLens(io.MouseWheel);
+    } else if (sSettingSpin) {
+        ChangeSpin(menu || sFlying ? 0.0f : io.MouseWheel);
     }
     UseLens();
     SetDepthOfField();
@@ -743,24 +911,7 @@ void PhotoMode::Window::Draw() {
     }
 }
 
-extern "C" s32 PhotoMode_Update(PlayState* play) {
-    if (sToggle) {
-        sToggle = false;
-        if (sOpen) {
-            Close();
-        } else if (MayOpen(play)) {
-            Open(play);
-        } else {
-            Audio_PlaySfx(NA_SE_SY_ERROR);
-        }
-    }
-    if (!sOpen) {
-        return sClosing > 0 && sClosing-- > 0;
-    }
-    if (CHECK_BTN_ALL(CONTROLLER1(&play->state)->press.button, BTN_START)) {
-        sStartPressed = true;
-    }
-    RunShutter();
+static void PlaceCamera(PlayState* play) {
     Pose pose = sPose;
     // The game can't look exactly straight up or down.
     if (fabsf(cosf(pose.pitch * kDegrees)) < 0.0005f) {
@@ -777,7 +928,81 @@ extern "C" s32 PhotoMode_Update(PlayState* play) {
     camera->camDir.y = (s16)(s32)((pose.yaw + 180.0f) / 360.0f * 65536.0f);
     View_LookAt(&play->view, &gameEye, &gameAt, &gameUp);
     play->view.fovy = sFov;
+}
+
+extern "C" s32 PhotoMode_Update(PlayState* play) {
+    if (sToggle) {
+        sToggle = false;
+        if (sOpen) {
+            Close();
+        } else if (MayOpen(play)) {
+            Open(play);
+        } else {
+            Audio_PlaySfx(NA_SE_SY_ERROR);
+        }
+    }
+    if (!sOpen) {
+        return sClosing > 0 && sClosing-- > 0;
+    }
+    if (sToggleLive) {
+        sToggleLive = false;
+        // Not halfway through a door or the like.
+        if (!sLive || MayOpen(play)) {
+            sLive = !sLive;
+            sLiveShown = ImGui::GetTime();
+        } else {
+            Audio_PlaySfx(NA_SE_SY_ERROR);
+        }
+    }
+    Input* input = CONTROLLER1(&play->state);
+    if (CHECK_BTN_ALL(input->press.button, BTN_START)) {
+        sStartPressed = true;
+    }
+    if (sLive && play->gameOverCtx.state != GAMEOVER_INACTIVE) {
+        Close();
+        return false;
+    }
+    RunShutter();
+    if (sLive) {
+        // Neither the pause screen nor the quick items could be seen.
+        input->press.button &= ~BTN_START;
+        input->cur.button &= ~(BTN_START | BTN_CUSTOM_QUICK_ITEMS);
+        // The game goes on with its own camera, except that Link walks the way this one looks.
+        Camera* camera = GET_ACTIVE_CAM(play);
+        *camera = sGameCamera;
+        camera->inputDir.y = (s16)(s32)((sPose.yaw + 180.0f) / 360.0f * 65536.0f);
+        ShrinkWindow_Letterbox_SetSize(sLetterbox);
+        ShrinkWindow_Letterbox_SetSizeTarget(sLetterboxTarget);
+        return false;
+    }
+    Spin();
+    PlaceCamera(play);
     return true;
+}
+
+extern "C" void PhotoMode_AfterUpdate(PlayState* play) {
+    if (!sOpen || !sLive) {
+        return;
+    }
+    sGameCamera = *GET_ACTIVE_CAM(play);
+    sLetterbox = ShrinkWindow_Letterbox_GetSize();
+    sLetterboxTarget = ShrinkWindow_Letterbox_GetSizeTarget();
+    ShrinkWindow_Letterbox_SetSizeTarget(0);
+    ShrinkWindow_Letterbox_SetSize(0);
+    if (sSpinning && !sFlying && GET_PLAYER(play) != nullptr) {
+        // Around Link wherever he goes.
+        const Actor& link = GET_PLAYER(play)->actor;
+        const Vec went = ToVec(link.world.pos) - ToVec(link.prevPos);
+        sPose.pivot = sPose.pivot + went;
+        sFrom.pivot = sFrom.pivot + went;
+        sTo.pivot = sTo.pivot + went;
+    }
+    Spin();
+    PlaceCamera(play);
+}
+
+extern "C" s32 PhotoMode_ShowsText(void) {
+    return !sOpen || sLive;
 }
 
 extern "C" s32 PhotoMode_IsOpen(void) {

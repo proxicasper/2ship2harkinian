@@ -1121,6 +1121,9 @@ void Play_UpdateMain(PlayState* this) {
             Sram_UpdateWriteToFlashDefault(&this->sramCtx);
         }
     }
+
+    // 2S2H [Artist Hub] Photo mode while the world moves: its camera goes on top of the game's own
+    PhotoMode_AfterUpdate(this);
 }
 
 void Play_Update(PlayState* this) {
@@ -1164,7 +1167,7 @@ void Play_PostWorldDraw(PlayState* this) {
         Interface_Draw(this);
     }
 
-    if ((!IS_PAUSED(&this->pauseCtx) || (this->msgCtx.currentTextId != 0xFF)) && !PhotoMode_IsOpen()) {
+    if ((!IS_PAUSED(&this->pauseCtx) || (this->msgCtx.currentTextId != 0xFF)) && PhotoMode_ShowsText()) {
         Message_Draw(this);
     }
 
@@ -1598,7 +1601,7 @@ void Play_DrawMain(PlayState* this) {
 
 SkipPostWorldDraw:
 
-    if ((this->view.unk164 != 0) && !gDbgCamEnabled) {
+    if ((this->view.unk164 != 0) && !gDbgCamEnabled && !PhotoMode_IsOpen()) {
         Camera_Update(GET_ACTIVE_CAM(this));
         View_UpdateViewingMatrix(&this->view);
         this->view.unk164 = 0;

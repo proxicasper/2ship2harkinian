@@ -506,6 +506,10 @@ bool HudPictures::Load(const fs::path& path, int height, Image& out) {
         return false;
 #endif
     }
+    return Read(bytes, out);
+}
+
+bool HudPictures::Read(const std::vector<uint8_t>& bytes, Image& out) {
     int channels = 0;
     unsigned char* data =
         bytes.empty() ? nullptr : stbi_load_from_memory(bytes.data(), (int)bytes.size(), &out.w, &out.h, &channels, 4);

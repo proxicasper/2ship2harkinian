@@ -1,8 +1,11 @@
 #include "PhotoAlbum.h"
 #include "HudPictures.h"
+#include "VideoRecorder.h"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <ctime>
 #include <fstream>
@@ -34,13 +37,20 @@ constexpr double kNewsSeconds = 4.0;
 struct Thumbnail {
     std::string texture; // its name in the GUI, empty while it's loading or if it can't be read
     ImVec2 size = ImVec2(16.0f, 9.0f);
+    double seconds = 0.0; // how long a video is, 0 if it's not known
 };
 
-std::vector<fs::path> sPictures; // newest first
+struct Loaded {
+    HudPictures::Image image;
+    double seconds = 0.0;
+};
+
+std::vector<fs::path> sPictures; // in the order they're shown
 size_t sTotal = 0;
+int sShown = -1, sSorted = -1; // what was looked for last
 std::map<std::string, Thumbnail> sThumbnails; // by file name
 Clock::time_point sLastLook;
-std::future<HudPictures::Image> sLoading;
+std::future<Loaded> sLoading;
 std::string sLoadingName;
 std::vector<std::future<std::string>> sSaving;
 std::string sNews;
@@ -73,8 +83,10 @@ void PutChunk(std::vector<uint8_t>& out, const char* type, const std::vector<uin
     PutNumber(out, (uint32_t)crc32(0, out.data() + start, (uInt)(out.size() - start)));
 }
 
-// An ordinary PNG without alpha. Each line holds its difference to the one above, which packs much smaller.
-std::vector<uint8_t> Png(const std::vector<uint8_t>& rgba, uint32_t width, uint32_t height) {
+} // namespace
+
+// Each line holds its difference to the one above, which packs much smaller.
+std::vector<uint8_t> PhotoAlbum::Png(const std::vector<uint8_t>& rgba, uint32_t width, uint32_t height) {
     const size_t line = (size_t)width * 3 + 1;
     std::vector<uint8_t> raw(line * height);
     for (uint32_t y = 0; y < height; y++) {
@@ -106,6 +118,14 @@ std::vector<uint8_t> Png(const std::vector<uint8_t>& rgba, uint32_t width, uint3
     return out;
 }
 
+namespace {
+
+bool IsVideo(const fs::path& path) {
+    std::string end = Text(path.extension());
+    std::transform(end.begin(), end.end(), end.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+    return end == ".mp4" || end == ".mkv" || end == ".webm" || end == ".mov";
+}
+
 fs::path NewName() {
     const std::time_t now = std::time(nullptr);
     char stamp[32] = {};
@@ -122,19 +142,34 @@ fs::path NewName() {
 }
 
 void Look() {
-    if (sLastLook != Clock::time_point{} && Since(sLastLook) < 2.0) {
+    const int show = CVarGetInteger(CVAR_ALBUM_SHOW, PhotoAlbum::ALBUM_ALL);
+    const int sort = CVarGetInteger(CVAR_ALBUM_SORT, PhotoAlbum::ALBUM_NEWEST_FIRST);
+    if (show == sShown && sort == sSorted && sLastLook != Clock::time_point{} && Since(sLastLook) < 2.0) {
         return;
     }
+    sShown = show;
+    sSorted = sort;
     sLastLook = Clock::now();
     std::vector<std::pair<fs::file_time_type, fs::path>> found;
     std::error_code ec;
-    for (const auto& entry : fs::directory_iterator(PhotoAlbum::Folder(), ec)) {
-        std::error_code ignored;
-        if (entry.path().extension() == ".png" && entry.is_regular_file(ignored)) {
-            found.emplace_back(entry.last_write_time(ignored), entry.path());
+    auto look = [&](const fs::path& folder, bool videos) {
+        for (const auto& entry : fs::directory_iterator(folder, ec)) {
+            std::error_code ignored;
+            if ((videos ? IsVideo(entry.path()) : entry.path().extension() == ".png") && entry.is_regular_file(ignored)) {
+                found.emplace_back(entry.last_write_time(ignored), entry.path());
+            }
         }
+    };
+    if (show != PhotoAlbum::ALBUM_VIDEOS) {
+        look(PhotoAlbum::Folder(), false);
     }
-    std::sort(found.begin(), found.end(), std::greater<>());
+    if (show != PhotoAlbum::ALBUM_PHOTOS) {
+        look(VideoRecorder::Folder(), true);
+    }
+    std::sort(found.begin(), found.end());
+    if (sort != PhotoAlbum::ALBUM_OLDEST_FIRST) {
+        std::reverse(found.begin(), found.end());
+    }
     sTotal = found.size();
     sPictures.clear();
     for (const auto& [time, path] : found) {
@@ -149,10 +184,20 @@ std::shared_ptr<Fast::Fast3dGui> GameGui() {
 }
 
 // Reads a picture and makes it small, beside the game.
-HudPictures::Image Small(const fs::path& path) {
-    HudPictures::Image whole, small;
-    if (!HudPictures::Load(path, 0, whole) || whole.w <= 0 || whole.h <= 0) {
-        return small;
+Loaded Small(const fs::path& path) {
+    Loaded loaded;
+    HudPictures::Image whole;
+    HudPictures::Image& small = loaded.image;
+    if (IsVideo(path)) {
+        std::vector<uint8_t> cover;
+        if (!VideoRecorder::ReadCover(path, cover, loaded.seconds) || !HudPictures::Read(cover, whole)) {
+            return loaded;
+        }
+    } else if (!HudPictures::Load(path, 0, whole)) {
+        return loaded;
+    }
+    if (whole.w <= 0 || whole.h <= 0) {
+        return loaded;
     }
     const int step = std::max(whole.w / kThumbnailWidth, 1);
     small.w = whole.w / step;
@@ -171,7 +216,7 @@ HudPictures::Image Small(const fs::path& path) {
             }
         }
     }
-    return small;
+    return loaded;
 }
 
 // One at a time, so opening the page never holds up the game.
@@ -184,8 +229,10 @@ void LoadThumbnails() {
         if (sLoading.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
             return;
         }
-        const HudPictures::Image image = sLoading.get();
+        const Loaded loaded = sLoading.get();
+        const HudPictures::Image& image = loaded.image;
         Thumbnail& thumbnail = sThumbnails[sLoadingName];
+        thumbnail.seconds = loaded.seconds;
         if (!image.rgba.empty()) {
             thumbnail.texture = "PhotoAlbum/" + sLoadingName;
             thumbnail.size = ImVec2((float)image.w, (float)image.h);
@@ -210,6 +257,25 @@ void LoadThumbnails() {
             return;
         }
     }
+}
+
+// A play button in the middle, and how long it is in the corner.
+void DrawVideoMark(ImDrawList* list, const ImVec2& min, const ImVec2& max, double seconds) {
+    const ImVec2 middle((min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f);
+    const float r = (max.y - min.y) * 0.16f;
+    list->AddCircleFilled(middle, r * 1.7f, IM_COL32(13, 13, 15, 190));
+    list->AddTriangleFilled(ImVec2(middle.x - r * 0.6f, middle.y - r * 0.9f), ImVec2(middle.x + r * 0.95f, middle.y),
+                            ImVec2(middle.x - r * 0.6f, middle.y + r * 0.9f), IM_COL32(255, 255, 255, 255));
+    if (seconds <= 0.0) {
+        return;
+    }
+    const int whole = std::max((int)std::lround(seconds), 1);
+    const std::string length = fmt::format("{}:{:02}", whole / 60, whole % 60);
+    const ImVec2 text = ImGui::CalcTextSize(length.c_str());
+    const float pad = ImGui::GetFontSize() * 0.25f;
+    const ImVec2 at(max.x - text.x - pad * 2.0f, max.y - text.y - pad * 2.0f);
+    list->AddRectFilled(ImVec2(at.x - pad, at.y - pad), ImVec2(max.x - pad, max.y - pad), IM_COL32(13, 13, 15, 210), pad);
+    list->AddText(at, IM_COL32(255, 255, 255, 255), length.c_str());
 }
 
 } // namespace
@@ -286,6 +352,11 @@ std::string PhotoAlbum::News() {
             ++it;
         }
     }
+    if (const std::string video = VideoRecorder::News(); !video.empty()) {
+        sNews = video;
+        sNewsSince = Clock::now();
+        sLastLook = {};
+    }
     return Since(sNewsSince) < kNewsSeconds ? sNews : std::string();
 }
 
@@ -293,7 +364,11 @@ void PhotoAlbum::Draw() {
     Look();
     LoadThumbnails();
     if (sPictures.empty()) {
-        ImGui::TextWrapped("No photos yet. Press Space in photo mode to take one.");
+        ImGui::TextWrapped("%s", sShown == ALBUM_PHOTOS ? "No photos yet. Press Space in photo mode to take one."
+                                 : sShown == ALBUM_VIDEOS
+                                     ? "No videos yet. Press F10 to start and stop recording."
+                                     : "Nothing here yet. In photo mode, Space takes a photo, and Shift + Space starts "
+                                       "and stops a video.");
         return;
     }
     const float gap = ImGui::GetFontSize() * 0.5f, room = ImGui::GetContentRegionAvail().x;
@@ -322,6 +397,9 @@ void PhotoAlbum::Draw() {
                            ImVec2(middle.x - half.x, middle.y - half.y), ImVec2(middle.x + half.x, middle.y + half.y),
                            ImVec2(0, 0), ImVec2(1, 1), ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 1.0f)));
         }
+        if (IsVideo(sPictures[i])) {
+            DrawVideoMark(list, min, max, thumbnail != sThumbnails.end() ? thumbnail->second.seconds : 0.0);
+        }
         if (ImGui::IsItemHovered() || ImGui::IsItemFocused()) {
             list->AddRect(min, max, ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 1.0f)), 0.0f, 0, 2.0f);
             ImGui::SetTooltip("%s\nClick to open", name.c_str());
@@ -332,6 +410,7 @@ void PhotoAlbum::Draw() {
     }
     ImGui::PopStyleVar();
     if (sTotal > sPictures.size()) {
-        ImGui::TextWrapped("%d older photos are in the folder.", (int)(sTotal - sPictures.size()));
+        ImGui::TextWrapped("%d %s ones are in the folder%s.", (int)(sTotal - sPictures.size()),
+                           sSorted == ALBUM_OLDEST_FIRST ? "newer" : "older", sShown == ALBUM_ALL ? "s" : "");
     }
 }

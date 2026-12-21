@@ -4,6 +4,7 @@
 #include "Water.h"
 #include "PhotoMode.h"
 #include "PhotoAlbum.h"
+#include "VideoRecorder.h"
 #include <cstring>
 
 #include <cmath>
@@ -24,6 +25,7 @@
 #include "2s2h/BenGui/BenGui.hpp"
 #include "2s2h/BenPort.h"
 #include "TitleFonts.h"
+#include "ControllerView.h"
 #include "HudButtons.h"
 #include "HudPictures.h"
 #include "HubLog.h"
@@ -416,6 +418,10 @@ void ReadShading(Fast::ShadingSettings& s) {
 } // namespace
 
 extern "C" void ArtistHubEffects_OnWorldDrawn(PlayState* play) {
+    OPEN_DISPS(play->state.gfxCtx);
+    gDPSunShadows(POLY_OPA_DISP++, G_SUNSHADOWS_VIEW_OFF);
+    gDPSunShadows(POLY_XLU_DISP++, G_SUNSHADOWS_VIEW_OFF);
+    CLOSE_DISPS(play->state.gfxCtx);
     Fast::PostFxSettings& s = Fast::GetPostFxSettings();
     ReadSettings(s);
     ReadShading(Fast::GetShadingSettings());
@@ -582,6 +588,13 @@ extern "C" void ArtistHubEffects_LightDirection(const LightParams* light, float 
 }
 
 extern "C" void ArtistHubEffects_BeginWorld(PlayState* play) {
+    // Artist views change how the world is drawn from here until ArtistHubEffects_OnWorldDrawn.
+    Fast::GetShadingSettings().view = CVarGetInteger("gArtistHub.View", 0);
+    OPEN_DISPS(play->state.gfxCtx);
+    gDPSunShadows(POLY_OPA_DISP++, G_SUNSHADOWS_VIEW_ON);
+    gDPSunShadows(POLY_XLU_DISP++, G_SUNSHADOWS_VIEW_ON);
+    CLOSE_DISPS(play->state.gfxCtx);
+
     Fast::PostFxSettings& s = Fast::GetPostFxSettings();
     sCastShadows = 0.0f;
     Fast::GetShadingSettings().tellLight = false;
@@ -849,6 +862,76 @@ static void LabelForDropdown(const char* label) {
     if (beside) {
         ImGui::SameLine();
     }
+}
+
+// A dropdown of this width with its name in front. Its choices are numbered from 0.
+static void AlbumCombo(const char* label, const char* cvar, std::initializer_list<const char*> choices, float width,
+                       const char* tooltip) {
+    const int chosen = std::clamp(CVarGetInteger(cvar, 0), 0, (int)choices.size() - 1);
+    const float from = ImGui::GetCursorPosX();
+    ImGui::PushID(cvar);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(label);
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(from + width - ImGui::GetCursorPosX());
+    UIWidgets::KeepPopupInWindow();
+    if (ImGui::BeginCombo("##choice", choices.begin()[chosen])) {
+        for (int i = 0; i < (int)choices.size(); i++) {
+            if (ImGui::Selectable(choices.begin()[i], i == chosen)) {
+                CVarSetInteger(cvar, i);
+                Ship::Context::GetRawInstance()->GetWindow()->GetGui()->SaveConsoleVariablesNextFrame();
+            }
+            if (i == chosen) {
+                ImGui::SetItemDefaultFocus();
+            }
+        }
+        ImGui::EndCombo();
+    }
+    if (ImGui::IsItemHovered() || ImGui::IsItemFocused()) {
+        UIWidgets::ShowTooltip(tooltip);
+    }
+    ImGui::PopID();
+}
+
+// Two rows as wide as the pictures below: what's shown, and the folders. Side by side wherever the text has room.
+static void DrawAlbumBar(WidgetInfo& info) {
+    const float gap = ImGui::GetFontSize() * 0.5f, room = ImGui::GetContentRegionAvail().x;
+    const float half = std::floor((room - gap) * 0.5f);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
+    UIWidgets::PushStyleCombobox(THEME_COLOR);
+    auto needs = [&](const char* label, const char* longest) {
+        return ImGui::CalcTextSize(label).x + gap + ImGui::CalcTextSize(longest).x +
+               ImGui::GetStyle().FramePadding.x * 2.0f + ImGui::GetFrameHeight();
+    };
+    // Equal halves, unless the second one needs a bit more.
+    const float first = std::min(half, std::floor(room - gap - needs("Sort", "Newest First")));
+    const bool beside = first >= needs("Show", "Photos");
+    AlbumCombo("Show", CVAR_ALBUM_SHOW, { "All", "Photos", "Videos" }, beside ? first : room, "What the album shows.");
+    if (beside) {
+        ImGui::SameLine();
+    }
+    AlbumCombo("Sort", CVAR_ALBUM_SORT, { "Newest First", "Oldest First" }, beside ? room - gap - first : room,
+               "By the date they were made.");
+    UIWidgets::PopStyleCombobox();
+
+    const char* const photos = "Open Photos Folder";
+    const char* const videos = "Open Videos Folder";
+    auto options = [&](bool fits, const char* tooltip) {
+        return ButtonOptions().Color(THEME_COLOR).Size(ImVec2(fits ? half : room, 0.0f)).Tooltip(tooltip);
+    };
+    const bool fits = half >= ImGui::CalcTextSize(photos).x + ButtonOptions().padding.x * 2.0f;
+    if (UIWidgets::Button(photos, options(fits, "Photos are saved in the photos folder next to the game, at your "
+                                                "screen's resolution."))) {
+        PhotoAlbum::OpenFolder();
+    }
+    if (fits) {
+        ImGui::SameLine();
+    }
+    if (UIWidgets::Button(videos, options(fits, "Videos are saved in the videos folder next to the game, as MP4 at your "
+                                                "screen's resolution, 60 pictures a second, without sound."))) {
+        PhotoAlbum::OpenPath(VideoRecorder::Folder());
+    }
+    ImGui::PopStyleVar();
 }
 
 // Look picker: None, Casper's Look, then the player's saved looks.
@@ -1372,7 +1455,7 @@ void DrawBannerPicker(WidgetInfo& info) {
     UIWidgets::PopStyleCombobox();
     const std::string& error = TitleFonts::ActiveBannerImage().error;
     if (!error.empty()) {
-        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.84f, 0.45f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_Text, UIWidgets::ColorValues.at(UIWidgets::Colors::Yellow));
         ImGui::TextWrapped("Can't use this picture: %s", error.c_str());
         ImGui::PopStyleColor();
     }
@@ -1531,7 +1614,7 @@ void DrawTitleFontFolder(WidgetInfo& info) {
         for (const auto& name : fresh) {
             names += (names.empty() ? "" : ", ") + name;
         }
-        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.84f, 0.45f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_Text, UIWidgets::ColorValues.at(UIWidgets::Colors::Yellow));
         ImGui::TextWrapped("New fonts found: restart the game to use them (%s).", names.c_str());
         ImGui::PopStyleColor();
     }
@@ -1716,7 +1799,7 @@ void RegisterEffectsMenu() {
            "How fast the gusts roll across the field and the blades flutter. 0: the wind holds still.", CVAR_PAINTED_GRASS,
            "Turn on Painted Grass to change this.");
 
-    Slider(path, "Looseness", CVAR_GRASS_LOOSE, 0.0f, 1.0f, GRASS_LOOSE_DEFAULT,
+    Slider(path, "Looseness", CVAR_GRASS_LOOSE, 0.0f, 1.5f, GRASS_LOOSE_DEFAULT,
            "How much the small parts of each plant sway by themselves, with the tips trailing behind. 0: every plant "
            "moves as one stiff piece.", CVAR_PAINTED_GRASS, "Turn on Painted Grass to change this.");
     WholeSlider(path, "Wind Direction", CVAR_GRASS_WIND_DIRECTION, 0, 360, GRASS_WIND_DIRECTION_DEFAULT, "%.0f°",
@@ -1921,7 +2004,8 @@ void RegisterEffectsMenu() {
                               "Cosmetics Editor.")
                      .DefaultValue(false));
     static const std::unordered_map<int32_t, const char*> sButtonSymbols = {
-        { 0, "Automatic" }, { 1, "Xbox" }, { 2, "PlayStation" }, { 3, "Nintendo" }, { 4, "Keyboard" }
+        { 0, "Automatic" }, { 1, "Xbox" }, { 2, "PlayStation" }, { 3, "Nintendo" }, { 4, "Keyboard" },
+        { 5, "Custom" }
     };
     menu->AddWidget(path, "Button Symbols", WIDGET_CVAR_COMBOBOX)
         .CVar("gArtistHub.Hud.Symbols")
@@ -1935,7 +2019,13 @@ void RegisterEffectsMenu() {
                      .ComboMap(&sButtonSymbols)
                      .DefaultIndex(0)
                      .Tooltip("Automatic follows whichever controller or keyboard you used last. Pick one yourself if "
-                              "your controller shows up as a different kind."));
+                              "your controller shows up as a different kind. Custom lets you choose the symbol on every "
+                              "button."));
+    menu->AddWidget(path, "Controller Picture", WIDGET_CUSTOM).CustomFunction([](WidgetInfo& info) {
+        if (CVarGetInteger("gArtistHub.Hud.ModernButtons", 0)) {
+            ControllerView::DrawSymbols();
+        }
+    });
 
     menu->AddWidget(path, "Button Size", WIDGET_CVAR_SLIDER_FLOAT)
         .CVar("gArtistHub.Hud.ButtonSize")
@@ -2101,7 +2191,10 @@ void RegisterEffectsMenu() {
     menu->AddSidebarEntry("Artist Hub", "Photo Mode", 2);
     path = { "Artist Hub", "Photo Mode", SECTION_COLUMN_1 };
     SectionTitle(path, "Photo Mode");
-    menu->AddWidget(path, "Stops the world and hides the HUD, and the camera moves like Blender's viewport.", WIDGET_TEXT)
+    menu->AddWidget(path, "Stops the world and hides the HUD, and the camera moves like Blender's viewport. Ctrl + Space "
+                          "lets the world move again: a controller then moves Link, and the mouse and keyboard keep "
+                          "the camera. F10 records a video, in photo mode or while you play.",
+                    WIDGET_TEXT)
         .HideInSearch(true);
     menu->AddWidget(path, "Start Photo Mode", WIDGET_BUTTON)
         .PreFunc([](WidgetInfo& info) {
@@ -2130,6 +2223,25 @@ void RegisterEffectsMenu() {
             }
         });
     std::static_pointer_cast<FloatSliderOptions>(lens.options)->Step(1.0f).Format("%.0f mm");
+    SectionTitle(path, "Spinning Camera");
+    menu->AddWidget(path, "Start Spinning", WIDGET_BUTTON)
+        .PreFunc([](WidgetInfo& info) {
+            info.name = PhotoMode::IsSpinning() ? "Stop Spinning" : "Start Spinning";
+            if (!PhotoMode_IsOpen()) {
+                info.options->disabled = true;
+                info.options->disabledTooltip = "Start photo mode first.";
+            }
+        })
+        .Callback([](WidgetInfo& info) { PhotoMode::ToggleSpin(); })
+        .Options(ButtonOptions().Tooltip("The camera circles Link, to show him from every side. You can still zoom, "
+                                         "tilt and pan. In photo mode, R does the same."));
+    WholeSlider(path, "Seconds for One Turn", CVAR_PHOTO_SPIN_SECONDS, PHOTO_SPIN_MIN, PHOTO_SPIN_MAX, PHOTO_SPIN_DEFAULT,
+                "%.0f s",
+                "How long the camera takes to go around once. While it spins, click the mouse wheel and turn it to "
+                "change this.", nullptr, nullptr);
+    menu->AddWidget(path, "Spin the Other Way", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_PHOTO_SPIN_LEFT)
+        .Options(CheckboxOptions().Switch().Tooltip("The camera circles in the other direction."));
     SectionTitle(path, "Depth of Field");
     const char* dofOff = "Turn on Depth of Field to change this.";
     Checkbox(path, "Depth of Field", CVAR_PHOTO_DOF,
@@ -2142,16 +2254,13 @@ void RegisterEffectsMenu() {
                 dofOff);
     SectionTitle(path, "Controller");
     menu->AddWidget(path,
-                    "A: take a photo. X: focus on the middle. Left stick: fly. Right stick: look around. Triggers: "
+                    "A: take a photo. X: focus on the middle. Y: spin. Press the right stick: start or stop a video. Left stick: fly. Right stick: look around. Triggers: "
                     "down and up. Shoulder buttons: slower and faster. B: leave.",
                     WIDGET_TEXT)
         .HideInSearch(true);
     path.column = SECTION_COLUMN_2;
     SectionTitle(path, "Album");
-    menu->AddWidget(path, "Open Photos Folder", WIDGET_BUTTON)
-        .Callback([](WidgetInfo& info) { PhotoAlbum::OpenFolder(); })
-        .Options(ButtonOptions().Tooltip("Opens the photos folder next to the game. Photos are saved there at your "
-                                         "screen's resolution."));
+    menu->AddWidget(path, "Show, Sort by Date, Open Folder", WIDGET_CUSTOM).CustomFunction(DrawAlbumBar);
     menu->AddWidget(path, "Photos", WIDGET_CUSTOM)
         .CustomFunction([](WidgetInfo& info) { PhotoAlbum::Draw(); })
         .HideInSearch(true);
@@ -2159,6 +2268,38 @@ void RegisterEffectsMenu() {
     // General: what isn't about the picture. Last in the sidebar.
     menu->AddSidebarEntry("Artist Hub", "General", 1);
     path = { "Artist Hub", "General", SECTION_COLUMN_1 };
+    SectionTitle(path, "Views");
+    static const std::unordered_map<int32_t, const char*> sViews = {
+        { 0, "As Usual" }, { 1, "Wireframe" }, { 2, "Normals" }, { 3, "Lighting Only" }
+    };
+    menu->AddWidget(path, "World View", WIDGET_CVAR_COMBOBOX)
+        .CVar("gArtistHub.View")
+        .Options(ComboboxOptions()
+                     .ComboMap(&sViews)
+                     .DefaultIndex(0)
+                     .Tooltip("Shows the world another way while you play, to check your models. Wireframe: only the "
+                              "edges of every triangle, fainter further away. Normals: which way each surface faces, "
+                              "coloured like a normal map (facing you blue, up green, right red). Lighting Only: every "
+                              "texture plain grey, so you see just the light and the vertex colours. The HUD and menus "
+                              "stay as usual."));
+    // Sets the Collision Viewer (Developer Tools) for the scenery and the things that move with it.
+    static const std::unordered_map<int32_t, const char*> sCollision = { { 0, "Off" },
+                                                                          { 1, "Solid" },
+                                                                          { 2, "See-Through" } };
+    menu->AddWidget(path, "Collision", WIDGET_CVAR_COMBOBOX)
+        .CVar("gArtistHub.Collision")
+        .Callback([](WidgetInfo& info) {
+            const int32_t how = CVarGetInteger("gArtistHub.Collision", 0);
+            CVarSetInteger("gCollisionViewer.Enabled", how != 0);
+            CVarSetInteger("gCollisionViewer.SceneCollisionMode", how);
+            CVarSetInteger("gCollisionViewer.BGActorsCollisionMode", how);
+        })
+        .Options(ComboboxOptions()
+                     .ComboMap(&sCollision)
+                     .DefaultIndex(0)
+                     .Tooltip("Draws what Link can stand on and bump into, coloured by kind of surface: the ground, "
+                              "walls, slopes, ways out and more. See-Through lets you compare it with the models. The "
+                              "Collision Viewer under Developer Tools has more choices and the colours."));
     SectionTitle(path, "Enemies");
     menu->AddWidget(path, "Hide Enemies", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_PHOTO_HIDE_ENEMIES)

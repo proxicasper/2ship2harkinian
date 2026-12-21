@@ -22,6 +22,8 @@ std::string Create();
 std::filesystem::path Find(const std::string& name);
 /// A PNG at its own size, or an SVG drawn `height` pixels tall. False if it can't be read.
 bool Load(const std::filesystem::path& path, int height, Image& out);
+/// A PNG that's already in memory.
+bool Read(const std::vector<uint8_t>& png, Image& out);
 /// Once per game frame: notices changed files, and swaps the game's own HUD pictures for the player's.
 void Update();
 
