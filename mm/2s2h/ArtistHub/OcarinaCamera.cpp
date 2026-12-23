@@ -109,12 +109,12 @@ void KeepOutOfWalls(Camera* camera) {
 
 void LookFromAbove(Camera* camera) {
     Player* player = GET_PLAYER(camera->play);
-    const float tall = Player_GetHeight(player), far = tall * kView.distance;
+    const float tall = Player_GetHeight(player), away = tall * kView.distance;
     Advance(player);
     const float angle = AngleNow(), up = Radians(kView.height);
     camera->at = { sNow.middle.x, sNow.middle.y + tall * kView.lookAt, sNow.middle.z };
-    camera->eye = { camera->at.x + std::sin(angle) * std::cos(up) * far, camera->at.y + std::sin(up) * far,
-                    camera->at.z + std::cos(angle) * std::cos(up) * far };
+    camera->eye = { camera->at.x + std::sin(angle) * std::cos(up) * away, camera->at.y + std::sin(up) * away,
+                    camera->at.z + std::cos(angle) * std::cos(up) * away };
     camera->fov = kView.fov;
     camera->roll = 0;
     KeepOutOfWalls(camera);

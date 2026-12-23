@@ -26,7 +26,7 @@
 #pragma GCC diagnostic ignored "-Wall"
 #pragma GCC diagnostic ignored "-Wextra"
 #endif
-#include "mp4/minih264e.h" // its code is built in VideoEncoder.cpp: the two share helper names
+#include "mp4/minih264e.h" // its code is built in VideoEncoder.c: the two share helper names
 #define MINIMP4_IMPLEMENTATION
 #include "mp4/minimp4.h"
 #include <opus.h>
@@ -482,7 +482,7 @@ class Film {
 
     void MakeCover(const std::vector<uint8_t>& rgba) {
         const int step = std::max(mWidth / kCoverWidth, 1), width = mWidth / step, height = mHeight / step;
-        std::vector<uint8_t> small((size_t)width * height * 4);
+        std::vector<uint8_t> shrunk((size_t)width * height * 4);
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
                 for (int c = 0; c < 4; c++) {
@@ -492,11 +492,11 @@ class Film {
                             sum += rgba[((size_t)(y * step + dy) * mWidth + x * step + dx) * 4 + c];
                         }
                     }
-                    small[((size_t)y * width + x) * 4 + c] = (uint8_t)(sum / (step * step));
+                    shrunk[((size_t)y * width + x) * 4 + c] = (uint8_t)(sum / (step * step));
                 }
             }
         }
-        mCover = PhotoAlbum::Png(small, (uint32_t)width, (uint32_t)height);
+        mCover = PhotoAlbum::Png(shrunk, (uint32_t)width, (uint32_t)height);
     }
 
     H264E_persist_t* Encoder() {

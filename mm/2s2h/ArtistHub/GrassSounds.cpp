@@ -94,9 +94,9 @@ float GustAt(const Fast::GrassField& field, float x, float z) {
     const float along = (x * wind[0] + z * wind[1]) / wind[3], across = (z * wind[0] - x * wind[1]) / wind[3];
     const float time = field.windClock, travel = time * 0.19f;
     const float big = Hills((along - travel) * 1.7f, across * 0.9f + travel * 0.13f);
-    const float small = Hills((along - travel * 1.5f) * 4.3f + 17.0f, across * 2.6f - travel * 0.31f + 5.0f);
+    const float ripples = Hills((along - travel * 1.5f) * 4.3f + 17.0f, across * 2.6f - travel * 0.31f + 5.0f);
     const float calm = Hills((along - travel * 0.8f) * 0.45f + 41.0f, across * 0.4f + time * 0.035f);
-    const float t = std::clamp((big * 0.68f + small * 0.32f - 0.25f) / 0.6f, 0.0f, 1.0f);
+    const float t = std::clamp((big * 0.68f + ripples * 0.32f - 0.25f) / 0.6f, 0.0f, 1.0f);
     return t * t * (3.0f - 2.0f * t) * (0.35f + 0.9f * calm);
 }
 
@@ -233,7 +233,7 @@ void GrassSounds_Rustle(const float eye[3], const float at[3]) {
     }
     const float ahead[2] = { at[0] - eye[0], at[2] - eye[2] };
     const float level = std::max(sqrtf(SQ(ahead[0]) + SQ(ahead[1])), 0.001f);
-    std::vector<float> near(sPlants.size()), all(sPlants.size()), gusts(sPlants.size()), sides(sPlants.size());
+    std::vector<float> closest(sPlants.size()), all(sPlants.size()), gusts(sPlants.size()), sides(sPlants.size());
     for (size_t i = 0; i < field.cells.size(); i++) {
         const Fast::GrassCell& cell = field.cells[i];
         if (cell.plant >= sPlants.size()) {
@@ -250,7 +250,7 @@ void GrassSounds_Rustle(const float eye[3], const float at[3]) {
         }
         // Half as loud from 350 units away, a tenth from 900, nothing from 2500.
         const float carries = (1.0f - away / 2500.0f) / (1.0f + SQ(away / 350.0f));
-        near[cell.plant] = std::max(near[cell.plant], carries * (1.0f - expf(-4.0f * sPaint[i])));
+        closest[cell.plant] = std::max(closest[cell.plant], carries * (1.0f - expf(-4.0f * sPaint[i])));
         const float x = (cell.low[0] + cell.high[0]) * 0.5f, z = (cell.low[2] + cell.high[2]) * 0.5f;
         const float heard = sPaint[i] * carries * carries;
         const float dx = x - eye[0], dz = z - eye[2];
@@ -270,7 +270,7 @@ void GrassSounds_Rustle(const float eye[3], const float at[3]) {
             continue;
         }
         const float sum = std::max(all[p], 1e-6f);
-        const float loud = volume * near[p] * (0.2f + 0.8f * std::min(gusts[p] / sum, 1.0f));
+        const float loud = volume * closest[p] * (0.2f + 0.8f * std::min(gusts[p] / sum, 1.0f));
         const float side = std::clamp(sides[p] / sum, -1.0f, 1.0f) * 0.5f;
         rustle.target[0] = loud * std::min(1.0f - side, 1.0f);
         rustle.target[1] = loud * std::min(1.0f + side, 1.0f);

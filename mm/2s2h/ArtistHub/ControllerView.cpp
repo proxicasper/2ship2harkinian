@@ -199,7 +199,7 @@ ImVec2 Fitting(const Drawing& drawing, float w, float h) {
 Shown Place(const char* view, const Drawing& drawing, ImVec2 at, ImVec2 size, float alpha = 1.0f) {
     const Outline& shape = OutlineOf(drawing);
     Shown shown{ ImVec2(std::floor(at.x), std::floor(at.y)), size, shape.min, size.x / (shape.max.x - shape.min.x) };
-    if (const ImTextureID picture = Texture(view, drawing, (int)size.x, (int)size.y); picture != 0) {
+    if (ImTextureID picture = Texture(view, drawing, (int)size.x, (int)size.y); picture != 0) {
         ImGui::GetWindowDrawList()->AddImage(picture, shown.at, ImVec2(shown.at.x + size.x, shown.at.y + size.y),
                                              ImVec2(0, 0), ImVec2(1, 1), ImGui::GetColorU32(ImVec4(1, 1, 1, alpha)));
     }
@@ -433,7 +433,7 @@ bool SymbolChoice(const Named& place, ImVec2 pos, float width) {
     const bool open = ImGui::BeginCombo("##symbol", "", ImGuiComboFlags_HeightLargest);
     if (!open) {
         ImVec2 size;
-        const ImTextureID picture = HudButtons::PlacePicture(place.id, face, size);
+        ImTextureID picture = HudButtons::PlacePicture(place.id, face, size);
         DrawBadge(picture, size, pos, width - height, height);
         const bool active = ImGui::IsItemHovered() ||
                             (ImGui::IsItemFocused() && ImGui::GetCurrentContext()->NavCursorVisible); // reached with keys
@@ -471,7 +471,7 @@ bool SymbolChoice(const Named& place, ImVec2 pos, float width) {
         }
         if (badge) {
             ImVec2 size;
-            const ImTextureID picture = HudButtons::SymbolPicture(name, face, size);
+            ImTextureID picture = HudButtons::SymbolPicture(name, face, size);
             DrawBadge(picture, size, at, std::floor(em * 2.8f), row);
         }
         ImGui::GetWindowDrawList()->AddText(
@@ -700,7 +700,7 @@ float DrawN64(const Drawing* drawing, int port, ImVec2 origin, float room) {
     const float from = left + sizeA.x + lead, top = origin.y + (height - least) * 0.5f;
     const ImVec2 mouse = ImGui::GetMousePos();
     const bool inWindow = ImGui::IsWindowHovered();
-    auto near = [&](ImVec2 p) {
+    auto pointsAt = [&](ImVec2 p) {
         return inWindow && std::hypot(mouse.x - p.x, mouse.y - p.y) < em * 0.6f;
     };
     std::vector<bool> lit(rows.size());
@@ -708,10 +708,10 @@ float DrawN64(const Drawing* drawing, int port, ImVec2 origin, float room) {
     for (size_t i = 0; i < rows.size(); i++) {
         const float y = top + pitch * i;
         bool over = inWindow && ImGui::IsMouseHoveringRect(ImVec2(from, y), ImVec2(from + middle, y + pitch));
-        over = over || near(shownA.On(rows[i].mapped.button->at));
+        over = over || pointsAt(shownA.On(rows[i].mapped.button->at));
         std::string where;
         for (size_t p = 0; p < rows[i].to.size(); p++) {
-            over = over || near(shownB.On(rows[i].to[p]));
+            over = over || pointsAt(shownB.On(rows[i].to[p]));
         }
         for (const std::string& place : rows[i].mapped.places) {
             lit[i] = lit[i] || (!keys && HudButtons::IsHeld(place, port));
@@ -807,7 +807,7 @@ void ControllerView::DrawSymbols() {
             }
             const int face = (int)std::lround(em * 1.25f);
             ImVec2 size(0, 0);
-            const ImTextureID picture = HudButtons::PlacePicture(id, face, size);
+            ImTextureID picture = HudButtons::PlacePicture(id, face, size);
             labels.push_back({ id, at, size.x + gap, [=, &place](ImVec2 pos, float width) {
                                   DrawBadge(picture, size, pos, width, row);
                                   const bool over = ImGui::IsWindowHovered() &&

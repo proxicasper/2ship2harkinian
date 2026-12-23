@@ -122,7 +122,7 @@ void LoadShape(const char* scene, std::vector<std::array<float, 4>>& shape) {
 
 // The floors that reach within a distance of a place.
 std::vector<int> FloorsNear(const CollisionHeader* scene, float x, float z, float reach) {
-    std::vector<int> near;
+    std::vector<int> found;
     for (int i = 0; i < scene->numPolygons; i++) {
         const CollisionPoly& poly = scene->polyList[i];
         const Vec3s &a = scene->vtxList[COLPOLY_VTX_INDEX(poly.flags_vIA)],
@@ -130,10 +130,10 @@ std::vector<int> FloorsNear(const CollisionHeader* scene, float x, float z, floa
         if (poly.normal.y >= 0x150 && std::min({ a.x, b.x, c.x }) <= x + reach &&
             std::max({ a.x, b.x, c.x }) >= x - reach && std::min({ a.z, b.z, c.z }) <= z + reach &&
             std::max({ a.z, b.z, c.z }) >= z - reach) {
-            near.push_back(i);
+            found.push_back(i);
         }
     }
-    return near;
+    return found;
 }
 
 // The ground at a place, as high as it gets there below a height.
@@ -171,10 +171,10 @@ std::array<float, 3> Tucked(const CollisionHeader* scene, const std::array<float
     }
     for (int step = 1; step <= 28; step++) {
         for (int turn = 0; turn < 32; turn++) {
-            const float angle = turn * (float)M_PI / 16.0f, far = step * 0.5f;
-            const float x = was[0] + cosf(angle) * far, z = was[2] + sinf(angle) * far;
+            const float angle = turn * (float)M_PI / 16.0f, moved = step * 0.5f;
+            const float x = was[0] + cosf(angle) * moved, z = was[2] + sinf(angle) * moved;
             if (GroundAt(scene, floors, x, z, was[1] + 60.0f) > was[1]) {
-                SPDLOG_INFO("Water: the corner at {}, {}, {} goes {} into the rock", was[0], was[1], was[2], far);
+                SPDLOG_INFO("Water: the corner at {}, {}, {} goes {} into the rock", was[0], was[1], was[2], moved);
                 return { x, was[1], z };
             }
         }

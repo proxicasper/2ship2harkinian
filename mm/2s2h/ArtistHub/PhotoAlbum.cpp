@@ -187,7 +187,7 @@ std::shared_ptr<Fast::Fast3dGui> GameGui() {
 Loaded Small(const fs::path& path) {
     Loaded loaded;
     HudPictures::Image whole;
-    HudPictures::Image& small = loaded.image;
+    HudPictures::Image& shrunk = loaded.image;
     if (IsVideo(path)) {
         std::vector<uint8_t> cover;
         if (!VideoRecorder::ReadCover(path, cover, loaded.seconds) || !HudPictures::Read(cover, whole)) {
@@ -200,11 +200,11 @@ Loaded Small(const fs::path& path) {
         return loaded;
     }
     const int step = std::max(whole.w / kThumbnailWidth, 1);
-    small.w = whole.w / step;
-    small.h = std::max(whole.h / step, 1);
-    small.rgba.resize((size_t)small.w * small.h * 4);
-    for (int y = 0; y < small.h; y++) {
-        for (int x = 0; x < small.w; x++) {
+    shrunk.w = whole.w / step;
+    shrunk.h = std::max(whole.h / step, 1);
+    shrunk.rgba.resize((size_t)shrunk.w * shrunk.h * 4);
+    for (int y = 0; y < shrunk.h; y++) {
+        for (int x = 0; x < shrunk.w; x++) {
             for (int c = 0; c < 4; c++) {
                 int sum = 0, count = 0;
                 for (int dy = 0; dy < step && y * step + dy < whole.h; dy++) {
@@ -212,7 +212,7 @@ Loaded Small(const fs::path& path) {
                         sum += whole.rgba[((size_t)(y * step + dy) * whole.w + x * step + dx) * 4 + c];
                     }
                 }
-                small.rgba[((size_t)y * small.w + x) * 4 + c] = (uint8_t)(sum / std::max(count, 1));
+                shrunk.rgba[((size_t)y * shrunk.w + x) * 4 + c] = (uint8_t)(sum / std::max(count, 1));
             }
         }
     }

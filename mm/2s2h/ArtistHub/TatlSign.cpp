@@ -38,7 +38,7 @@ void TatlSign::Window::Draw() {
     }
     const GameSign::Screen screen = GameSign::GameScreen();
     ImVec2 button; // pixels
-    const ImTextureID picture = HudButtons::ButtonPicture(kLockOn, (int)(kButton * screen.unit), button);
+    ImTextureID picture = HudButtons::ButtonPicture(kLockOn, (int)(kButton * screen.unit), button);
     if (picture == 0) {
         return; // nothing locks on: no button to name
     }
