@@ -621,7 +621,7 @@ void CheckTrackerWindow::Draw() {
         }
     }
 
-    ImGui::BeginChild("Checks");
+    UIWidgets::BeginChild("Checks");
     CheckTrackerDrawNonLogicalList();
     sExpandedHeadersState = sExpandedHeadersToggle;
     ImGui::EndChild();

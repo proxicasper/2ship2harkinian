@@ -3,8 +3,8 @@
 #include "2s2h/ShipInit.hpp"
 #include "2s2h/ArtistHub/ModernControls.h"
 
-extern "C" int16_t OTRGetRectDimensionFromLeftEdge(float v);
-extern "C" int16_t OTRGetRectDimensionFromRightEdge(float v);
+extern "C" float OTRGetDimensionFromLeftEdge(float v);
+extern "C" float OTRGetDimensionFromRightEdge(float v);
 
 HudEditorElementID hudEditorActiveElement = HUD_EDITOR_ELEMENT_NONE;
 HudEditorElementMode hudEditorOverrideNextElemMode = HUD_EDITOR_ELEMENT_MODE_NONE;
@@ -110,31 +110,35 @@ extern "C" void HudEditor_ModifyRectPosValuesFromBase(s16 baseX, s16 baseY, s16*
     *rectTop = baseY + (offsetFromBaseY * ElementScale(hudEditorActiveElement));
 }
 
-void HudEditor_ModifyRectPosValuesFloat(f32* rectLeft, f32* rectTop) {
-    f32 offsetFromBaseX = *rectLeft - hudEditorElements[hudEditorActiveElement].defaultX;
-    f32 offsetFromBaseY = *rectTop - hudEditorElements[hudEditorActiveElement].defaultY;
-    *rectLeft = ElementX(hudEditorActiveElement) +
-                (offsetFromBaseX * ElementScale(hudEditorActiveElement));
-    *rectTop = ElementY(hudEditorActiveElement) +
-               (offsetFromBaseY * ElementScale(hudEditorActiveElement));
+// The exact place, not in whole pixels: small pictures in a row (hearts) are only evenly spaced this way.
+extern "C" void HudEditor_ModifyRectPosValuesFloat(f32* rectLeft, f32* rectTop) {
+    const HudEditorElement& element = hudEditorElements[hudEditorActiveElement];
+    const float scale = ElementScale(hudEditorActiveElement);
+    *rectLeft = ElementX(hudEditorActiveElement) + (*rectLeft - element.defaultX) * scale;
+    *rectTop = ElementY(hudEditorActiveElement) + (*rectTop - element.defaultY) * scale;
 
-    if (ElementMode(hudEditorActiveElement) ==
-        HUD_EDITOR_ELEMENT_MODE_MOVABLE_LEFT) {
-        *rectLeft = OTRGetRectDimensionFromLeftEdge(*rectLeft);
-    } else if (ElementMode(hudEditorActiveElement) ==
-               HUD_EDITOR_ELEMENT_MODE_MOVABLE_RIGHT) {
-        *rectLeft = OTRGetRectDimensionFromRightEdge(*rectLeft);
+    const int mode = ElementMode(hudEditorActiveElement);
+    if (mode == HUD_EDITOR_ELEMENT_MODE_MOVABLE_LEFT) {
+        *rectLeft = OTRGetDimensionFromLeftEdge(*rectLeft);
+    } else if (mode == HUD_EDITOR_ELEMENT_MODE_MOVABLE_RIGHT) {
+        *rectLeft = OTRGetDimensionFromRightEdge(*rectLeft);
     }
 }
 
 extern "C" void HudEditor_ModifyRectPosValues(s16* rectLeft, s16* rectTop) {
-    f32 newLeft = *rectLeft;
-    f32 newTop = *rectTop;
+    f32 left = *rectLeft;
+    f32 top = *rectTop;
+    HudEditor_ModifyRectPosValuesFloat(&left, &top);
 
-    HudEditor_ModifyRectPosValuesFloat(&newLeft, &newTop);
-
-    *rectLeft = (s16)newLeft;
-    *rectTop = (s16)newTop;
+    // Whole pixels, towards the edge of the screen the element belongs to.
+    const int mode = ElementMode(hudEditorActiveElement);
+    if (mode == HUD_EDITOR_ELEMENT_MODE_MOVABLE_LEFT) {
+        left = std::floor(left);
+    } else if (mode == HUD_EDITOR_ELEMENT_MODE_MOVABLE_RIGHT) {
+        left = std::ceil(left);
+    }
+    *rectLeft = (s16)left;
+    *rectTop = (s16)top;
 }
 
 extern "C" void HudEditor_ModifyRectSizeValues(s16* rectWidth, s16* rectHeight) {
@@ -142,9 +146,18 @@ extern "C" void HudEditor_ModifyRectSizeValues(s16* rectWidth, s16* rectHeight) 
     *rectHeight *= ElementScale(hudEditorActiveElement);
 }
 
-extern "C" void HudEditor_ModifyTextureStepValues(s16* dsdx, s16* dtdy) {
-    *dsdx /= ElementScale(hudEditorActiveElement);
-    *dtdy /= ElementScale(hudEditorActiveElement);
+// Scales one side of a picture. Its size ends up in whole pixels, so the step through the texture follows from that
+// size rather than from the scale: with the scale, the last part of the texture would fall outside and look cut off.
+static void ScaleSide(s16* size, s16* step) {
+    const float scale = ElementScale(hudEditorActiveElement);
+    const s16 scaled = *size * scale;
+    *step = scaled > 0 ? *step * *size / scaled : *step / scale;
+    *size = scaled;
+}
+
+extern "C" void HudEditor_ModifySizeAndStepValues(s16* rectWidth, s16* rectHeight, s16* dsdx, s16* dtdy) {
+    ScaleSide(rectWidth, dsdx);
+    ScaleSide(rectHeight, dtdy);
 }
 
 // Modify matrix values based on the identity matrix (0,0) centered on the screen
@@ -180,20 +193,14 @@ extern "C" void HudEditor_ModifyDrawValuesFromBase(s16 baseX, s16 baseY, s16* re
                                                    s16* rectHeight, s16* dsdx, s16* dtdy) {
     HudEditor_ModifyRectPosValuesFromBase(baseX, baseY, rectLeft, rectTop);
 
-    *rectWidth *= ElementScale(hudEditorActiveElement);
-    *rectHeight *= ElementScale(hudEditorActiveElement);
-    *dsdx /= ElementScale(hudEditorActiveElement);
-    *dtdy /= ElementScale(hudEditorActiveElement);
+    HudEditor_ModifySizeAndStepValues(rectWidth, rectHeight, dsdx, dtdy);
 }
 
 extern "C" void HudEditor_ModifyDrawValues(s16* rectLeft, s16* rectTop, s16* rectWidth, s16* rectHeight, s16* dsdx,
                                            s16* dtdy) {
     HudEditor_ModifyRectPosValues(rectLeft, rectTop);
 
-    *rectWidth *= ElementScale(hudEditorActiveElement);
-    *rectHeight *= ElementScale(hudEditorActiveElement);
-    *dsdx /= ElementScale(hudEditorActiveElement);
-    *dtdy /= ElementScale(hudEditorActiveElement);
+    HudEditor_ModifySizeAndStepValues(rectWidth, rectHeight, dsdx, dtdy);
 }
 
 const char* modeNames[] = {

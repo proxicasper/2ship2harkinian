@@ -386,20 +386,25 @@ void LifeMeter_Draw(PlayState* play) {
                 if (HudEditor_GetActiveElementMode() == HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
                     hudEditorActiveElement = HUD_EDITOR_ELEMENT_NONE;
                 } else {
-                    // All of this information was derived from the original call to gSPTextureRectangle below
-                    s16 rectLeft = posX - halfTexSize;
-                    s16 rectTop = posY - halfTexSize;
-                    s16 rectWidth = halfTexSize * 2;
-                    s16 rectHeight = halfTexSize * 2;
-                    s16 dsdx = 752;
-                    s16 dtdy = 752;
+                    // All of this information was derived from the original call to gSPTextureRectangle below.
+                    // Kept in quarters of a pixel: whole pixels would cut the heart off and space them unevenly.
+                    f32 left = posX - halfTexSize;
+                    f32 top = posY - halfTexSize;
+                    s32 size = roundf(halfTexSize * 2.0f * HudEditor_GetActiveElementScale() * 4.0f);
+                    s32 step; // through the texture, so all 16 pixels of it fit
+                    s32 rectLeft;
+                    s32 rectTop;
 
-                    HudEditor_ModifyDrawValues(&rectLeft, &rectTop, &rectWidth, &rectHeight, &dsdx, &dtdy);
+                    size = MAX(size, 4);
+                    step = (16 * 4 << 10) / size;
+                    HudEditor_ModifyRectPosValuesFloat(&left, &top);
+                    rectLeft = roundf(left * 4.0f);
+                    rectTop = roundf(top * 4.0f);
 
                     hudEditorActiveElement = HUD_EDITOR_ELEMENT_NONE;
 
-                    gSPWideTextureRectangle(OVERLAY_DISP++, rectLeft << 2, rectTop << 2, (rectLeft + rectWidth) << 2,
-                                            (rectTop + rectHeight) << 2, G_TX_RENDERTILE, 0, 0, dsdx << 1, dtdy << 1);
+                    gSPWideTextureRectangle(OVERLAY_DISP++, rectLeft, rectTop, rectLeft + size, rectTop + size,
+                                            G_TX_RENDERTILE, 0, 0, step, step);
                 }
                 // #endregion
             } else {
@@ -436,15 +441,16 @@ void LifeMeter_Draw(PlayState* play) {
                     Mtx_SetTranslateScaleMtx(mtx, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
                 } else {
                     // All of this information was derived from the original call to Mtx_SetTranslateScaleMtx below
-                    f32 transX = -130.0f + offsetX;
-                    f32 transY = 94.5f - offsetY;
+                    f32 x = 30.0f + offsetX;
+                    f32 y = 25.5f + offsetY;
                     f32 size = 1.0f - (0.32f * lifesize);
 
                     size *= HudEditor_GetActiveElementScale();
-                    HudEditor_ModifyMatrixValues(&transX, &transY);
+                    HudEditor_ModifyRectPosValuesFloat(&x, &y);
 
                     hudEditorActiveElement = HUD_EDITOR_ELEMENT_NONE;
-                    Mtx_SetTranslateScaleMtx(mtx, size, size, size, transX, transY, 0.0f);
+                    Mtx_SetTranslateScaleMtx(mtx, size, size, size, x - (SCREEN_WIDTH / 2), (SCREEN_HEIGHT / 2) - y,
+                                             0.0f);
                 }
                 // #endregion
             } else {

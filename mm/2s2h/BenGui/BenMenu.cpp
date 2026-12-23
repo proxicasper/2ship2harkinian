@@ -240,6 +240,10 @@ void BenMenu::AddSidebarEntry(std::string sectionName, std::string sidebarName, 
     menuEntries.at(sectionName).sidebarOrder.push_back(sidebarName);
 }
 
+void BenMenu::FadeWhileDragging(std::string sectionName, std::string sidebarName, std::function<bool()> when) {
+    menuEntries.at(sectionName).sidebars.at(sidebarName).fadesWhileDragging = when;
+}
+
 WidgetInfo& BenMenu::AddWidget(WidgetPath& pathInfo, std::string widgetName, WidgetType widgetType) {
     assert(!widgetName.empty());                        // Must be unique
     assert(menuEntries.contains(pathInfo.sectionName)); // Section/header must already exist
@@ -458,7 +462,7 @@ void BenMenu::AddSettings() {
 
     path.column = SECTION_COLUMN_2;
     AddWidget(path, "about", WIDGET_CUSTOM).CustomFunction([](WidgetInfo& info) {
-        ImGui::BeginChild("about");
+        UIWidgets::BeginChild("about");
         ImGui::PushStyleColor(ImGuiCol_Text, ColorValues.at(Colors::Gray));
         if (gGitCommitTag[0] == 0) {
             ImGui::Text("%s | %s | %s", (char*)gBuildVersion, (char*)gGitBranch, (char*)gGitCommitHash);
@@ -479,7 +483,7 @@ void BenMenu::AddSettings() {
 
         // Draw auto scrolling list of contributors in columns
         ImGui::SetNextWindowSize(ImVec2(0.0f, ImGui::GetMainViewport()->WorkSize.y / 3));
-        ImGui::BeginChild("contributors", ImVec2(0, 0), 0,
+        UIWidgets::BeginChild("contributors", ImVec2(0, 0), 0,
                           ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
         static double scrollSpeed = 1.5f * (ImGui::GetFontSize() / 1000.0f); // Lines to scroll per second
         static int numColumns = 2; // Two columns seem to work best. Some names are too long for more on lower res
@@ -1326,8 +1330,11 @@ void BenMenu::AddEnhancements() {
         .Options(CheckboxOptions().Tooltip("Continuing a save will not remove the owl save. Playing Song of "
                                            "Time, allowing the moon to crash or finishing the "
                                            "game will remove the owl save and become the new last save."));
+    // 2S2H [Artist Hub] Hidden: the Artist Hub's Save page in the pause menu replaces it. The setting still works.
     AddWidget(path, "Pause Menu Save", WIDGET_CVAR_CHECKBOX)
         .CVar("gEnhancements.Saving.PauseSave")
+        .PreFunc([](WidgetInfo& info) { info.isHidden = true; })
+        .HideInSearch(true)
         .Options(CheckboxOptions().Tooltip(
             "Re-introduce the pause menu save system. Pressing B in the pause menu will give you the "
             "option to create a persistent Owl Save from your current location.\n\nWhen loading back "

@@ -167,7 +167,7 @@ void DrawSplitsList(bool isMain) {
                          ImGuiWindowFlags_NoScrollbar);
     }
 
-    if (ImGui::BeginChild("SplitChild", ImVec2(0, 0), true, ImGuiWindowFlags_NoScrollbar)) {
+    if (UIWidgets::BeginChild("SplitChild", ImVec2(0, 0), true, ImGuiWindowFlags_NoScrollbar)) {
         if (ImGui::BeginTable("Splits", 5,
                               ImGuiTableFlags_ScrollY | ImGuiTableFlags_Hideable | ImGuiTableFlags_Reorderable)) {
             ImGui::TableSetupColumn("Item Image",

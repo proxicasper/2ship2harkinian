@@ -20,6 +20,9 @@ class BenMenu : public Ship::Menu {
 
     void AddSidebarEntry(std::string sectionName, std::string sidbarName, uint32_t columnCount,
                          std::string group = "");
+    // For pages that change the picture: the menu fades almost away while one of their sliders is dragged.
+    void FadeWhileDragging(std::string sectionName, std::string sidebarName,
+                           std::function<bool()> when = [] { return true; });
     WidgetInfo& AddWidget(WidgetPath& pathInfo, std::string widgetName, WidgetType widgetType);
     void AddMenuElements();
     void AddSettings();

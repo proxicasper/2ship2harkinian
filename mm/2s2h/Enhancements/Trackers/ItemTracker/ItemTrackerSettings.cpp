@@ -125,7 +125,7 @@ void DrawItemTrackerGroupPreview(TrackerGroup& group, bool addMode, int groupInd
     const int previewColumns = std::max(
         1, std::min(static_cast<int>(ImGui::GetContentRegionAvail().x / ITEM_TEXTURE_SIZE),
                     std::max(static_cast<int>(group.items.size()), 1)));
-    if (ImGui::BeginChild(group.name.c_str(), ImVec2(0, 0),
+    if (UIWidgets::BeginChild(group.name.c_str(), ImVec2(0, 0),
                           ImGuiChildFlags_AlwaysAutoResize | ImGuiChildFlags_AutoResizeX |
                               ImGuiChildFlags_AutoResizeY)) {
         if (ImGui::BeginTable(group.name.c_str(), previewColumns)) {
@@ -630,7 +630,7 @@ void DrawTrackerOptions() {
 }
 
 void DrawTrackerAvailableGroups() {
-    if (ImGui::BeginChild("Available Groups")) {
+    if (UIWidgets::BeginChild("Available Groups")) {
         int groupIndex = 0;
         for (auto& group : itemTrackerGroupsAvailable) {
             ImGui::PushID(groupIndex);
@@ -650,7 +650,7 @@ void DrawTrackerAvailableGroups() {
 }
 
 void DrawTrackerActiveGroups() {
-    if (ImGui::BeginChild("Active Groups")) {
+    if (UIWidgets::BeginChild("Active Groups")) {
         int groupIndex = 0;
         for (auto& group : itemTrackerGroups) {
             ImGui::PushID(groupIndex);
@@ -700,7 +700,7 @@ void DrawTrackerActiveGroups() {
 
 void ItemTrackerSettingsWindow::DrawElement() {
     ImGui::SetNextWindowSize(ImVec2(733, 472), ImGuiCond_FirstUseEver);
-    if (ImGui::BeginChild("Item Tracker Settings")) {
+    if (UIWidgets::BeginChild("Item Tracker Settings")) {
         DrawTrackerOptions();
 
         UIWidgets::PushStyleTabs(WIDGET_COLOR);
@@ -710,7 +710,7 @@ void ItemTrackerSettingsWindow::DrawElement() {
             std::max(ImGui::GetContentRegionAvail().y, ImGui::GetMainViewport()->WorkSize.y * 0.6f);
         if (ImGui::BeginTable("TrackerTabs", 2)) {
             ImGui::TableNextColumn();
-            if (ImGui::BeginChild("TrackerChild", ImVec2(0, paneHeight))) {
+            if (UIWidgets::BeginChild("TrackerChild", ImVec2(0, paneHeight))) {
                 if (ImGui::BeginTabBar("TrackerTabs")) {
                     if (ImGui::BeginTabItem("Available Groups")) {
                         DrawTrackerAvailableGroups();
@@ -722,7 +722,7 @@ void ItemTrackerSettingsWindow::DrawElement() {
             ImGui::EndChild();
 
             ImGui::TableNextColumn();
-            if (ImGui::BeginChild("WindowChild", ImVec2(0, paneHeight))) {
+            if (UIWidgets::BeginChild("WindowChild", ImVec2(0, paneHeight))) {
                 if (ImGui::BeginTabBar("WindowTab")) {
                     if (ImGui::BeginTabItem("Active Groups")) {
                         DrawTrackerActiveGroups();

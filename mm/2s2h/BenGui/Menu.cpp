@@ -3,7 +3,6 @@
 #include <unordered_set>
 #include "2s2h/ArtistHub/NewBadges.h"
 #include "Menu.h"
-#include "2s2h/ArtistHub/PhotoMode.h"
 #include "2s2h/ArtistHub/ModernControls.h"
 #include "UIWidgets.hpp"
 #include "BenPort.h"
@@ -266,7 +265,7 @@ bool ModernMenuHeaderEntry(std::string label, bool isNew = false) {
 
 uint32_t Menu::DrawSearchResults(std::string& menuSearchText) {
     auto menuThemeIndex = static_cast<UIWidgets::Colors>(CVarGetInteger("gSettings.Menu.Theme", defaultThemeIndex));
-    ImGui::BeginChild("Search Results");
+    UIWidgets::BeginChild("Search Results");
     int searchCount = 0;
     for (auto& menuLabel : menuOrder) {
         auto& menuEntry = menuEntries.at(menuLabel);
@@ -672,6 +671,15 @@ static ImFont* MenuFont(ImFont* normal, ImFont* big, float textScale) {
     return normal;
 }
 
+bool Menu::OpenPageFadesWhileDragging() const {
+    const auto tab = menuEntries.find(CVarGetString("gSettings.Menu.ActiveHeader", ""));
+    if (tab == menuEntries.end()) {
+        return false;
+    }
+    const auto page = tab->second.sidebars.find(CVarGetString(tab->second.sidebarCvar, ""));
+    return page != tab->second.sidebars.end() && page->second.fadesWhileDragging && page->second.fadesWhileDragging();
+}
+
 void Menu::DrawElement() {
     if (OTRGlobals::Instance->fontStandardLargest == nullptr) {
         return;
@@ -721,22 +729,13 @@ void Menu::DrawElement() {
     // Thick enough to grab easily.
     ImGui::GetStyle().ScrollbarSize = 16.0f;
 
-    // While a slider on the Artist Hub page is dragged, the menu fades almost away so the
+    // While a slider of a page that changes the picture is dragged, the menu fades almost away so the
     // change can be seen on the game; it comes back when the slider is let go.
     static float sMenuFade = 1.0f;
     // Only while a value is really changing: pressing a greyed-out slider makes ImGui treat the
     // press as a drag on the window background, which edits nothing.
-    // Only on the pages that change the picture (Light & Shadow, Effects, Colour, HUD): the font pages have
-    // their own previews, so fading there just hides the slider.
-    bool picturePage = false;
-    if (std::string(CVarGetString("gSettings.Menu.ActiveHeader", "")) == "Artist Hub" &&
-        menuEntries.contains("Artist Hub")) {
-        const std::string page = CVarGetString(menuEntries.at("Artist Hub").sidebarCvar, "");
-        picturePage = page == "Light & Shadow" || page == "Effects" || page == "Colour" || page == "HUD" ||
-                      (page == "Photo Mode" && PhotoMode_IsOpen());
-    }
     const bool draggingLook = ImGui::IsAnyItemActive() && GImGui->ActiveIdHasBeenEditedBefore &&
-                              ImGui::IsMouseDragging(ImGuiMouseButton_Left, 2.0f) && picturePage;
+                              ImGui::IsMouseDragging(ImGuiMouseButton_Left, 2.0f) && OpenPageFadesWhileDragging();
     const float fadeTarget = draggingLook ? 0.08f : 1.0f;
     static double sLastMenuDraw = -1.0;
     if (ImGui::GetTime() - sLastMenuDraw > 0.2 && !reduceMotion) {
@@ -834,7 +833,7 @@ void Menu::DrawElement() {
     // ImGui rounds a scroll bar's track only on the window's outer corners; inside the menu its
     // track is hidden and a full pill is drawn behind it instead (see the end of DrawElement).
     ImGui::PushStyleColor(ImGuiCol_ScrollbarBg, ImVec4(0, 0, 0, 0));
-    ImGui::BeginChild("Menu Block", menuSize, ImGuiChildFlags_None,
+    UIWidgets::BeginChild("Menu Block", menuSize, ImGuiChildFlags_None,
                       ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
     std::unordered_map<std::string, SidebarEntry>* sidebar;
@@ -1069,7 +1068,7 @@ void Menu::DrawElement() {
         sectionIndex = menuEntries[headerIndex].sidebarOrder.at(0);
     }
     ImGui::SetCursorScreenPos(ImVec2(block.Min.x, bodyTop));
-    ImGui::BeginChild((menuEntries.at(headerIndex).label + " Section").c_str(), { sidebarWidth, columnHeight },
+    UIWidgets::BeginChild((menuEntries.at(headerIndex).label + " Section").c_str(), { sidebarWidth, columnHeight },
                       ImGuiChildFlags_None, ImGuiWindowFlags_NoTitleBar);
     // Only when the longest word is wider than the whole sidebar (tiny windows) do the labels
     // shrink, all together so they stay one size.
@@ -1246,7 +1245,7 @@ void Menu::DrawElement() {
         ImGui::SetCursorScreenPos(pagePos);
         // Pages scroll sideways (bar shown only when needed) if fixed-position rows run past the edge.
         ImGui::SetNextWindowSizeConstraints({ sectionWidth, 0 }, { sectionWidth, columnHeight });
-        ImGui::BeginChild(sectionMenuId.c_str(), { sectionWidth, windowHeight * 4 }, ImGuiChildFlags_AutoResizeY,
+        UIWidgets::BeginChild(sectionMenuId.c_str(), { sectionWidth, windowHeight * 4 }, ImGuiChildFlags_AutoResizeY,
                           ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_HorizontalScrollbar);
         fitPage();
     }
@@ -1290,7 +1289,7 @@ void Menu::DrawElement() {
             if (useColumns) {
                 ImGui::SetCursorScreenPos(pagePos + ImVec2(c * (columnWidth + columnGap), 0.0f));
                 ImGui::SetNextWindowSizeConstraints({ columnWidth, 0 }, { columnWidth, columnHeight });
-                ImGui::BeginChild(sectionId.c_str(), { columnWidth, windowHeight * 4 }, ImGuiChildFlags_AutoResizeY,
+                UIWidgets::BeginChild(sectionId.c_str(), { columnWidth, windowHeight * 4 }, ImGuiChildFlags_AutoResizeY,
                                   ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_HorizontalScrollbar);
                 fitPage();
             }

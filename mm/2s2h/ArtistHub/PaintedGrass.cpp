@@ -14,8 +14,10 @@
 #include <ship/resource/type/Blob.h>
 #include <libultraship/bridge/consolevariablebridge.h>
 #include <spdlog/spdlog.h>
+#include <fast/lus_gbi.h>
 #include "fast/Grass.h"
 #include "fast/Shading.h"
+#include "2s2h/resource/type/Array.h"
 
 extern "C" {
 #include "functions.h"
@@ -24,6 +26,25 @@ extern "C" {
 }
 
 namespace {
+
+// One of the game's vertex files, for grass that is laid on the player's own ground.
+std::vector<Fast::GrassGameVertex> GameVertices(const std::string& path) {
+    auto file = std::dynamic_pointer_cast<SOH::Array>(
+        Ship::Context::GetRawInstance()->GetResourceManager()->LoadResource(path));
+    std::vector<Fast::GrassGameVertex> vertices;
+    if (file == nullptr) {
+        SPDLOG_WARN("Painted grass: the ground in {} is missing", path);
+        return vertices;
+    }
+    for (const Fast::F3DVtx& vertex : file->Vertices) {
+        Fast::GrassGameVertex& to = vertices.emplace_back();
+        for (int a = 0; a < 3; a++) {
+            to.pos[a] = vertex.n.ob[a];
+            to.normal[a] = (int8_t)vertex.n.n[a] / 127.0f;
+        }
+    }
+    return vertices;
+}
 
 // Where the Blender extension puts it (core/grass.py).
 void LoadFor(const char* scene) {
@@ -35,7 +56,7 @@ void LoadFor(const char* scene) {
         return;
     }
     auto blob = std::dynamic_pointer_cast<Ship::Blob>(manager->LoadResource(path));
-    if (blob == nullptr || !Fast::LoadGrass(field, blob->Data)) {
+    if (blob == nullptr || !Fast::LoadGrass(field, blob->Data, GameVertices)) {
         SPDLOG_WARN("Painted grass: {} can't be read", path);
         return;
     }

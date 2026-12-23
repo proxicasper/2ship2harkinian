@@ -12,6 +12,25 @@
 
 namespace UIWidgets {
 
+// How far a control's border and shadow may stick out of the box it is in, in pixels.
+constexpr float kBorderRoom = 4.0f;
+
+bool BeginChild(const char* id, const ImVec2& size, ImGuiChildFlags childFlags, ImGuiWindowFlags windowFlags) {
+    const ImRect parentClip = ImGui::GetCurrentWindow()->ClipRect;
+    const bool visible = ImGui::BeginChild(id, size, childFlags, windowFlags);
+    const ImGuiWindow* box = ImGui::GetCurrentWindow();
+    ImRect clip = box->InnerClipRect;
+    clip.Min.x -= kBorderRoom;
+    clip.Min.y -= kBorderRoom;
+    // Not over the box's own scroll bars.
+    clip.Max.x += box->ScrollbarY ? 0.0f : kBorderRoom;
+    clip.Max.y += box->ScrollbarX ? 0.0f : kBorderRoom;
+    clip.ClipWithFull(parentClip);
+    ImGui::PopClipRect(); // the one ImGui made; EndChild takes ours away in its place
+    ImGui::PushClipRect(clip.Min, clip.Max, false);
+    return visible;
+}
+
 // The menu's own palette is "Within the Waves": #88a9c3, #313eb1, #675f9a, #9291b7 and #4b6cbb. Each kind of control
 // has its own shade of it (Shade, below), and the colours that mean something come from the dark-mode set that goes
 // with it: red #f87171, green #4ade80, amber #fbbf24, purple #a78bfa, pink #f472b6, cyan #22d3ee, blue #60a5fa and
@@ -736,7 +755,7 @@ void BeginCard(const char* id) {
     ImGui::SetCursorPosX(state->columnXPositions[state->currentCardColumn]);
     ImGui::SetCursorPosY(state->startY + state->columnHeights[state->currentCardColumn]);
 
-    ImGui::BeginChild(id, ImVec2(state->columnWidths[state->currentCardColumn], 0), state->childFlags);
+    UIWidgets::BeginChild(id, ImVec2(state->columnWidths[state->currentCardColumn], 0), state->childFlags);
 
     // Auto-push item width to fill card
     if (state->autoItemWidth) {
@@ -1908,7 +1927,7 @@ bool BtnSelector(const char* label, int32_t* value, const BtnSelectorOptions& op
     ImGui::Text("%s", label);
     ImGui::BeginDisabled(false);
     PushStyleCombobox(options.color);
-    ImGui::BeginChild("ButtonCombo", ImVec2(0, ImGui::GetFrameHeightWithSpacing() + 14.0f), ImGuiChildFlags_None,
+    UIWidgets::BeginChild("ButtonCombo", ImVec2(0, ImGui::GetFrameHeightWithSpacing() + 14.0f), ImGuiChildFlags_None,
                       ImGuiWindowFlags_HorizontalScrollbar);
     int32_t currentValue = *value;
     int index = 0;

@@ -554,7 +554,7 @@ void DrawEntranceList() {
     ImGui::PopItemWidth();
     UIWidgets::PopStyleCombobox();
 
-    if (ImGui::BeginChild("Entrance List")) {
+    if (UIWidgets::BeginChild("Entrance List")) {
         if (ImGui::BeginTable("Entrances", 2)) {
             for (int i = sceneRange.startIndex; i <= sceneRange.endIndex; i++) {
                 ImGui::TableNextColumn();
@@ -643,7 +643,7 @@ void TimesplitsSettingsWindow::DrawElement() {
                                                  .color = UIWidgets::Colors(CVarGetInteger("gSettings.Menu.Theme", 5)),
                                              });
                 ImGui::EndDisabled();
-                ImGui::BeginChild("Preview List");
+                UIWidgets::BeginChild("Preview List");
                 for (size_t i = 0; i < splitList.size(); i++) {
                     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ((ImGui::GetContentRegionAvail().x - 50.0f) * 0.5f));
                     ImGui::PushID(i);

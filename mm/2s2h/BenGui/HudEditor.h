@@ -61,8 +61,9 @@ int HudEditor_GetActiveElementMode();
 f32 HudEditor_GetActiveElementScale();
 void HudEditor_ModifyRectPosValuesFromBase(s16 baseX, s16 baseY, s16* rectLeft, s16* rectTop);
 void HudEditor_ModifyRectPosValues(s16* rectLeft, s16* rectTop);
+void HudEditor_ModifyRectPosValuesFloat(f32* rectLeft, f32* rectTop);
 void HudEditor_ModifyRectSizeValues(s16* rectWidth, s16* rectHeight);
-void HudEditor_ModifyTextureStepValues(s16* dsdx, s16* dtdy);
+void HudEditor_ModifySizeAndStepValues(s16* rectWidth, s16* rectHeight, s16* dsdx, s16* dtdy);
 void HudEditor_ModifyMatrixValues(f32* transX, f32* transY);
 void HudEditor_ModifyKaleidoEquipAnimValues(s16* ulx, s16* uly, s16* shrinkRate);
 void HudEditor_ModifyDrawValuesFromBase(s16 baseX, s16 baseY, s16* rectLeft, s16* rectTop, s16* rectWidth,

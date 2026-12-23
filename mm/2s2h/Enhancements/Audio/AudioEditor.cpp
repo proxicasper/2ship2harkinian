@@ -702,7 +702,7 @@ void AudioEditor::DrawElement() {
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
 
-            if (ImGui::BeginChild("SfxOptions", ImVec2(0, -8))) {
+            if (UIWidgets::BeginChild("SfxOptions", ImVec2(0, -8))) {
                 BenGui::mBenMenu->MenuDrawItem(lowHpAlarm, ImGui::GetContentRegionAvail().x, THEME_COLOR);
                 BenGui::mBenMenu->MenuDrawItem(muteCarpenterSfx, ImGui::GetContentRegionAvail().x, THEME_COLOR);
                 BenGui::mBenMenu->MenuDrawItem(childGoronCry, ImGui::GetContentRegionAvail().x, THEME_COLOR);
@@ -860,7 +860,7 @@ void AudioEditor::DrawElement() {
                 // COLUMN 1 - INCLUDED SEQUENCES
                 ImGui::TableNextColumn();
 
-                ImGui::BeginChild("ChildIncludedSequences", ImVec2(0, -8));
+                UIWidgets::BeginChild("ChildIncludedSequences", ImVec2(0, -8));
                 UIWidgets::PushStyleButton(THEME_COLOR, ImVec2(10.0f, 6.0f));
                 for (auto seqInfo : AudioCollection::Instance->GetIncludedSequences()) {
                     if (sequenceSearch.PassFilter(seqInfo->label.c_str()) && showType[seqInfo->type]) {
@@ -888,7 +888,7 @@ void AudioEditor::DrawElement() {
                 // COLUMN 2 - EXCLUDED SEQUENCES
                 ImGui::TableNextColumn();
 
-                ImGui::BeginChild("ChildExcludedSequences", ImVec2(0, -8));
+                UIWidgets::BeginChild("ChildExcludedSequences", ImVec2(0, -8));
                 UIWidgets::PushStyleButton(THEME_COLOR, ImVec2(10.0f, 6.0f));
                 for (auto seqInfo : AudioCollection::Instance->GetExcludedSequences()) {
                     if (sequenceSearch.PassFilter(seqInfo->label.c_str()) && showType[seqInfo->type]) {

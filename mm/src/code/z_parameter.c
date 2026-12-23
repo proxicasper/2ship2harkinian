@@ -9007,9 +9007,7 @@ void Interface_Draw(PlayState* play) {
         }
 
         ArtistHubHud_DimForQuickItems(play);
-        if (!ArtistHubHud_DrawHearts(play)) {
-            LifeMeter_Draw(play);
-        }
+        LifeMeter_Draw(play);
 
         Gfx_SetupDL39_Overlay(play->state.gfxCtx);
 

@@ -75,8 +75,6 @@ int ArtistHubHud_DrawEquipPrompt(PlayState* play, const Vtx* corners);
 /// wide square at x, y). `greyedOut` draws it grey, as the game does with notes still to play.
 int ArtistHubHud_DrawOcarinaNote(PlayState* play, int note, const Vtx* corners, int greyedOut, int alpha);
 int ArtistHubHud_DrawOcarinaNoteOnScreen(Gfx** gfxP, int note, f32 x, f32 y, f32 cell, int greyedOut, int alpha);
-/// Plain hearts, with their own switch.
-int ArtistHubHud_DrawHearts(PlayState* play);
 /// The open quick item row (QuickItems.h): a shade over the world behind the HUD, then the row.
 void ArtistHubHud_DimForQuickItems(PlayState* play);
 void ArtistHubHud_DrawQuickItems(PlayState* play);

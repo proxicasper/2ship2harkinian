@@ -57,6 +57,7 @@ class Menu : public GuiWindow {
     };
 
   private:
+    bool OpenPageFadesWhileDragging() const;
     bool allowPopout = true; // PortNote: should be set to false on small screen ports
     bool popped;
     ImVec2 poppedSize;

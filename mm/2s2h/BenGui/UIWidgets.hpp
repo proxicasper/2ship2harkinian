@@ -21,6 +21,11 @@ namespace UIWidgets {
 
 using SectionFunc = void (*)();
 
+// Use these instead of ImGui's own: a box cuts off everything outside it, and the thick borders of our buttons and
+// tick boxes stick out a little. These leave room for them without moving anything. End with ImGui::EndChild().
+bool BeginChild(const char* id, const ImVec2& size = ImVec2(0, 0), ImGuiChildFlags childFlags = 0,
+                ImGuiWindowFlags windowFlags = 0);
+
 struct TextFilters {
     static int FilterNumbers(ImGuiInputTextCallbackData* data) {
         if (data->EventChar < 256 && strchr("1234567890", (char)data->EventChar)) {

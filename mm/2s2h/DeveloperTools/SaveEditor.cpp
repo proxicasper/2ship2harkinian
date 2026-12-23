@@ -393,7 +393,7 @@ void DrawTempleClears() {
 void DrawGeneralTab() {
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 3.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 8.0f));
-    ImGui::BeginChild("generalTab", ImVec2(0, 0), true);
+    UIWidgets::BeginChild("generalTab", ImVec2(0, 0), true);
 
     UIWidgets::BeginCardLayout({ .columnsPerRow = 2, .minColumnWidth = 420.0f });
 
@@ -880,9 +880,9 @@ void DrawItemsAndMasksTab() {
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 3.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 8.0f));
     // Group left side in a child for a scroll bar
-    ImGui::BeginChild("leftSide##items", ImVec2(0, 0), ImGuiChildFlags_AutoResizeX);
+    UIWidgets::BeginChild("leftSide##items", ImVec2(0, 0), ImGuiChildFlags_AutoResizeX);
     ImGui::BeginGroup();
-    ImGui::BeginChild("itemsBox",
+    UIWidgets::BeginChild("itemsBox",
                       ImVec2(INV_GRID_WIDTH * 6 + INV_GRID_PADDING * 2,
                              INV_GRID_HEIGHT * 4 + INV_GRID_PADDING * 2 + INV_GRID_TOP_MARGIN),
                       ImGuiChildFlags_Border);
@@ -893,7 +893,7 @@ void DrawItemsAndMasksTab() {
         DrawSlot(slot);
     }
     ImGui::EndChild();
-    ImGui::BeginChild("masksBox",
+    UIWidgets::BeginChild("masksBox",
                       ImVec2(INV_GRID_WIDTH * 6 + INV_GRID_PADDING * 2,
                              INV_GRID_HEIGHT * 4 + INV_GRID_PADDING * 2 + INV_GRID_TOP_MARGIN),
                       ImGuiChildFlags_Border);
@@ -908,7 +908,7 @@ void DrawItemsAndMasksTab() {
     ImGui::EndChild();
 
     ImGui::SameLine();
-    ImGui::BeginChild("equipsBox", ImVec2(0, 0), true);
+    UIWidgets::BeginChild("equipsBox", ImVec2(0, 0), true);
     if (UIWidgets::Button("Give All##items")) {
         for (int32_t i = 0; i <= SLOT_MASK_FIERCE_DEITY; i++) {
             if (i >= SLOT_BOTTLE_1 && i <= SLOT_BOTTLE_6) {
@@ -1249,7 +1249,7 @@ void DrawQuestStatusTab() {
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1.0f, 1.0f, 1.0f, 0.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 3.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 8.0f));
-    ImGui::BeginChild("questTab", ImVec2(0, 0), true);
+    UIWidgets::BeginChild("questTab", ImVec2(0, 0), true);
 
     if (UIWidgets::Button("Give All##items", { .size = UIWidgets::Sizes::Inline, .color = UIWidgets::Colors::Green })) {
         for (int32_t i = QUEST_REMAINS_ODOLWA; i <= QUEST_BOMBERS_NOTEBOOK; i++) {
@@ -1287,7 +1287,7 @@ void DrawQuestStatusTab() {
             }
         }
     }
-    ImGui::BeginChild("leftColumn", ImVec2(ImGui::GetWindowWidth() / 2, 0));
+    UIWidgets::BeginChild("leftColumn", ImVec2(ImGui::GetWindowWidth() / 2, 0));
     UIWidgets::SeparatorText("Boss Remains");
     for (int32_t i = QUEST_REMAINS_ODOLWA; i <= QUEST_REMAINS_TWINMOLD; i++) {
         QuestItem slot = static_cast<QuestItem>(i);
@@ -1372,7 +1372,7 @@ void DrawQuestStatusTab() {
     UIWidgets::PopStyleCombobox();
     ImGui::EndChild();
     ImGui::SameLine();
-    ImGui::BeginChild("rightColumn", ImVec2(0, 0));
+    UIWidgets::BeginChild("rightColumn", ImVec2(0, 0));
     UIWidgets::SeparatorText("Gold Skulltula Tokens");
     int OceanSkullTokens = Inventory_GetSkullTokenCount(SCENE_KINDAN2);
     int SwampSkullTokens = Inventory_GetSkullTokenCount(SCENE_KINSTA1);
@@ -1412,7 +1412,7 @@ void DrawDungeonItemTab() {
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 3.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 8.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
-    ImGui::BeginChild("dungeonTab", ImVec2(0, 0), true);
+    UIWidgets::BeginChild("dungeonTab", ImVec2(0, 0), true);
 
     for (int i = DUNGEON_SCENE_INDEX_WOODFALL_TEMPLE; i <= DUNGEON_SCENE_INDEX_STONE_TOWER_TEMPLE; i++) {
         std::string stray_id = "Stray" + std::to_string(i);
@@ -1421,7 +1421,7 @@ void DrawDungeonItemTab() {
         std::string sKey_id = "Small Key" + std::to_string(i);
         std::string bKey_id = "Boss Key" + std::to_string(i);
         int dungeonId = i;
-        ImGui::BeginChild(std::to_string(i).c_str(),
+        UIWidgets::BeginChild(std::to_string(i).c_str(),
                           ImVec2(INV_GRID_WIDTH * 6 + INV_GRID_PADDING * 2, INV_GRID_HEIGHT * 1.5 + INV_GRID_PADDING),
                           ImGuiChildFlags_Border);
         ImGui::Text("%s", dungeonNames[i]);
@@ -1586,7 +1586,7 @@ void DrawPlayerTab() {
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1.0f, 1.0f, 1.0f, 0.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 3.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 8.0f));
-    ImGui::BeginChild("playerTab", ImVec2(0, 0), true);
+    UIWidgets::BeginChild("playerTab", ImVec2(0, 0), true);
 
     if (gPlayState) {
         Player* player = GET_PLAYER(gPlayState);
@@ -1813,7 +1813,7 @@ void DrawRegEditorTab() {
     ImGui::SliderScalar("Reg Page", ImGuiDataType_U8, &gRegEditor->regPage, &S8_ZERO, &REG_PAGES_MAX, "%d");
     UIWidgets::PopStyleSlider();
 
-    ImGui::BeginChild("regSliders", ImVec2(0, 0), ImGuiChildFlags_Border);
+    UIWidgets::BeginChild("regSliders", ImVec2(0, 0), ImGuiChildFlags_Border);
 
     ImGui::Columns(2, nullptr, false);
     ImGui::SetColumnWidth(0, 100.0f);
@@ -1871,7 +1871,7 @@ static void NextFlagGroup() {
 void DrawFlagsTab() {
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 3.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 8.0f));
-    ImGui::BeginChild("flagsBox", ImVec2(0, 0), true);
+    UIWidgets::BeginChild("flagsBox", ImVec2(0, 0), true);
     static int selectedFlagSection = 0;
     UIWidgets::Combobox("Flag Type", &selectedFlagSection, flagEditorSections,
                         {
@@ -2413,7 +2413,7 @@ void DrawRandoTab() {
         ImGui::Text("Search");
     }
 
-    ImGui::BeginChild("RandoChild");
+    UIWidgets::BeginChild("RandoChild");
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1.0f, 1.0f, 1.0f, 0.0f));
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1.0f, 1.0f, 1.0f, 0.2f));
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(1.0f, 1.0f, 1.0f, 0.1f));

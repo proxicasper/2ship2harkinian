@@ -43,8 +43,6 @@ int16_t OTRGetRectDimensionFromRightEdge(float v);
 }
 
 extern "C" void Kaleido_LoadItemNameStatic(void** segment, u32 texIndex); // z_kaleido_scope_NES.c
-// In HudEditor.cpp.
-void HudEditor_ModifyRectPosValuesFloat(f32* rectLeft, f32* rectTop);
 
 namespace {
 
@@ -52,7 +50,6 @@ constexpr const char* kOn = "gArtistHub.Hud.ModernButtons";
 constexpr const char* kSymbols = "gArtistHub.Hud.Symbols";
 constexpr int kCustom = 5; // the last choice of kSymbols
 constexpr const char* kButtonSize = "gArtistHub.Hud.ButtonSize";
-constexpr const char* kHearts = "gArtistHub.Hud.ModernHearts";
 
 // ---------------------------------------------------------------------------------------------
 // What to show: a button's name on the controller in the player's hands.
@@ -634,8 +631,11 @@ const stbtt_fontinfo* LoadFont(const std::string& path) {
     return found->second.font != nullptr ? &found->second.info : nullptr;
 }
 
+// The letters on the button badges.
+constexpr const char* kLetterFont = "fonts/MonaSans-Regular.ttf";
+
 const stbtt_fontinfo* LetterFont() {
-    return LoadFont("fonts/Montserrat-Regular.ttf");
+    return LoadFont(kLetterFont);
 }
 
 constexpr float kTextGrow = 0.032f; // the regular weight, thickened by this much of its size
@@ -1088,103 +1088,6 @@ bool DpadItems() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Hearts.
-
-constexpr float kHeartW = 16.2f, kHeartH = 12.5952f;
-
-// Distance to the heart's outline, negative inside, in the outline's own units.
-float HeartDistance(float x, float y) {
-    static const std::vector<ImVec2> sOutline = [] {
-        // Curves as start, two handles, end (the next one's start).
-        constexpr ImVec2 kCurves[] = {
-            { 8.1f, 12.5952f }, { 8.1f, 12.5952f }, { 0.0f, 6.04448f },     { 0.0f, 3.54376f },
-            { 0.2981f, 1.7243f }, { 1.7243f, 0.2981f }, { 3.54375f, 0.0f }, { 5.68118f, -0.00273f },
-            { 8.1f, 2.947f },   { 8.1f, 2.947f },   { 8.1f, 2.947f },       { 10.70682f, -0.00622f },
-            { 12.65625f, 0.0f }, { 14.5977f, 0.0374f }, { 16.1626f, 1.6023f }, { 16.2f, 3.54376f },
-            { 16.2f, 5.51f },   { 8.1f, 12.5952f }, { 8.1f, 12.5952f },
-        };
-        std::vector<ImVec2> points;
-        for (size_t c = 0; c + 3 < std::size(kCurves); c += 3) {
-            for (int i = 0; i < 12; i++) {
-                const float t = i / 12.0f, u = 1.0f - t;
-                const float w[4] = { u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t };
-                ImVec2 p(0.0f, 0.0f);
-                for (int k = 0; k < 4; k++) {
-                    p.x += w[k] * kCurves[c + k].x;
-                    p.y += w[k] * kCurves[c + k].y;
-                }
-                if (points.empty() || std::hypot(p.x - points.back().x, p.y - points.back().y) > 0.001f) {
-                    points.push_back(p);
-                }
-            }
-        }
-        return points;
-    }();
-    float distance = 1000.0f;
-    bool inside = false;
-    for (size_t i = 0; i < sOutline.size(); i++) {
-        const ImVec2 a = sOutline[i], b = sOutline[(i + 1) % sOutline.size()];
-        distance = std::min(distance, Segment(x, y, a.x, a.y, b.x, b.y));
-        if ((a.y > y) != (b.y > y) && x < a.x + (y - a.y) * (b.x - a.x) / (b.y - a.y)) {
-            inside = !inside;
-        }
-    }
-    return inside ? -distance : distance;
-}
-
-enum class HeartPart { Empty, Full, Ring };
-
-// `width` is the heart's own, without the edge round it.
-Canvas DrawHeart(HeartPart part, int width) {
-    const float unit = width / kHeartW;
-    const int m = std::max(2, (int)std::lround(width * 0.09f));
-    Canvas c(width + 2 * m, (int)std::ceil(kHeartH * unit) + 2 * m);
-    auto at = [=](float grow) {
-        return [=](float x, float y) { return HeartDistance((x - m) / unit, (y - m) / unit) * unit - grow; };
-    };
-    if (part == HeartPart::Empty) {
-        c.Fill({ 0.0f, 0.0f, 0.0f }, 0.55f, at(0.0f));
-    } else if (part == HeartPart::Full) {
-        c.Fill({ 1.0f, 1.0f, 1.0f }, 1.0f, at(0.0f));
-    } else {
-        const float line = std::max(0.5f, width * 0.03f);
-        auto edge = at(0.0f);
-        c.Fill({ 1.0f, 1.0f, 1.0f }, 1.0f, [=](float x, float y) { return std::fabs(edge(x, y)) - line; });
-    }
-    return c;
-}
-
-// A heart part with `quarters` of it left: the left side first, down then up the right.
-const Picture& HeartPicture(HeartPart part, int quarters, int width, bool& own) {
-    const char* name = part == HeartPart::Empty ? "Hearts/Heart Empty" : "Hearts/Heart";
-    const std::filesystem::path file = part == HeartPart::Ring ? std::filesystem::path() : PictureFile(name, Family::Automatic);
-    const std::string key = std::to_string(quarters) + ":" + std::to_string(width);
-    auto cut = [&](Canvas c) {
-        for (int y = 0; y < c.h; y++) {
-            for (int x = 0; x < c.w; x++) {
-                const bool left = x < c.w / 2, top = y < (int)(c.h * 0.46f);
-                const int quarter = left ? (top ? 1 : 2) : (top ? 4 : 3);
-                if (quarter > quarters) {
-                    std::fill_n(&c.px[((size_t)y * c.w + x) * 4], 4, 0.0f);
-                }
-            }
-        }
-        return ToPicture(c, 0.0f);
-    };
-    if (!file.empty()) {
-        const int height = DrawHeart(HeartPart::Ring, width).h;
-        const Picture& picture = Cached("file:" + file.string() + ":" + FileStamp(file) + ":" + key,
-                                        [&] { return cut(LoadPicture(file, height)); });
-        if (picture.w > 0) {
-            own = true;
-            return picture;
-        }
-    }
-    own = false;
-    return Cached("heart" + std::to_string((int)part) + ":" + key, [&] { return cut(DrawHeart(part, width)); });
-}
-
-// ---------------------------------------------------------------------------------------------
 // Button icons inside dialogue.
 
 // The symbol for a text box's button character (0xB0 A, B, C, L, R, Z, C-Up, C-Down, C-Left, C-Right;
@@ -1304,8 +1207,6 @@ void Originals(const std::function<void(const std::string&, const HudPictures::I
         }
     }
     add("Buttons/Item Circle", DrawItemCircle(kFacePixels));
-    add("Hearts/Heart", DrawHeart(HeartPart::Full, kFacePixels));
-    add("Hearts/Heart Empty", DrawHeart(HeartPart::Empty, kFacePixels));
 }
 
 bool SavePicture(const std::filesystem::path& path, int w, int h, const std::vector<uint8_t>& rgba) {
@@ -2034,52 +1935,6 @@ extern "C" int ArtistHubHud_DrawEquipPrompt(PlayState* play, const Vtx* corners)
     const float cx = corners[1].v.ob[0] - w * 0.5f - 2.0f;
     const float cy = (corners[0].v.ob[1] + corners[2].v.ob[1]) * 0.5f;
     DrawBadgeQuad(play, badge, face, cx, cy, size, White(play->pauseCtx.alpha));
-    return 1;
-}
-
-extern "C" int ArtistHubHud_DrawHearts(PlayState* play) {
-    if (!CVarGetInteger(kHearts, 0)) {
-        return 0;
-    }
-    InterfaceContext* interfaceCtx = &play->interfaceCtx;
-    const auto& player = gSaveContext.save.saveInfo.playerData;
-    const int hearts = player.healthCapacity / 0x10, alpha = interfaceCtx->healthAlpha;
-    const int defended = gSaveContext.save.saveInfo.inventory.defenseHearts;
-    sOut = &play->state.gfxCtx->overlay.p;
-    Gfx_SetupDL39_Overlay(play->state.gfxCtx);
-
-    constexpr float kWidth = 8.4f;
-    const int width = Pixels(kWidth, HUD_EDITOR_ELEMENT_HEARTS);
-    const bool recoloured = CVarGetInteger(CVAR_COSMETIC_CHANGED("HUD.Hearts"), 0) != 0;
-    const Color_RGBA8 red = recoloured ? CosmeticEditor_GetChangedColor(0xF8, 0x6C, 0x32, 255, COSMETIC_ID("HUD.Hearts"))
-                                       : Color_RGBA8{ 0xF8, 0x6C, 0x32, 255 };
-    // Whole hearts left, counting a part-full one.
-    const int filled = (player.health + 0xF) / 0x10;
-    for (int i = 0; i < hearts; i++) {
-        int quarters = i < filled ? 4 : 0;
-        if (i == filled - 1) {
-            const int left = player.health % 0x10; // in sixteenths, shown in quarters like the game's
-            quarters = left == 0 || left > 10 ? (left == 0 ? 4 : 3) : left > 5 ? 2 : 1;
-        }
-        const float x = 30.0f + 10.0f * (i % 10), y = 26.0f + 10.0f * (i / 10);
-        auto draw = [&](HeartPart part, int amount, Color_RGBA8 tint) {
-            bool own = false;
-            const Picture& p = HeartPicture(part, amount, width, own);
-            const float unit = kWidth / width;
-            DrawPicture(HUD_EDITOR_ELEMENT_HEARTS, { x - p.w * unit * 0.5f, y - p.h * unit * 0.5f, p.w * unit, p.h * unit },
-                        p, own ? White(tint.a) : tint);
-        };
-        if (quarters < 4) {
-            draw(HeartPart::Empty, 4, White(alpha)); // what's lost: a see-through black heart
-        }
-        if (quarters > 0) {
-            draw(HeartPart::Full, quarters, { red.r, red.g, red.b, (u8)std::clamp(alpha, 0, 255) });
-        }
-        if (i < defended) {
-            draw(HeartPart::Ring, 4, White(alpha)); // double defence: a white rim
-        }
-    }
-    RestoreState();
     return 1;
 }
 

@@ -891,8 +891,11 @@ bool PresetManager_HandleFileDropped(char* filePath) {
     }
 }
 
+// Kept free on the right of each preset for its Apply button, in pixels.
+static constexpr float kApplyRoom = 80.0f;
+
 void PresetManager_Draw() {
-    ImGui::BeginChild("PresetManager", ImVec2(500, 0));
+    UIWidgets::BeginChild("PresetManager", ImVec2(500, 0));
     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1, 1, 1, 0.5f));
     ImGui::TextWrapped("Drag and drop a preset file into the window to load it, or drop it into the presets folder and "
                        "refresh the list.");
@@ -923,8 +926,12 @@ void PresetManager_Draw() {
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6, 4));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(5, 6));
+        const float tagsEnd = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x - kApplyRoom;
         for (const auto& category : categories) {
-            if (index++ > 0) {
+            // Beside the last tag, or on a new line when it would run under the Apply button.
+            const float tagWidth = ImGui::CalcTextSize(category.c_str()).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+            const float tagStart = ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x;
+            if (index++ > 0 && tagStart + tagWidth <= tagsEnd) {
                 ImGui::SameLine();
             }
             ImGui::Button(category.c_str());
@@ -936,7 +943,7 @@ void PresetManager_Draw() {
         auto lastGroupPos = ImGui::GetCursorPosY();
         // Vertically align to center, horizontally align to the right
         ImGui::BeginGroup();
-        ImGui::SetCursorPos({ ImGui::GetContentRegionAvail().x - 80, lastGroupPos - (lastGroupSize.y / 2) - 22 });
+        ImGui::SetCursorPos({ ImGui::GetContentRegionAvail().x - kApplyRoom, lastGroupPos - (lastGroupSize.y / 2) - 22 });
         if (UIWidgets::Button("Apply", { .color = UIWidgets::Colors::Orange })) {
             clickedPreset = preset;
         }

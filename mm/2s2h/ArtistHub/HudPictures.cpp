@@ -595,8 +595,8 @@ std::string HudPictures::Create() {
            "3. It shows up in the game within a couple of seconds.\n\n"
            "Pictures you haven't changed keep the game's own look. To go back to one, delete yours and press\n"
            "Create HUD Folder again.\n\n"
-           "Buttons/Xbox, PlayStation, Nintendo and Keyboard are used with Modern Buttons, Hearts/Heart and\n"
-           "Heart Empty with Modern Hearts. The Original folders hold the game's older ones.\n"
+           "Buttons/Xbox, PlayStation, Nintendo and Keyboard are used with Modern Buttons;\n"
+           "Buttons/Original holds the game's own. The hearts are in Hearts/Original.\n"
            "Pause Screen holds its pages, each as one whole picture, and everything on them.\n"
            "White and grey pictures (numbers, words, the clock, the pages) are coloured by the game.\n";
     sFound.clear();

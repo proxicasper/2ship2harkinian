@@ -155,7 +155,7 @@ void ActorViewerWindow::DrawElement() {
             lastSceneId = gPlayState->sceneId;
         }
 
-        if (ImGui::BeginChild("options", ImVec2(0, 0), ImGuiChildFlags_Border | ImGuiChildFlags_AutoResizeY)) {
+        if (UIWidgets::BeginChild("options", ImVec2(0, 0), ImGuiChildFlags_Border | ImGuiChildFlags_AutoResizeY)) {
             bool toggled = false;
             bool optionChange = false;
 

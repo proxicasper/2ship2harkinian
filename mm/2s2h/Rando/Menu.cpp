@@ -624,7 +624,7 @@ static void DrawSeedHealthStrip() {
 }
 
 static void DrawGeneralTab() {
-    ImGui::BeginChild("randoSettings");
+    UIWidgets::BeginChild("randoSettings");
     ImGui::PushStyleColor(ImGuiCol_Text, DIM_TEXT_COLOR);
     ImGui::TextWrapped(
         "Explore the menus for various enhancements and time savers; most are not enabled by default in Rando.");
@@ -688,7 +688,7 @@ static void DrawLogicConditionsTab() {
     if (stacked) {
         columnWidth = 0.0f;
     }
-    ImGui::BeginChild("randoLogicColumn1", ImVec2(columnWidth, 0), ImGuiChildFlags_AutoResizeY);
+    UIWidgets::BeginChild("randoLogicColumn1", ImVec2(columnWidth, 0), ImGuiChildFlags_AutoResizeY);
     if (UIWidgets::CVarCombobox("Logic", Rando::StaticData::Options[RO_LOGIC].cvar, &logicOptions)) {
         ClearIncompatibleSetting();
     }
@@ -723,7 +723,7 @@ static void DrawLogicConditionsTab() {
     if (!stacked) {
         ImGui::SameLine();
     }
-    ImGui::BeginChild("randoLogicColumn2", ImVec2(columnWidth, 0), ImGuiChildFlags_AutoResizeY);
+    UIWidgets::BeginChild("randoLogicColumn2", ImVec2(columnWidth, 0), ImGuiChildFlags_AutoResizeY);
 
     UIWidgets::CVarSliderInt("Majora Access Remains Required",
                              Rando::StaticData::Options[RO_ACCESS_MAJORA_REMAINS_COUNT].cvar,
@@ -924,7 +924,7 @@ static void DrawPriorityItemsPopup() {
     }
 
     PushPriorityListChildStyle();
-    if (ImGui::BeginChild("priorityItemsCurrentList", ImVec2(0, 180.0f))) {
+    if (UIWidgets::BeginChild("priorityItemsCurrentList", ImVec2(0, 180.0f))) {
         if (priorityItemsList.empty()) {
             ImGui::TextColored(ColorValues.at(Colors::Gray), "No priority items configured.");
         } else if (ImGui::BeginTable("priorityItemsTable", 5, ImGuiTableFlags_SizingFixedFit)) {
@@ -985,7 +985,7 @@ static void DrawPriorityItemsPopup() {
 
     bool atCap = priorityItemsList.size() >= SARIA_MAX_PRIORITY_ITEMS;
     PushPriorityListChildStyle();
-    if (ImGui::BeginChild("priorityItemsAddList", ImVec2(0, 0))) {
+    if (UIWidgets::BeginChild("priorityItemsAddList", ImVec2(0, 0))) {
         if (atCap) {
             ImGui::PushStyleColor(ImGuiCol_Text, ColorValues.at(Colors::Orange));
             ImGui::TextWrapped("Priority list is full (%d/%d). Remove an item above to add a different one.",
@@ -1048,7 +1048,7 @@ static void DrawAdditionalItemsPopup() {
     }
 
     PushPriorityListChildStyle();
-    if (ImGui::BeginChild("additionalItemsCurrentList", ImVec2(0, 160.0f))) {
+    if (UIWidgets::BeginChild("additionalItemsCurrentList", ImVec2(0, 160.0f))) {
         if (additionalItems.empty()) {
             ImGui::TextColored(ColorValues.at(Colors::Gray), "No additional items configured.");
         } else if (ImGui::BeginTable("additionalItemsTable", 5, ImGuiTableFlags_SizingFixedFit)) {
@@ -1133,7 +1133,7 @@ static void DrawAdditionalItemsPopup() {
     DrawSearchFilter(addItemFilter, "##additionalItemFilter", "Search", UIWidgets::Colors::LightBlue);
 
     PushPriorityListChildStyle();
-    if (ImGui::BeginChild("additionalItemsAddList", ImVec2(0, 0))) {
+    if (UIWidgets::BeginChild("additionalItemsAddList", ImVec2(0, 0))) {
 
         std::vector<RandoItemId> candidates = additionalItemCandidates;
         for (RandoItemId candidateId : candidates) {
@@ -1489,7 +1489,7 @@ static void DrawStartingItemsTab() {
     f32 columnWidth = ImGui::GetContentRegionAvail().x / 2 - (ImGui::GetStyle().ItemSpacing.x * 2);
     int tableColumns = 0;
     // Each block fits its content, so only the page scrolls (never one small block on its own).
-    ImGui::BeginChild("randoStartingOptions", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY);
+    UIWidgets::BeginChild("randoStartingOptions", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY);
     UIWidgets::SeparatorText("Starting Options");
     if (ImGui::BeginTable("Starting Options", 3)) {
         ImGui::TableNextColumn();
@@ -1522,7 +1522,7 @@ static void DrawStartingItemsTab() {
     ImGui::EndChild();
     // A little room even when empty, so the list below doesn't jump as items are added.
     ImGui::SetNextWindowSizeConstraints(ImVec2(0, 110.0f), ImVec2(FLT_MAX, FLT_MAX));
-    ImGui::BeginChild("randoStartingItems1", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY);
+    UIWidgets::BeginChild("randoStartingItems1", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY);
     UIWidgets::SeparatorText("Starting Items");
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(15, 15));
@@ -1573,7 +1573,7 @@ static void DrawStartingItemsTab() {
     ImGui::PopStyleVar(2);
 
     ImGui::EndChild();
-    ImGui::BeginChild("randoStartingItems2", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY);
+    UIWidgets::BeginChild("randoStartingItems2", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY);
     UIWidgets::SeparatorText("Available Items");
 
     for (auto& category : Rando::StaticData::StartingItemsMap) {
@@ -1584,7 +1584,7 @@ static void DrawStartingItemsTab() {
             tableColumns = 6; // Need 6 columns for the 6 time items on their own row
         }
         ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
-        if (ImGui::BeginChild(std::to_string(category.first).c_str(), ImVec2(0, 0),
+        if (UIWidgets::BeginChild(std::to_string(category.first).c_str(), ImVec2(0, 0),
                               ImGuiChildFlags_AlwaysAutoResize | ImGuiChildFlags_AutoResizeX |
                                   ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_Borders)) {
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
@@ -1750,7 +1750,7 @@ static RandoCheckId DrawCheckList(const char* id, const char* title, const char*
     RandoCheckId clickedCheck = RC_UNKNOWN;
 
     ImGui::PushID(id);
-    ImGui::BeginChild("CheckListPane", ImVec2(columnWidth, ImGui::GetContentRegionAvail().y), ImGuiChildFlags_None,
+    UIWidgets::BeginChild("CheckListPane", ImVec2(columnWidth, ImGui::GetContentRegionAvail().y), ImGuiChildFlags_None,
                       ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     char label[64];
     snprintf(label, sizeof(label), "%s (%d shown)", title, (int)shownChecks.size());
@@ -1765,7 +1765,7 @@ static RandoCheckId DrawCheckList(const char* id, const char* title, const char*
     }
 
     // Scrolls sideways too, when even the widest share can't fit a name (very large text).
-    ImGui::BeginChild("CheckListRows", ImVec2(0, 0), ImGuiChildFlags_None, ImGuiWindowFlags_HorizontalScrollbar);
+    UIWidgets::BeginChild("CheckListRows", ImVec2(0, 0), ImGuiChildFlags_None, ImGuiWindowFlags_HorizontalScrollbar);
     ImGuiListClipper clipper;
     clipper.Begin((int)shownChecks.size());
     while (clipper.Step()) {
@@ -1866,7 +1866,7 @@ static void DrawCheckExclusionsTab() {
 
 static void DrawHintsTab() {
     // Nothing sits beside the hint options, so they use the page's whole width.
-    ImGui::BeginChild("randoHintsColumn1", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY);
+    UIWidgets::BeginChild("randoHintsColumn1", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY);
     CVarCheckbox(
         "Spider House", Rando::StaticData::Options[RO_HINTS_SPIDER_HOUSES].cvar,
         CheckboxOptions(

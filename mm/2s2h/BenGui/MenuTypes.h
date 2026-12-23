@@ -277,6 +277,9 @@ struct SidebarEntry {
     // Pages with the same group sit indented under one sidebar entry named after the group,
     // shown while one of them is open (empty: an ordinary page).
     std::string group = "";
+    // Whether the menu fades almost away while a slider of this page is dragged, to show the game behind it
+    // (none: never). See BenMenu::FadeWhileDragging.
+    std::function<bool()> fadesWhileDragging = nullptr;
 };
 
 struct SearchWidget {

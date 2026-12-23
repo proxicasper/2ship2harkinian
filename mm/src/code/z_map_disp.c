@@ -338,8 +338,7 @@ void MapDisp_DrawMinimapRoom(PlayState* play, TexturePtr texture, s32 x, s32 y, 
         dtdy = 512;
 
         // Base position is already set, now we just handle the texture size and step
-        HudEditor_ModifyRectSizeValues(&texWidth, &texHeight);
-        HudEditor_ModifyTextureStepValues(&dsdx, &dtdy);
+        HudEditor_ModifySizeAndStepValues(&texWidth, &texHeight, &dsdx, &dtdy);
 
         // Apply texture flipping to scaled value like above
         dsdx_temp = ((mapDataRoom->flags & MAP_DATA_ROOM_FLIP_X) ? -1 : 1) * (dsdx << 1);

@@ -1697,6 +1697,7 @@ void RegisterEffectsMenu() {
 
     // Light & Shadow: how light falls on models, then the screen effects of light and shadow.
     menu->AddSidebarEntry("Artist Hub", kPageLightAndShadow, 2);
+    menu->FadeWhileDragging("Artist Hub", kPageLightAndShadow);
     WidgetPath path = { "Artist Hub", kPageLightAndShadow, SECTION_COLUMN_1 };
     const Fast::ShadingSettings cel;
     const char* celOff = "Turn on Cel Shading to change this.";
@@ -1764,6 +1765,7 @@ void RegisterEffectsMenu() {
 
     // Environment: painted grass, the sky, water, haze and footsteps.
     menu->AddSidebarEntry("Artist Hub", kPageEnvironment, 2);
+    menu->FadeWhileDragging("Artist Hub", kPageEnvironment);
     path = { "Artist Hub", kPageEnvironment, SECTION_COLUMN_1 };
     SectionTitle(path, "Grass");
     Checkbox(path, "Painted Grass", CVAR_PAINTED_GRASS,
@@ -1847,6 +1849,7 @@ void RegisterEffectsMenu() {
 
     // Colour: the finished look, then photo-editor adjustments grouped like Lightroom's.
     menu->AddSidebarEntry("Artist Hub", kPageColour, 3);
+    menu->FadeWhileDragging("Artist Hub", kPageColour);
     path = { "Artist Hub", kPageColour, SECTION_COLUMN_1 };
     // Earlier builds had a Casper's Look switch whose sky came with it: carry both over once.
     if (CVarGetString(CVAR_FX("LookPreset"), nullptr) == nullptr) {
@@ -1978,18 +1981,10 @@ void RegisterEffectsMenu() {
         .Options(ButtonOptions().Tooltip(
             "Sets every colour's hue, saturation and luminance back to 0 (the preset's own values stay)."));
 
-    // Custom HUD: hearts and the player's own HUD pictures.
-    menu->AddSidebarEntry("Artist Hub", kPageCustomHud, 2);
+    // Custom HUD: the player's own HUD pictures.
+    menu->AddSidebarEntry("Artist Hub", kPageCustomHud, 1);
+    menu->FadeWhileDragging("Artist Hub", kPageCustomHud);
     path = { "Artist Hub", kPageCustomHud, SECTION_COLUMN_1 };
-    menu->AddWidget(path, "Hearts", WIDGET_SEPARATOR_TEXT);
-    menu->AddWidget(path, "Modern Hearts", WIDGET_CVAR_CHECKBOX)
-        .CVar("gArtistHub.Hud.ModernHearts")
-        .Options(CheckboxOptions().Switch()
-                     .Tooltip("Plain, flat hearts. Double defence shows as a white rim. Colour them with the Cosmetics "
-                              "Editor.")
-                     .DefaultValue(false));
-
-    path.column = SECTION_COLUMN_2;
     menu->AddWidget(path, "Your Own HUD", WIDGET_SEPARATOR_TEXT);
     menu->AddWidget(path, "HUD Pictures Description", WIDGET_CUSTOM)
         .CustomFunction([](WidgetInfo& info) {
@@ -2018,8 +2013,9 @@ void RegisterEffectsMenu() {
         })
         .HideInSearch(true);
 
-    // Controls: how the controller works, the button badges, quick items.
-    menu->AddSidebarEntry("Artist Hub", kPageControls, 2);
+    // Controls: how the controller works, the button badges, quick items, stacked in one column so the
+    // controller pictures get the full width.
+    menu->AddSidebarEntry("Artist Hub", kPageControls, 1);
     path = { "Artist Hub", kPageControls, SECTION_COLUMN_1 };
     SectionTitle(path, "Modern Controls");
     menu->AddWidget(path, "Modern Controls", WIDGET_CVAR_CHECKBOX)
@@ -2034,7 +2030,6 @@ void RegisterEffectsMenu() {
             ControllerView::DrawModernControls();
         })
         .HideInSearch(true);
-    path.column = SECTION_COLUMN_2;
     menu->AddWidget(path, "Buttons", WIDGET_SEPARATOR_TEXT);
     menu->AddWidget(path, "Modern Buttons", WIDGET_CVAR_CHECKBOX)
         .CVar("gArtistHub.Hud.ModernButtons")
@@ -2193,6 +2188,7 @@ void RegisterEffectsMenu() {
 
     // Photo Mode: the controls are on screen while it's open.
     menu->AddSidebarEntry("Artist Hub", kPagePhotoMode, 2);
+    menu->FadeWhileDragging("Artist Hub", kPagePhotoMode, PhotoMode_IsOpen);
     path = { "Artist Hub", kPagePhotoMode, SECTION_COLUMN_1 };
     SectionTitle(path, "Photo Mode");
     menu->AddWidget(path, "Stops the world and hides the HUD, and the camera moves like Blender's viewport. Ctrl + Space "
@@ -2281,6 +2277,7 @@ void RegisterEffectsMenu() {
 
     // Fine Tuning: mod materials, texture packs, footsteps, the pause menu and views.
     menu->AddSidebarEntry("Artist Hub", kPageFineTuning, 1);
+    menu->FadeWhileDragging("Artist Hub", kPageFineTuning);
     path = { "Artist Hub", kPageFineTuning, SECTION_COLUMN_1 };
     SectionTitle(path, "Textures");
     menu->AddWidget(path, "Mod Materials", WIDGET_CVAR_CHECKBOX)

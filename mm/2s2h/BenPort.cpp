@@ -229,7 +229,6 @@ OTRGlobals::OTRGlobals() {
 
         auto overlay = context->GetRawInstance()->GetWindow()->GetGui()->GetGameOverlay();
         overlay->LoadFont("Press Start 2P", 12.0f, "fonts/PressStart2P-Regular.ttf");
-        overlay->LoadFont("Fipps", 32.0f, "fonts/Fipps-Regular.otf");
         // Title card fonts: Hylia Serif and the player's own (Artist Hub > Title Cards).
         TitleFonts::LoadAll(*overlay);
         overlay->SetCurrentFont(CVarGetString(CVAR_GAME_OVERLAY_FONT, "Press Start 2P"));
