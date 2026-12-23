@@ -330,6 +330,11 @@ void KaleidoScope_UpdateItemEquip(PlayState* play);
 // Mask
 void KaleidoScope_DrawMaskSelect(PlayState* play);
 void KaleidoScope_UpdateMaskCursor(PlayState* play);
+
+// z_kaleido_save.c (2S2H [Artist Hub])
+void KaleidoScope_DrawSavePage(PlayState* play);
+void KaleidoScope_UpdateSaveCursor(PlayState* play);
+void KaleidoScope_Close(PlayState* play);
 void KaleidoScope_UpdateMaskEquip(PlayState* play);
 
 // Prompt

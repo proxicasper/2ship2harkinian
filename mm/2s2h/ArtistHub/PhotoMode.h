@@ -3,8 +3,9 @@
 
 // Photo mode: the world stands still and the camera flies free, with Blender's viewport controls.
 // "Artist Hub" > "Photo Mode", or F3. Space takes a picture, Shift + Space a video, into the album
-// (PhotoAlbum.h). Ctrl + Space lets the world move: controllers then play the game, and the mouse and keyboard keep the
-// camera. F10 films outside photo mode as well.
+// (PhotoAlbum.h). Ctrl + Space lets the world move: controllers then play the game, and the mouse, the keyboard and the
+// right stick keep the camera. Clicking the right stick makes it steady: slow, and easing in and out. L, or the
+// controller button chosen in the menu, makes it follow Link. F10 films outside photo mode as well.
 
 #define CVAR_PHOTO_DOF "gArtistHub.Photo.DepthOfField"
 #define CVAR_PHOTO_BLUR "gArtistHub.Photo.Blur"
@@ -13,6 +14,8 @@
 #define CVAR_PHOTO_HIDE_ENEMIES "gArtistHub.Photo.HideEnemies"
 #define CVAR_PHOTO_SPIN_SECONDS "gArtistHub.Photo.SpinSeconds"
 #define CVAR_PHOTO_SPIN_LEFT "gArtistHub.Photo.SpinLeft"
+#define CVAR_PHOTO_FOLLOW_BUTTON "gArtistHub.Photo.FollowButton" // an SDL_GameControllerButton, or -1 for none
+#define PHOTO_FOLLOW_BUTTON_DEFAULT 4                              // SDL_CONTROLLER_BUTTON_BACK
 #define PHOTO_SPIN_DEFAULT 24.0f // seconds for once around
 #define PHOTO_SPIN_MIN 4.0f
 #define PHOTO_SPIN_MAX 600.0f
@@ -48,6 +51,7 @@ s32 PhotoMode_HidesActor(Actor* actor);
 }
 
 #include <ship/window/gui/GuiWindow.h>
+#include <unordered_map>
 
 namespace PhotoMode {
 
@@ -58,6 +62,8 @@ void ToggleSpin();
 bool IsSpinning();
 /// Starts or stops a video (VideoRecorder.h). Leaving photo mode stops it too.
 void ToggleRecording();
+/// The controller buttons that may be chosen to make the camera follow Link, and their names.
+const std::unordered_map<int32_t, const char*>& FollowButtons();
 
 /// Always there, but only draws the list of controls. Runs once per picture, so it's also where the mouse,
 /// keyboard and controller are read.

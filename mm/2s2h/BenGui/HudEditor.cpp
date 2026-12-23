@@ -1,6 +1,7 @@
 #include "HudEditor.h"
 #include "macros.h"
 #include "2s2h/ShipInit.hpp"
+#include "2s2h/ArtistHub/ModernControls.h"
 
 extern "C" int16_t OTRGetRectDimensionFromLeftEdge(float v);
 extern "C" int16_t OTRGetRectDimensionFromRightEdge(float v);
@@ -32,6 +33,40 @@ HudEditorElement hudEditorElements[HUD_EDITOR_ELEMENT_MAX] = {
 };
 // clang-format on
 
+// Each element's mode and place: the editor's, or Modern Controls' while it's on (ModernControls.h).
+static int ElementMode(int id) {
+    int mode, x, y;
+    float scale;
+    if (ModernControls_HudPlace(id, &mode, &x, &y, &scale)) {
+        return mode;
+    }
+    return CVarGetInteger(hudEditorElements[id].modeCvar, HUD_EDITOR_ELEMENT_MODE_VANILLA);
+}
+static float ElementScale(int id) {
+    int mode, x, y;
+    float scale;
+    if (ModernControls_HudPlace(id, &mode, &x, &y, &scale)) {
+        return scale;
+    }
+    return CVarGetFloat(hudEditorElements[id].scaleCvar, 1.0f);
+}
+static int ElementX(int id) {
+    int mode, x, y;
+    float scale;
+    if (ModernControls_HudPlace(id, &mode, &x, &y, &scale)) {
+        return x;
+    }
+    return CVarGetInteger(hudEditorElements[id].xCvar, hudEditorElements[id].defaultX);
+}
+static int ElementY(int id) {
+    int mode, x, y;
+    float scale;
+    if (ModernControls_HudPlace(id, &mode, &x, &y, &scale)) {
+        return y;
+    }
+    return CVarGetInteger(hudEditorElements[id].yCvar, hudEditorElements[id].defaultY);
+}
+
 // Allows specifying an override mode to the next active element.
 // Must be called again with HUD_EDITOR_ELEMENT_MODE_NONE when done overriding.
 extern "C" void HudEditor_OverrideNextElementMode(HudEditorElementMode mode) {
@@ -42,50 +77,51 @@ extern "C" bool HudEditor_ShouldOverrideDraw() {
     return hudEditorActiveElement != HUD_EDITOR_ELEMENT_NONE &&
            (hudEditorOverrideNextElemMode != HUD_EDITOR_ELEMENT_MODE_NONE
                 ? hudEditorOverrideNextElemMode
-                : CVarGetInteger(hudEditorElements[hudEditorActiveElement].modeCvar,
-                                 HUD_EDITOR_ELEMENT_MODE_VANILLA)) != HUD_EDITOR_ELEMENT_MODE_VANILLA;
+                : ElementMode(hudEditorActiveElement)) != HUD_EDITOR_ELEMENT_MODE_VANILLA;
 }
 
 extern "C" void HudEditor_SetActiveElement(HudEditorElementID id) {
     hudEditorActiveElement = id;
 }
 
+extern "C" int HudEditor_GetActiveElementMode() {
+    return hudEditorActiveElement == HUD_EDITOR_ELEMENT_NONE ? HUD_EDITOR_ELEMENT_MODE_VANILLA
+                                                             : ElementMode(hudEditorActiveElement);
+}
+
 extern "C" bool HudEditor_IsActiveElementHidden() {
     return hudEditorActiveElement != HUD_EDITOR_ELEMENT_NONE &&
            (hudEditorOverrideNextElemMode != HUD_EDITOR_ELEMENT_MODE_NONE
                 ? hudEditorOverrideNextElemMode
-                : CVarGetInteger(hudEditorElements[hudEditorActiveElement].modeCvar,
-                                 HUD_EDITOR_ELEMENT_MODE_VANILLA)) == HUD_EDITOR_ELEMENT_MODE_HIDDEN;
+                : ElementMode(hudEditorActiveElement)) == HUD_EDITOR_ELEMENT_MODE_HIDDEN;
 }
 
 extern "C" f32 HudEditor_GetActiveElementScale() {
     return (hudEditorActiveElement != HUD_EDITOR_ELEMENT_NONE &&
             hudEditorOverrideNextElemMode == HUD_EDITOR_ELEMENT_MODE_NONE)
-               ? CVarGetFloat(hudEditorElements[hudEditorActiveElement].scaleCvar, 1.0f)
+               ? ElementScale(hudEditorActiveElement)
                : 1.0f;
 }
 
 extern "C" void HudEditor_ModifyRectPosValuesFromBase(s16 baseX, s16 baseY, s16* rectLeft, s16* rectTop) {
     s16 offsetFromBaseX = *rectLeft - baseX;
     s16 offsetFromBaseY = *rectTop - baseY;
-    *rectLeft = baseX + (offsetFromBaseX * CVarGetFloat(hudEditorElements[hudEditorActiveElement].scaleCvar, 1.0f));
-    *rectTop = baseY + (offsetFromBaseY * CVarGetFloat(hudEditorElements[hudEditorActiveElement].scaleCvar, 1.0f));
+    *rectLeft = baseX + (offsetFromBaseX * ElementScale(hudEditorActiveElement));
+    *rectTop = baseY + (offsetFromBaseY * ElementScale(hudEditorActiveElement));
 }
 
 void HudEditor_ModifyRectPosValuesFloat(f32* rectLeft, f32* rectTop) {
     f32 offsetFromBaseX = *rectLeft - hudEditorElements[hudEditorActiveElement].defaultX;
     f32 offsetFromBaseY = *rectTop - hudEditorElements[hudEditorActiveElement].defaultY;
-    *rectLeft = CVarGetInteger(hudEditorElements[hudEditorActiveElement].xCvar,
-                               hudEditorElements[hudEditorActiveElement].defaultX) +
-                (offsetFromBaseX * CVarGetFloat(hudEditorElements[hudEditorActiveElement].scaleCvar, 1.0f));
-    *rectTop = CVarGetInteger(hudEditorElements[hudEditorActiveElement].yCvar,
-                              hudEditorElements[hudEditorActiveElement].defaultY) +
-               (offsetFromBaseY * CVarGetFloat(hudEditorElements[hudEditorActiveElement].scaleCvar, 1.0f));
+    *rectLeft = ElementX(hudEditorActiveElement) +
+                (offsetFromBaseX * ElementScale(hudEditorActiveElement));
+    *rectTop = ElementY(hudEditorActiveElement) +
+               (offsetFromBaseY * ElementScale(hudEditorActiveElement));
 
-    if (CVarGetInteger(hudEditorElements[hudEditorActiveElement].modeCvar, HUD_EDITOR_ELEMENT_MODE_VANILLA) ==
+    if (ElementMode(hudEditorActiveElement) ==
         HUD_EDITOR_ELEMENT_MODE_MOVABLE_LEFT) {
         *rectLeft = OTRGetRectDimensionFromLeftEdge(*rectLeft);
-    } else if (CVarGetInteger(hudEditorElements[hudEditorActiveElement].modeCvar, HUD_EDITOR_ELEMENT_MODE_VANILLA) ==
+    } else if (ElementMode(hudEditorActiveElement) ==
                HUD_EDITOR_ELEMENT_MODE_MOVABLE_RIGHT) {
         *rectLeft = OTRGetRectDimensionFromRightEdge(*rectLeft);
     }
@@ -102,13 +138,13 @@ extern "C" void HudEditor_ModifyRectPosValues(s16* rectLeft, s16* rectTop) {
 }
 
 extern "C" void HudEditor_ModifyRectSizeValues(s16* rectWidth, s16* rectHeight) {
-    *rectWidth *= CVarGetFloat(hudEditorElements[hudEditorActiveElement].scaleCvar, 1.0f);
-    *rectHeight *= CVarGetFloat(hudEditorElements[hudEditorActiveElement].scaleCvar, 1.0f);
+    *rectWidth *= ElementScale(hudEditorActiveElement);
+    *rectHeight *= ElementScale(hudEditorActiveElement);
 }
 
 extern "C" void HudEditor_ModifyTextureStepValues(s16* dsdx, s16* dtdy) {
-    *dsdx /= CVarGetFloat(hudEditorElements[hudEditorActiveElement].scaleCvar, 1.0f);
-    *dtdy /= CVarGetFloat(hudEditorElements[hudEditorActiveElement].scaleCvar, 1.0f);
+    *dsdx /= ElementScale(hudEditorActiveElement);
+    *dtdy /= ElementScale(hudEditorActiveElement);
 }
 
 // Modify matrix values based on the identity matrix (0,0) centered on the screen
@@ -133,7 +169,7 @@ extern "C" void HudEditor_ModifyKaleidoEquipAnimValues(s16* ulx, s16* uly, s16* 
     *ulx = transX * 10;
     *uly = transY * 10;
 
-    float scale = CVarGetFloat(hudEditorElements[hudEditorActiveElement].scaleCvar, 1.0f);
+    float scale = ElementScale(hudEditorActiveElement);
     // 320 is the vanilla start size, and 280 is the vanilla end size (or 160 for dpad)
     // So we apply the scale to 280 and subtract to get the shrink rate
     int16_t endAnimSize = hudEditorActiveElement == HUD_EDITOR_ELEMENT_D_PAD ? 160 : 280;
@@ -144,20 +180,20 @@ extern "C" void HudEditor_ModifyDrawValuesFromBase(s16 baseX, s16 baseY, s16* re
                                                    s16* rectHeight, s16* dsdx, s16* dtdy) {
     HudEditor_ModifyRectPosValuesFromBase(baseX, baseY, rectLeft, rectTop);
 
-    *rectWidth *= CVarGetFloat(hudEditorElements[hudEditorActiveElement].scaleCvar, 1.0f);
-    *rectHeight *= CVarGetFloat(hudEditorElements[hudEditorActiveElement].scaleCvar, 1.0f);
-    *dsdx /= CVarGetFloat(hudEditorElements[hudEditorActiveElement].scaleCvar, 1.0f);
-    *dtdy /= CVarGetFloat(hudEditorElements[hudEditorActiveElement].scaleCvar, 1.0f);
+    *rectWidth *= ElementScale(hudEditorActiveElement);
+    *rectHeight *= ElementScale(hudEditorActiveElement);
+    *dsdx /= ElementScale(hudEditorActiveElement);
+    *dtdy /= ElementScale(hudEditorActiveElement);
 }
 
 extern "C" void HudEditor_ModifyDrawValues(s16* rectLeft, s16* rectTop, s16* rectWidth, s16* rectHeight, s16* dsdx,
                                            s16* dtdy) {
     HudEditor_ModifyRectPosValues(rectLeft, rectTop);
 
-    *rectWidth *= CVarGetFloat(hudEditorElements[hudEditorActiveElement].scaleCvar, 1.0f);
-    *rectHeight *= CVarGetFloat(hudEditorElements[hudEditorActiveElement].scaleCvar, 1.0f);
-    *dsdx /= CVarGetFloat(hudEditorElements[hudEditorActiveElement].scaleCvar, 1.0f);
-    *dtdy /= CVarGetFloat(hudEditorElements[hudEditorActiveElement].scaleCvar, 1.0f);
+    *rectWidth *= ElementScale(hudEditorActiveElement);
+    *rectHeight *= ElementScale(hudEditorActiveElement);
+    *dsdx /= ElementScale(hudEditorActiveElement);
+    *dtdy /= ElementScale(hudEditorActiveElement);
 }
 
 const char* modeNames[] = {

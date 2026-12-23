@@ -1,0 +1,6 @@
+Mona Sans, Regular and Bold (MonaSans-Regular.ttf, MonaSans-Bold.ttf, static instances)
+Copyright 2022 The Mona Sans Project Authors (https://github.com/github/mona-sans)
+Reserved Font Name "Mona"
+
+Licensed under the SIL Open Font License 1.1 (MonaSans-OFL.txt). Used unchanged
+for the 2Ship menu's text.

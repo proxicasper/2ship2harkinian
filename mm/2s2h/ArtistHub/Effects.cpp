@@ -1,4 +1,6 @@
 #include "Effects.h"
+#include "ArtistHubPages.h"
+#include "ModernControls.h"
 #include "GrassSounds.h"
 #include "PaintedGrass.h"
 #include "Water.h"
@@ -41,6 +43,11 @@ extern "C" {
 }
 
 #define CVAR_FX(name) "gArtistHub.Effects." name
+
+// Pause blur strength: each whole step doubles the blur.
+#define PAUSE_BLUR_WEAKEST 1.0f
+#define PAUSE_BLUR_STRONGEST 5.0f
+#define PAUSE_BLUR_DEFAULT 3.0f
 
 namespace BenGui {
 extern std::shared_ptr<BenMenu> mBenMenu;
@@ -348,14 +355,14 @@ void DeleteLook(const std::string& name) {
 
 void ReadSettings(Fast::PostFxSettings& s) {
     const Fast::PostFxSettings d; // defaults
-    s.bloom = CVarGetInteger(CVAR_FX("Bloom"), 0);
+    s.bloom = CVarGetInteger(CVAR_FX("Bloom"), d.bloom);
     s.bloomStrength = CVarGetFloat(CVAR_FX("BloomStrength"), d.bloomStrength);
     s.bloomThreshold = CVarGetFloat(CVAR_FX("BloomThreshold"), d.bloomThreshold);
     s.bloomRadius = CVarGetFloat(CVAR_FX("BloomRadius"), d.bloomRadius);
     s.ambientOcclusion = CVarGetInteger(CVAR_FX("AmbientOcclusion"), 0);
     s.aoStrength = CVarGetFloat(CVAR_FX("AOStrength"), d.aoStrength);
     s.aoRadius = CVarGetFloat(CVAR_FX("AORadius"), d.aoRadius);
-    s.haze = CVarGetInteger(CVAR_FX("Haze"), 0);
+    s.haze = CVarGetInteger(CVAR_FX("Haze"), d.haze);
     s.water = CVarGetInteger(CVAR_WATER(""), 0);
     s.hazeAmount = CVarGetFloat(CVAR_FX("HazeAmount"), d.hazeAmount);
     s.hazeDistance = CVarGetFloat(CVAR_FX("HazeDistance"), d.hazeDistance);
@@ -430,6 +437,8 @@ extern "C" void ArtistHubEffects_OnWorldDrawn(PlayState* play) {
     s.active = true;
     s.freezeDepth = R_PAUSE_BG_PRERENDER_STATE == PAUSE_BG_PRERENDER_PROCESS ||
                     R_PAUSE_BG_PRERENDER_STATE == PAUSE_BG_PRERENDER_READY;
+    s.pauseBlurFb = CVarGetInteger(CVAR_FX("PauseBlur"), 1) ? gPauseFrameBuffer : -1;
+    s.pauseBlurStrength = CVarGetFloat(CVAR_FX("PauseBlurStrength"), PAUSE_BLUR_DEFAULT);
 
     float hours = (float)gSaveContext.save.time * (24.0f / 65536.0f);
     float golden = HourWeight(hours, 17.5f, 1.5f);
@@ -1687,8 +1696,8 @@ void RegisterEffectsMenu() {
     menu->AddMenuEntry("Artist Hub", "gSettings.Menu.ArtistHubSidebarSection");
 
     // Light & Shadow: how light falls on models, then the screen effects of light and shadow.
-    menu->AddSidebarEntry("Artist Hub", "Light & Shadow", 2);
-    WidgetPath path = { "Artist Hub", "Light & Shadow", SECTION_COLUMN_1 };
+    menu->AddSidebarEntry("Artist Hub", kPageLightAndShadow, 2);
+    WidgetPath path = { "Artist Hub", kPageLightAndShadow, SECTION_COLUMN_1 };
     const Fast::ShadingSettings cel;
     const char* celOff = "Turn on Cel Shading to change this.";
     SectionTitle(path, "Cel Shading");
@@ -1718,31 +1727,9 @@ void RegisterEffectsMenu() {
                               "lighting is painted on don't change.")
                      .DefaultValue(false));
 
-    SectionTitle(path, "Textures");
-    menu->AddWidget(path, "Mod Materials", WIDGET_CVAR_CHECKBOX)
-        .CVar(CVAR_FX("Materials"))
-        .Options(CheckboxOptions().Switch()
-                     .Tooltip("Normal, metal, roughness and emission maps on materials made in Blender. Nothing changes "
-                              "without a mod that has them.")
-                     .DefaultValue(true));
-    menu->AddWidget(path, "Shine", WIDGET_CVAR_SLIDER_FLOAT)
-        .CVar(CVAR_FX("Shine"))
-        .PreFunc([](WidgetInfo& info) {
-            if (!CVarGetInteger(CVAR_FX("Materials"), 1)) {
-                info.options->disabled = true;
-                info.options->disabledTooltip = "Turn on Mod Materials to change this.";
-            }
-        })
-        .Options(FloatSliderOptions()
-                     .Min(0.0f)
-                     .Max(2.0f)
-                     .DefaultValue(cel.shine)
-                     .Step(0.01f)
-                     .Format("%.2f")
-                     .Tooltip("How strongly shiny and metal surfaces reflect light."));
-
     SectionTitle(path, "Bloom");
-    Checkbox(path, "Bloom", CVAR_FX("Bloom"), "A soft glow around bright parts of the world. The HUD never glows.");
+    Checkbox(path, "Bloom", CVAR_FX("Bloom"), "A soft glow around bright parts of the world. The HUD never glows.",
+             d.bloom);
     Slider(path, "Glow Strength", CVAR_FX("BloomStrength"), 0.0f, 1.0f, d.bloomStrength, "How bright the glow is.", CVAR_FX("Bloom"),
            "Turn on Bloom to change this.");
     Slider(path, "Glow Threshold", CVAR_FX("BloomThreshold"), 0.0f, 1.0f, d.bloomThreshold,
@@ -1775,21 +1762,9 @@ void RegisterEffectsMenu() {
            "How far the shadows reach, in game units.", CVAR_FX("AmbientOcclusion"),
            "Turn on Ambient Occlusion to change this.");
 
-    SectionTitle(path, "Haze");
-    Checkbox(path, "Distance Haze", CVAR_FX("Haze"),
-             "Far-away scenery fades into blue haze (indigo at night). Turns off while MSAA is on.");
-    Slider(path, "Haze Amount", CVAR_FX("HazeAmount"), 0.0f, 1.0f, d.hazeAmount, "The most haze anything gets.", CVAR_FX("Haze"),
-           "Turn on Distance Haze to change this.");
-    Slider(path, "Haze Start", CVAR_FX("HazeStart"), 0.0f, 6000.0f, d.hazeStart,
-           "How far away the haze begins, in game units.", CVAR_FX("Haze"),
-           "Turn on Distance Haze to change this.");
-    Slider(path, "Haze Falloff", CVAR_FX("HazeDistance"), 100.0f, 12000.0f, d.hazeDistance,
-           "How gradually the haze thickens past its start. Higher: more gradual.", CVAR_FX("Haze"),
-           "Turn on Distance Haze to change this.");
-
-    // Effects: painted grass and the sky.
-    menu->AddSidebarEntry("Artist Hub", "Effects", 2);
-    path = { "Artist Hub", "Effects", SECTION_COLUMN_1 };
+    // Environment: painted grass, the sky, water, haze and footsteps.
+    menu->AddSidebarEntry("Artist Hub", kPageEnvironment, 2);
+    path = { "Artist Hub", kPageEnvironment, SECTION_COLUMN_1 };
     SectionTitle(path, "Grass");
     Checkbox(path, "Painted Grass", CVAR_PAINTED_GRASS,
              "Shows the grass that mods have painted. Turn it off if the game gets slow near it.", true);
@@ -1812,6 +1787,9 @@ void RegisterEffectsMenu() {
     Slider(path, "Wind Shine", CVAR_GRASS_WIND_SHINE, 0.0f, 1.0f, GRASS_WIND_SHINE_DEFAULT,
            "How much the grass catches the light where a gust bends it. 0: not at all.", CVAR_PAINTED_GRASS,
            "Turn on Painted Grass to change this.");
+    Slider(path, "Contrast", CVAR_GRASS_CONTRAST, GRASS_CONTRAST_LOWEST, GRASS_CONTRAST_HIGHEST,
+           GRASS_CONTRAST_DEFAULT, "How strong the light and dark parts of the grass are. The ground under it matches. 1: unchanged.",
+           CVAR_PAINTED_GRASS, "Turn on Painted Grass to change this.");
     Slider(path, "Tall Grass Volume", CVAR_GRASS_BRUSH_VOLUME, 0.0f, 2.0f, GRASS_BRUSH_VOLUME_DEFAULT,
            "How loud tall grass brushes against Link. Only for mods that bring their own sounds for it.",
            CVAR_PAINTED_GRASS, "Turn on Painted Grass to change this.");
@@ -1855,14 +1833,21 @@ void RegisterEffectsMenu() {
            "around Great Bay Temple, and spray under tall waterfalls. 0: none, and the temple has the game's own.",
            CVAR_WATER(""), waterOff);
 
-    SectionTitle(path, "Sound");
-    Checkbox(path, "Varied Footsteps", "gArtistHub.VariedFootsteps",
-             "Each of Link's footsteps sounds slightly higher or lower than the last, so they don't sound the same "
-             "over and over.");
+    SectionTitle(path, "Haze");
+    Checkbox(path, "Distance Haze", CVAR_FX("Haze"),
+             "Far-away scenery fades into blue haze (indigo at night). Turns off while MSAA is on.", d.haze);
+    Slider(path, "Haze Amount", CVAR_FX("HazeAmount"), 0.0f, 1.0f, d.hazeAmount, "The most haze anything gets.", CVAR_FX("Haze"),
+           "Turn on Distance Haze to change this.");
+    Slider(path, "Haze Start", CVAR_FX("HazeStart"), 0.0f, 6000.0f, d.hazeStart,
+           "How far away the haze begins, in game units.", CVAR_FX("Haze"),
+           "Turn on Distance Haze to change this.");
+    Slider(path, "Haze Falloff", CVAR_FX("HazeDistance"), 100.0f, 12000.0f, d.hazeDistance,
+           "How gradually the haze thickens past its start. Higher: more gradual.", CVAR_FX("Haze"),
+           "Turn on Distance Haze to change this.");
 
     // Colour: the finished look, then photo-editor adjustments grouped like Lightroom's.
-    menu->AddSidebarEntry("Artist Hub", "Colour", 3);
-    path = { "Artist Hub", "Colour", SECTION_COLUMN_1 };
+    menu->AddSidebarEntry("Artist Hub", kPageColour, 3);
+    path = { "Artist Hub", kPageColour, SECTION_COLUMN_1 };
     // Earlier builds had a Casper's Look switch whose sky came with it: carry both over once.
     if (CVarGetString(CVAR_FX("LookPreset"), nullptr) == nullptr) {
         const bool hadLook = CVarGetInteger(CVAR_FX("Look"), 0) != 0;
@@ -1993,9 +1978,63 @@ void RegisterEffectsMenu() {
         .Options(ButtonOptions().Tooltip(
             "Sets every colour's hue, saturation and luminance back to 0 (the preset's own values stay)."));
 
-    // HUD: the buttons drawn over the game.
-    menu->AddSidebarEntry("Artist Hub", "HUD", 2);
-    path = { "Artist Hub", "HUD", SECTION_COLUMN_1 };
+    // Custom HUD: hearts and the player's own HUD pictures.
+    menu->AddSidebarEntry("Artist Hub", kPageCustomHud, 2);
+    path = { "Artist Hub", kPageCustomHud, SECTION_COLUMN_1 };
+    menu->AddWidget(path, "Hearts", WIDGET_SEPARATOR_TEXT);
+    menu->AddWidget(path, "Modern Hearts", WIDGET_CVAR_CHECKBOX)
+        .CVar("gArtistHub.Hud.ModernHearts")
+        .Options(CheckboxOptions().Switch()
+                     .Tooltip("Plain, flat hearts. Double defence shows as a white rim. Colour them with the Cosmetics "
+                              "Editor.")
+                     .DefaultValue(false));
+
+    path.column = SECTION_COLUMN_2;
+    menu->AddWidget(path, "Your Own HUD", WIDGET_SEPARATOR_TEXT);
+    menu->AddWidget(path, "HUD Pictures Description", WIDGET_CUSTOM)
+        .CustomFunction([](WidgetInfo& info) {
+            ImGui::TextWrapped("Creates a folder with every picture on the HUD, for swapping in your own. Replace a "
+                               "picture and keep its exact name: it shows up in the game within a couple of seconds. "
+                               "PNG and SVG both work. Keep the picture's proportions: a different shape gets "
+                               "squashed or stretched to fit.");
+        })
+        .HideInSearch(true);
+    static std::string sHudNote;
+    menu->AddWidget(path, "Create HUD Folder", WIDGET_BUTTON)
+        .Callback([](WidgetInfo& info) { sHudNote = HudPictures::Create(); })
+        .Options(ButtonOptions().Tooltip("Writes the buttons, hearts, items, numbers, clock, magic bar and more, sorted "
+                                         "into folders. Press it again to bring back pictures you've deleted; it never "
+                                         "replaces yours."));
+    menu->AddWidget(path, "Open HUD Folder", WIDGET_BUTTON)
+        .Callback([](WidgetInfo& info) {
+            PhotoAlbum::OpenPath(HudPictures::Folder());
+        })
+        .Options(ButtonOptions().Tooltip("Opens the folder your HUD pictures are in."));
+    menu->AddWidget(path, "HUD Folder Note", WIDGET_CUSTOM)
+        .CustomFunction([](WidgetInfo& info) {
+            if (!sHudNote.empty()) {
+                ImGui::TextWrapped("%s", sHudNote.c_str());
+            }
+        })
+        .HideInSearch(true);
+
+    // Controls: how the controller works, the button badges, quick items.
+    menu->AddSidebarEntry("Artist Hub", kPageControls, 2);
+    path = { "Artist Hub", kPageControls, SECTION_COLUMN_1 };
+    SectionTitle(path, "Modern Controls");
+    menu->AddWidget(path, "Modern Controls", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_MODERN_CONTROLS)
+        .Callback([](WidgetInfo& info) { ModernControls::Apply(); })
+        .Options(CheckboxOptions().Switch().DefaultValue(false));
+    menu->AddWidget(path, "Modern Controls Description", WIDGET_CUSTOM)
+        .CustomFunction([](WidgetInfo& info) {
+            ImGui::TextWrapped("Your controller works like the Ocarina of Time remake's. In menus, the bottom button "
+                               "goes back. The HUD moves to match. Your own mappings and the settings it decides come "
+                               "back when it's off.");
+            ControllerView::DrawModernControls();
+        })
+        .HideInSearch(true);
+    path.column = SECTION_COLUMN_2;
     menu->AddWidget(path, "Buttons", WIDGET_SEPARATOR_TEXT);
     menu->AddWidget(path, "Modern Buttons", WIDGET_CVAR_CHECKBOX)
         .CVar("gArtistHub.Hud.ModernButtons")
@@ -2079,46 +2118,10 @@ void RegisterEffectsMenu() {
         .Options(CheckboxOptions().Switch()
                      .Tooltip("Press the Quick Items button once to open the row, and again to close it.")
                      .DefaultValue(false));
-    menu->AddWidget(path, "Hearts", WIDGET_SEPARATOR_TEXT);
-    menu->AddWidget(path, "Modern Hearts", WIDGET_CVAR_CHECKBOX)
-        .CVar("gArtistHub.Hud.ModernHearts")
-        .Options(CheckboxOptions().Switch()
-                     .Tooltip("Plain, flat hearts. Double defence shows as a white rim. Colour them with the Cosmetics "
-                              "Editor.")
-                     .DefaultValue(false));
-
-    path.column = SECTION_COLUMN_2;
-    menu->AddWidget(path, "Your Own HUD", WIDGET_SEPARATOR_TEXT);
-    menu->AddWidget(path, "HUD Pictures Description", WIDGET_CUSTOM)
-        .CustomFunction([](WidgetInfo& info) {
-            ImGui::TextWrapped("Creates a folder with every picture on the HUD, for swapping in your own. Replace a "
-                               "picture and keep its exact name: it shows up in the game within a couple of seconds. "
-                               "PNG and SVG both work. Keep the picture's proportions: a different shape gets "
-                               "squashed or stretched to fit.");
-        })
-        .HideInSearch(true);
-    static std::string sHudNote;
-    menu->AddWidget(path, "Create HUD Folder", WIDGET_BUTTON)
-        .Callback([](WidgetInfo& info) { sHudNote = HudPictures::Create(); })
-        .Options(ButtonOptions().Tooltip("Writes the buttons, hearts, items, numbers, clock, magic bar and more, sorted "
-                                         "into folders. Press it again to bring back pictures you've deleted; it never "
-                                         "replaces yours."));
-    menu->AddWidget(path, "Open HUD Folder", WIDGET_BUTTON)
-        .Callback([](WidgetInfo& info) {
-            PhotoAlbum::OpenPath(HudPictures::Folder());
-        })
-        .Options(ButtonOptions().Tooltip("Opens the folder your HUD pictures are in."));
-    menu->AddWidget(path, "HUD Folder Note", WIDGET_CUSTOM)
-        .CustomFunction([](WidgetInfo& info) {
-            if (!sHudNote.empty()) {
-                ImGui::TextWrapped("%s", sHudNote.c_str());
-            }
-        })
-        .HideInSearch(true);
 
     // Title cards.
-    menu->AddSidebarEntry("Artist Hub", "Title Cards", 2, "Fonts");
-    path = { "Artist Hub", "Title Cards", SECTION_COLUMN_1 };
+    menu->AddSidebarEntry("Artist Hub", kPageTitleCards, 2, kGroupFonts);
+    path = { "Artist Hub", kPageTitleCards, SECTION_COLUMN_1 };
     menu->AddWidget(path, "Font", WIDGET_SEPARATOR_TEXT);
     menu->AddWidget(path, "Title Card Font", WIDGET_CUSTOM).CustomFunction(DrawTitleFontPicker);
     menu->AddWidget(path, "Open Fonts Folder", WIDGET_BUTTON)
@@ -2162,8 +2165,8 @@ void RegisterEffectsMenu() {
     AddTextStyleWidgets(path, TitleFonts::kTitleStyle, "Dawn of\" to \"The First Day");
 
     // Dialogue: what characters say, in a font of your own (the text boxes stay the game's).
-    menu->AddSidebarEntry("Artist Hub", "Dialogue", 2, "Fonts");
-    path = { "Artist Hub", "Dialogue", SECTION_COLUMN_1 };
+    menu->AddSidebarEntry("Artist Hub", kPageDialogue, 2, kGroupFonts);
+    path = { "Artist Hub", kPageDialogue, SECTION_COLUMN_1 };
     menu->AddWidget(path, "Font", WIDGET_SEPARATOR_TEXT);
     menu->AddWidget(path, "Custom Dialogue Text", WIDGET_CVAR_CHECKBOX)
         .CVar(TitleFonts::kDialogueOn)
@@ -2189,8 +2192,8 @@ void RegisterEffectsMenu() {
     AddTextStyleWidgets(path, TitleFonts::kDialogueStyle, "one line of dialogue to the next");
 
     // Photo Mode: the controls are on screen while it's open.
-    menu->AddSidebarEntry("Artist Hub", "Photo Mode", 2);
-    path = { "Artist Hub", "Photo Mode", SECTION_COLUMN_1 };
+    menu->AddSidebarEntry("Artist Hub", kPagePhotoMode, 2);
+    path = { "Artist Hub", kPagePhotoMode, SECTION_COLUMN_1 };
     SectionTitle(path, "Photo Mode");
     menu->AddWidget(path, "Stops the world and hides the HUD, and the camera moves like Blender's viewport. Ctrl + Space "
                           "lets the world move again: a controller then moves Link, and the mouse and keyboard keep "
@@ -2243,6 +2246,16 @@ void RegisterEffectsMenu() {
     menu->AddWidget(path, "Spin the Other Way", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_PHOTO_SPIN_LEFT)
         .Options(CheckboxOptions().Switch().Tooltip("The camera circles in the other direction."));
+    SectionTitle(path, "Following Link");
+    menu->AddWidget(path, "Follow Button", WIDGET_CVAR_COMBOBOX)
+        .CVar(CVAR_PHOTO_FOLLOW_BUTTON)
+        .Options(ComboboxOptions()
+                     .ComboMap(&PhotoMode::FollowButtons())
+                     .DefaultIndex(PHOTO_FOLLOW_BUTTON_DEFAULT)
+                     .Tooltip("While the world moves in photo mode, this controller button makes the camera follow "
+                              "Link, as it does while you play, and again stops it. The right stick then turns around "
+                              "him. The button doesn't reach Link while photo mode is open. L on the keyboard does "
+                              "the same."));
     SectionTitle(path, "Depth of Field");
     const char* dofOff = "Turn on Depth of Field to change this.";
     Checkbox(path, "Depth of Field", CVAR_PHOTO_DOF,
@@ -2266,9 +2279,53 @@ void RegisterEffectsMenu() {
         .CustomFunction([](WidgetInfo& info) { PhotoAlbum::Draw(); })
         .HideInSearch(true);
 
-    // General: what isn't about the picture. Last in the sidebar.
-    menu->AddSidebarEntry("Artist Hub", "General", 1);
-    path = { "Artist Hub", "General", SECTION_COLUMN_1 };
+    // Fine Tuning: mod materials, texture packs, footsteps, the pause menu and views.
+    menu->AddSidebarEntry("Artist Hub", kPageFineTuning, 1);
+    path = { "Artist Hub", kPageFineTuning, SECTION_COLUMN_1 };
+    SectionTitle(path, "Textures");
+    menu->AddWidget(path, "Mod Materials", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_FX("Materials"))
+        .Options(CheckboxOptions().Switch()
+                     .Tooltip("Normal, metal, roughness and emission maps on materials made in Blender. Nothing changes "
+                              "without a mod that has them.")
+                     .DefaultValue(true));
+    menu->AddWidget(path, "Shine", WIDGET_CVAR_SLIDER_FLOAT)
+        .CVar(CVAR_FX("Shine"))
+        .PreFunc([](WidgetInfo& info) {
+            if (!CVarGetInteger(CVAR_FX("Materials"), 1)) {
+                info.options->disabled = true;
+                info.options->disabledTooltip = "Turn on Mod Materials to change this.";
+            }
+        })
+        .Options(FloatSliderOptions()
+                     .Min(0.0f)
+                     .Max(2.0f)
+                     .DefaultValue(cel.shine)
+                     .Step(0.01f)
+                     .Format("%.2f")
+                     .Tooltip("How strongly shiny and metal surfaces reflect light."));
+
+    menu->AddWidget(path, "Texture Packs", WIDGET_SEPARATOR_TEXT);
+    menu->AddWidget(path, "Match HD Texture Pack", WIDGET_CVAR_CHECKBOX)
+        .CVar("gArtistHub.MatchHdTextures")
+        .Options(CheckboxOptions().Switch()
+                     .Tooltip("With an HD texture pack (such as MM Reloaded), draws the Artist Hub's own titles and "
+                              "labels on the pause screen at the pack's size, on its pictures, so they look as sharp "
+                              "as the rest. Takes effect the next time you pause.")
+                     .DefaultValue(false));
+
+    path.column = SECTION_COLUMN_2;
+    SectionTitle(path, "Realistic Footsteps");
+    Checkbox(path, "Realistic Footsteps", "gArtistHub.VariedFootsteps",
+             "Each of Link's footsteps sounds slightly higher or lower than the last, so they don't sound the same "
+             "over and over.");
+
+    SectionTitle(path, "Pause Menu");
+    Checkbox(path, "Blur Behind the Pause Menu", CVAR_FX("PauseBlur"),
+             "Softly blurs the world while the game is paused.", true);
+    Slider(path, "Pause Blur Strength", CVAR_FX("PauseBlurStrength"), PAUSE_BLUR_WEAKEST, PAUSE_BLUR_STRONGEST,
+           PAUSE_BLUR_DEFAULT, "How blurry the world behind the pause menu is. Takes effect the next time you pause.",
+           CVAR_FX("PauseBlur"), "Turn on Blur Behind the Pause Menu to change this.");
     SectionTitle(path, "Views");
     static const std::unordered_map<int32_t, const char*> sViews = {
         { 0, "As Usual" }, { 1, "Wireframe" }, { 2, "Normals" }, { 3, "Lighting Only" }
@@ -2301,6 +2358,10 @@ void RegisterEffectsMenu() {
                      .Tooltip("Draws what Link can stand on and bump into, coloured by kind of surface: the ground, "
                               "walls, slopes, ways out and more. See-Through lets you compare it with the models. The "
                               "Collision Viewer under Developer Tools has more choices and the colours."));
+
+    // General: what isn't about the picture. Last in the sidebar.
+    menu->AddSidebarEntry("Artist Hub", kPageOther, 1);
+    path = { "Artist Hub", kPageOther, SECTION_COLUMN_1 };
     SectionTitle(path, "Live Reload");
     menu->AddWidget(path, "Watch My Mods", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_LIVE_RELOAD)

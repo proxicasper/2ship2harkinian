@@ -516,8 +516,8 @@ void BenMenu::AddSettings() {
     path.column = SECTION_COLUMN_1;
     AddSidebarEntry("Settings", "Accessibility", 1);
     AddWidget(path, "Menu Text Size: %d%%", WIDGET_CVAR_SLIDER_INT)
-        .CVar("gSettings.Menu.TextScale")
-        .Options(IntSliderOptions().Min(80).Max(200).DefaultValue(100).Tooltip(
+        .CVar(CVAR_MENU_TEXT_SCALE)
+        .Options(IntSliderOptions().Min(MENU_TEXT_SCALE_MIN).Max(MENU_TEXT_SCALE_MAX).DefaultValue(MENU_TEXT_SCALE_DEFAULT).Tooltip(
             "Makes the text in this 2Ship menu bigger or smaller.\n\nFor now this changes this menu only: "
             "other windows, trackers and the game's own text keep their size."));
     AddWidget(path, "For now, Menu Text Size changes this menu only.", WIDGET_TEXT);

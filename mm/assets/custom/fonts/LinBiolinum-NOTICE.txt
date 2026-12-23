@@ -1,0 +1,6 @@
+Linux Biolinum O, Bold (LinBiolinum_Bd.otf, version 0.5.5)
+by the Libertine Open Fonts Project (https://sourceforge.net/projects/linuxlibertine/)
+
+Licensed under the SIL Open Font License 1.1 (LinBiolinum-OFL.txt), and also under
+the GPL with the font exception. Used unchanged for the pause screen's save page
+title and its "To Save" label.

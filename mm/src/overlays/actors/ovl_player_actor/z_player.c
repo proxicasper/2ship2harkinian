@@ -47,11 +47,13 @@
 
 #include "2s2h/ArtistHub/GrassSounds.h"
 #include "2s2h/ArtistHub/PhotoMode.h"
+#include "2s2h/ArtistHub/ModernControls.h"
 #include "2s2h/BenPort.h"
 #include "2s2h/GameInteractor/GameInteractor.h"
 #include "2s2h/CustomMessage/CustomMessage.h"
 #include <libultraship/bridge/consolevariablebridge.h>
 #include "2s2h/ArtistHub/Water.h"
+#include "2s2h/ArtistHub/SwimDash.h"
 
 void Player_Init(Actor* thisx, PlayState* play);
 void Player_Destroy(Actor* thisx, PlayState* play);
@@ -5526,6 +5528,11 @@ s32 Player_TryActionHandlerList(PlayState* play, Player* this, s8* actionHandler
 
         if (!(this->stateFlags3 & PLAYER_STATE3_START_CHANGING_HELD_ITEM) &&
             (Player_UpperAction_ChangeHeldItem != this->upperActionFunc)) {
+            // 2S2H [Artist Hub] Actions of our own, such as the jump button
+            if (GameInteractor_Should(VB_START_OWN_PLAYER_ACTION, false, this)) {
+                return true;
+            }
+
             // Process all entries in the Action Handler List with a positive index
             while (*actionHandlerList >= 0) {
                 if (sActionHandlerFuncs[*actionHandlerList](this, play)) {
@@ -7222,6 +7229,25 @@ s32 func_808370D4(PlayState* play, Player* this) {
     return false;
 }
 
+// #region 2S2H [Artist Hub] Hit the ground running
+void func_8083A794(Player* this, PlayState* play);
+
+// After a roll or a landing: if the stick is held and Link isn't locked on, he keeps the speed he has and runs on,
+// instead of standing still until the animation ends and then starting from a stop. Returns whether he does.
+static s32 Player_RunOnIfStickHeld(Player* this, PlayState* play) {
+    f32 speedTarget;
+    s16 yawTarget;
+
+    Player_GetMovementSpeedAndYaw(this, &speedTarget, &yawTarget, SPEED_MODE_CURVED, play);
+    if ((speedTarget == 0.0f) || Player_CheckHostileLockOn(this) || Player_FriendlyLockOnOrParallel(this)) {
+        return false;
+    }
+    this->yaw = this->actor.shape.rot.y;
+    func_8083A794(this, play);
+    return true;
+}
+// #endregion
+
 void func_80837134(PlayState* play, Player* this) {
     PlayerAnimationHeader* anim = D_8085BE84[PLAYER_ANIMGROUP_landing][this->modelAnimType];
     s32 temp_v0_2; // sp28
@@ -7279,7 +7305,10 @@ void func_80837134(PlayState* play, Player* this) {
             this->av2.fallDamageStunTimer = 20;
         }
     } else if (temp_v0_2 == 0) {
-        func_80836A98(this, anim, play);
+        // 2S2H [Artist Hub] A landing that didn't hurt: straight on into running while the stick is held.
+        if (!Player_RunOnIfStickHeld(this, play)) {
+            func_80836A98(this, anim, play);
+        }
     }
 }
 
@@ -8244,6 +8273,11 @@ s32 Player_ActionHandler_0(Player* this, PlayState* play) {
     if (this->unk_AA5 != PLAYER_UNKAA5_0) {
         Player_ActionHandler_13(this, play);
         return true;
+    } else if (CHECK_BTN_ALL(sPlayerControlInput->press.button, BTN_CUSTOM_LOOK) && !Player_CheckHostileLockOn(this)) {
+        // 2S2H [Artist Hub] The look button: first person, even while Tatl has something to say (she has her own).
+        if (!func_80831814(this, play, PLAYER_UNKAA5_1)) {
+            Audio_PlaySfx(NA_SE_SY_ERROR);
+        }
     } else if ((this->focusActor != NULL) &&
                (CHECK_FLAG_ALL(this->focusActor->flags, ACTOR_FLAG_ATTENTION_ENABLED | ACTOR_FLAG_TALK_WITH_C_UP) ||
                 (this->focusActor->hintId != TATL_HINT_ID_NONE))) {
@@ -11787,6 +11821,8 @@ void Player_UpdateInterface(PlayState* play, Player* this) {
             this->putAwayCooldownTimer--;
         }
 
+        doActionA = ModernControls_AButtonLabel(doActionA, Player_IsZTargeting(this), this->transformation,
+                                                this->heldItemAction);
         Interface_SetAButtonDoAction(play, doActionA);
 
         // Set Tatl state
@@ -15740,7 +15776,10 @@ void Player_Action_26(Player* this, PlayState* play) {
             s16 yawTarget;
 
             if (this->skelAnime.curFrame >= 20.0f) {
-                func_80836A5C(this, play);
+                // 2S2H [Artist Hub] Out of a roll straight into running while the stick is held.
+                if (!Player_RunOnIfStickHeld(this, play)) {
+                    func_80836A5C(this, play);
+                }
                 return;
             }
 
@@ -16460,7 +16499,8 @@ void Player_Action_43(Player* this, PlayState* play) {
               Player_FriendlyLockOnOrParallel(this) || (!func_800B7128(this) && !func_8082EF20(this))))) ||
            ((this->unk_AA5 == PLAYER_UNKAA5_1) &&
             CHECK_BTN_ANY(sPlayerControlInput->press.button,
-                          BTN_CRIGHT | BTN_CLEFT | BTN_CDOWN | BTN_CUP | BTN_R | BTN_B | BTN_A | BTN_DPAD_EQUIP) &&
+                          BTN_CRIGHT | BTN_CLEFT | BTN_CDOWN | BTN_CUP | BTN_R | BTN_B | BTN_A | BTN_DPAD_EQUIP |
+                              BTN_CUSTOM_LOOK) &&
             GameInteractor_Should(VB_EXIT_FIRST_PERSON_MODE_FROM_BUTTON, true))) ||
           Player_ActionHandler_Talk(this, play)))) {
         func_80839ED0(this, play);
@@ -17265,6 +17305,77 @@ s32 func_80850854(PlayState* play, Player* this) {
     return false;
 }
 
+// #region 2S2H [Artist Hub] Human Link's swim dash (ArtistHub/SwimDash.h)
+#define SWIM_DASH_ANIMATION gPlayerAnim_link_magic_kaze1
+#define SWIM_DASH_SOUND NA_SE_PL_ZORA_SWIM_DASH // the same burst as Zora Link's dash
+static PlayerAnimationHeader* sSwimDashAnim = NULL; // while dashing: the animation it plays
+static f32 sSwimDashPace = PLAYER_ANIM_NORMAL_SPEED;
+// The dash button pressed in the water a moment ago; boots that sink him can't dash.
+s32 Player_WantsSwimDash(PlayState* play, Player* this) {
+    return (this->currentBoots < PLAYER_BOOTS_ZORA_UNDERWATER) && SwimDash_Wanted(this);
+}
+
+void Player_StartSwimDash(PlayState* play, Player* this) {
+    const char* dash = SwimDash_Animation(SWIM_DASH_ANIMATION);
+    const bool own = dash != NULL;
+    PlayerAnimationHeader* anim = own ? (PlayerAnimationHeader*)dash : &gPlayerAnim_link_swimer_swim;
+
+    sSwimDashPace = own ? SWIM_DASH_PACE : PLAYER_ANIM_NORMAL_SPEED * SWIM_DASH_STROKE_PACE;
+    PlayerAnimation_Change(play, &this->skelAnime, anim, sSwimDashPace, 0.0f, Animation_GetLastFrame(anim),
+                           ANIMMODE_ONCE, -4.0f);
+    sSwimDashAnim = anim;
+    this->speedXZ = SWIM_DASH_SPEED;
+    Player_PlaySfx(this, SWIM_DASH_SOUND);
+}
+
+void Player_StopSwimDash(PlayState* play, Player* this) {
+    SwimDash_Ended();
+    if (sSwimDashAnim != NULL) {
+        sSwimDashAnim = NULL;
+        Player_Anim_PlayLoopSlowMorph(play, this, &gPlayerAnim_link_swimer_swim);
+    }
+}
+
+// True while a dash is going. Its animation plays at its own pace (the game's swimming would set the pace from his
+// speed) and the burst slows down, straight ahead, until the animation has played once.
+s32 Player_UpdateSwimDash(PlayState* play, Player* this) {
+    if (sSwimDashAnim == NULL) {
+        return false;
+    }
+    if (!BEN_ANIM_EQUAL(sSwimDashAnim, this->skelAnime.animation)) { // something else took over
+        sSwimDashAnim = NULL;
+        SwimDash_Ended();
+        return false;
+    }
+    if (this->skelAnime.curFrame >= this->skelAnime.endFrame) {
+        Player_StopSwimDash(play, this);
+        return false;
+    }
+    this->skelAnime.playSpeed = sSwimDashPace;
+    PlayerAnimation_Update(play, &this->skelAnime);
+    Math_StepToF(&this->speedXZ, SWIM_DASH_END_SPEED, SWIM_DASH_SLOWDOWN);
+    return true;
+}
+
+// From treading water: a press starts swimming forward with a dash, the way the stick points (or he faces).
+s32 Player_TrySwimDashFromStill(PlayState* play, Player* this) {
+    f32 speedTarget;
+    s16 yawTarget;
+
+    if (sSwimDashAnim != NULL) { // a dash cut short (he went under): the next press counts
+        sSwimDashAnim = NULL;
+        SwimDash_Ended();
+    }
+    if (!Player_WantsSwimDash(play, this)) {
+        return false;
+    }
+    Player_GetMovementSpeedAndYaw(this, &speedTarget, &yawTarget, SPEED_MODE_LINEAR, play);
+    func_8083B73C(play, this, (speedTarget != 0.0f) ? yawTarget : this->actor.shape.rot.y);
+    Player_StartSwimDash(play, this);
+    return true;
+}
+// #endregion
+
 void Player_Action_54(Player* this, PlayState* play) {
     f32 speedTarget;
     s16 yawTarget;
@@ -17287,6 +17398,9 @@ void Player_Action_54(Player* this, PlayState* play) {
     if (!Player_IsTalking(play) && !Player_TryActionHandlerList(play, this, sActionHandlerList11, true) &&
         !func_8083B3B4(play, this, sPlayerControlInput) &&
         ((this->av2.actionVar2 != 0) || !func_80850734(play, this))) {
+        if (Player_TrySwimDashFromStill(play, this)) {
+            return;
+        }
         speedTarget = 0.0f;
         yawTarget = this->actor.shape.rot.y;
 
@@ -17323,6 +17437,10 @@ void Player_Action_54(Player* this, PlayState* play) {
 
 void Player_Action_55(Player* this, PlayState* play) {
     if (!Player_ActionHandler_13(this, play)) {
+        // 2S2H [Artist Hub] Just landed in the water: a dash needn't wait until he treads water (SwimDash.h)
+        if (Player_TrySwimDashFromStill(play, this)) {
+            return;
+        }
         this->stateFlags2 |= PLAYER_STATE2_20;
         func_808477D0(play, this, NULL, this->speedXZ);
         func_808475B4(this);
@@ -17505,7 +17623,9 @@ void Player_Action_57(Player* this, PlayState* play) {
     func_8082F164(this, BTN_R);
     if (!Player_TryActionHandlerList(play, this, sActionHandlerList11, true) &&
         !func_8083B3B4(play, this, sPlayerControlInput) && !func_80850854(play, this)) {
-        func_808477D0(play, this, sPlayerControlInput, this->speedXZ);
+        if (sSwimDashAnim == NULL) { // a dash keeps its own pace (Player_UpdateSwimDash)
+            func_808477D0(play, this, sPlayerControlInput, this->speedXZ);
+        }
         if (func_8082DA90(play)) {
             speedTarget = this->speedXZ;
             yawTarget = this->actor.shape.rot.y;
@@ -17515,7 +17635,13 @@ void Player_Action_57(Player* this, PlayState* play) {
         sp30 = this->actor.shape.rot.y - yawTarget;
         if (!func_80850734(play, this)) {
             if (Player_IsZTargetingWithHostileUpdate(this) || func_80847ED4(this)) {
+                Player_StopSwimDash(play, this);
                 func_80848048(play, this);
+            } else if (Player_UpdateSwimDash(play, this)) {
+                return;
+            } else if (Player_WantsSwimDash(play, this)) {
+                Player_StartSwimDash(play, this);
+                return;
             } else {
                 if ((speedTarget == 0.0f) || (ABS_ALT(sp30) > 0x6000) ||
                     (this->currentBoots >= PLAYER_BOOTS_ZORA_UNDERWATER)) {
@@ -17617,6 +17743,11 @@ void Player_Action_59(Player* this, PlayState* play) {
 
 void Player_Action_60(Player* this, PlayState* play) {
     this->stateFlags2 |= PLAYER_STATE2_20;
+
+    // 2S2H [Artist Hub] Coming up for air: a dash needn't wait until he treads water (SwimDash.h)
+    if (!(this->stateFlags1 & PLAYER_STATE1_400) && Player_TrySwimDashFromStill(play, this)) {
+        return;
+    }
 
     func_8082F164(this, BTN_R);
     if (((this->stateFlags1 & PLAYER_STATE1_400) || (this->skelAnime.curFrame <= 1.0f) || !func_80850734(play, this)) &&

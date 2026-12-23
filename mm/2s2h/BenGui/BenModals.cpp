@@ -5,17 +5,19 @@
 #include "UIWidgets.hpp"
 #include "BenGui.hpp"
 #include "BenPort.h"
+#include "MenuTypes.h"
 #include <algorithm>
 
 // Same font and size as the menu's pages (Settings > Accessibility > Menu Text Size), so a popup
 // is never smaller than the text around it. Returns whether a font was pushed.
 static bool PushModalFont() {
-    ImFont* normal = OTRGlobals::Instance->fontMonoLarger;
-    ImFont* big = OTRGlobals::Instance->fontMonoLargerBig;
+    ImFont* normal = OTRGlobals::Instance->fontMenuText;
+    ImFont* big = OTRGlobals::Instance->fontMenuTextBig;
     if (normal == nullptr) {
         return false;
     }
-    const float textScale = std::clamp(CVarGetInteger("gSettings.Menu.TextScale", 100), 80, 200) / 100.0f;
+    const float textScale = std::clamp(CVarGetInteger(CVAR_MENU_TEXT_SCALE, MENU_TEXT_SCALE_DEFAULT), MENU_TEXT_SCALE_MIN,
+                                         MENU_TEXT_SCALE_MAX) / 100.0f;
     ImFont* font = normal;
     if (big != nullptr && textScale > 1.25f) {
         big->Scale = textScale * 0.5f;

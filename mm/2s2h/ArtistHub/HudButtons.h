@@ -58,12 +58,23 @@ int ArtistHubHud_On(void);
 /// is 0 when the Tatl prompt isn't showing.
 void ArtistHubHud_DrawSlots(PlayState* play, int tatlAlpha, TexturePtr tatlLabel);
 /// Over the items: each slot's button, and the A button with what it does now.
+/// True while the pause screen's prompts (Start, B and A with their words) are drawn in one row by the HUD, so the game
+/// leaves out its own B word.
+int ArtistHubHud_DrawsPausePrompts(PlayState* play);
 void ArtistHubHud_DrawBadges(PlayState* play);
 // The rest return 0 when they drew nothing and the game should draw its own.
 /// A button icon in a text box, centred in its letter's space.
 int ArtistHubHud_DrawTextButton(Gfx** gfxP, u8 character, f32 x, f32 y, f32 cell, f32 advance, u8 alpha);
 /// The pause screen's "previous page" (Z) and "next page" (R) tabs, over the tab's `corners`.
 int ArtistHubHud_DrawPauseTab(PlayState* play, int right, const Vtx* corners);
+/// Modern Controls' button for putting the item under the cursor in the carousel, instead of the C buttons before
+/// "to Equip" (over `corners`).
+int ArtistHubHud_DrawEquipPrompt(PlayState* play, const Vtx* corners);
+/// An ocarina note (`note` is OCARINA_BTN_A…C_UP) as the button that plays it, with Modern Controls or the HUD's
+/// badges: on the pause screen over the note icon's `corners`, or in a text box in the screen's own space (a `cell`
+/// wide square at x, y). `greyedOut` draws it grey, as the game does with notes still to play.
+int ArtistHubHud_DrawOcarinaNote(PlayState* play, int note, const Vtx* corners, int greyedOut, int alpha);
+int ArtistHubHud_DrawOcarinaNoteOnScreen(Gfx** gfxP, int note, f32 x, f32 y, f32 cell, int greyedOut, int alpha);
 /// Plain hearts, with their own switch.
 int ArtistHubHud_DrawHearts(PlayState* play);
 /// The open quick item row (QuickItems.h): a shade over the world behind the HUD, then the row.

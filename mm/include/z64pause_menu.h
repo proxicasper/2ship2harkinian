@@ -15,7 +15,8 @@ typedef enum PauseMenuPage {
     /* 2 */ PAUSE_QUEST,
     /* 3 */ PAUSE_MASK,
     /* 4 */ PAUSE_WORLD_MAP,
-    /* 5 */ PAUSE_PAGE_MAX
+    /* 5 */ PAUSE_SAVE, // 2S2H [Artist Hub] the save and load page
+    /* 6 */ PAUSE_PAGE_MAX
 } PauseMenuPage;
 
 typedef enum PauseState {
@@ -173,6 +174,9 @@ typedef struct PauseContext {
     /* 0x2BE */ s16 ocarinaButtonsY[5];
     /* 0x2C8 */ u16 unk_2C8; // Uses PauseMenuPage enum for Owl Warp. Never set.
     /* 0x2CA */ s16 unk_2CA; // Uses OwlWarpId enum for Owl Warp. Never set.
+    // 2S2H [Artist Hub] The save and load page (PAUSE_SAVE)
+    Vtx* savePageVtx;
+    f32 savePageRoll; // rotation of the save page into the screen
 } PauseContext; // size = 0x2D0
 
 #define IS_PAUSE_STATE_GAMEOVER(pauseCtx) \

@@ -152,6 +152,42 @@ static bool VerifyArchiveVersion(ArchiveVersion version);
 std::string portArchivePath = "";
 static bool shipArchiveVersionMatch = false;
 
+// 2S2H [Artist Hub] The menus' fonts. Each family is a regular and a bold font file; change a family's files to
+// change that font everywhere it's used. kMenuFonts says which family, size and weight each of the menus' fonts is.
+struct FontFamily {
+    const char* regular;
+    const char* bold;
+};
+static const FontFamily kTextFamily = { "fonts/MonaSans-Regular.ttf", "fonts/MonaSans-Bold.ttf" };
+static const FontFamily kCodeFamily = { "fonts/LiberationMono-Regular.ttf", "fonts/LiberationMono-Bold.ttf" };
+
+struct MenuFont {
+    ImFont* OTRGlobals::*font;
+    float size; // pixels; "Big" fonts are double size, for large menu text
+    const FontFamily* family;
+    bool bold;
+};
+static const MenuFont kMenuFonts[] = {
+    // Text: the menus, tabs, sidebars, settings, headings and pop-ups.
+    { &OTRGlobals::fontStandard, 16.0f, &kTextFamily, false },
+    { &OTRGlobals::fontStandardLarger, 20.0f, &kTextFamily, false },
+    { &OTRGlobals::fontStandardLargest, 24.0f, &kTextFamily, false },
+    { &OTRGlobals::fontStandardLargestBig, 48.0f, &kTextFamily, false },
+    { &OTRGlobals::fontStandardBold, 24.0f, &kTextFamily, true },
+    { &OTRGlobals::fontStandardBoldBig, 48.0f, &kTextFamily, true },
+    { &OTRGlobals::fontMenuText, 20.0f, &kTextFamily, false },
+    { &OTRGlobals::fontMenuTextBig, 40.0f, &kTextFamily, false },
+    { &OTRGlobals::fontMenuHeading, 20.0f, &kTextFamily, true },
+    { &OTRGlobals::fontMenuHeadingBig, 40.0f, &kTextFamily, true },
+    // Code: where letters must line up (the display list viewer, the item tracker's counts).
+    { &OTRGlobals::fontMono, 16.0f, &kCodeFamily, false },
+    { &OTRGlobals::fontMonoLarger, 20.0f, &kCodeFamily, false },
+    { &OTRGlobals::fontMonoLargest, 24.0f, &kCodeFamily, false },
+    { &OTRGlobals::fontMonoLargerBig, 40.0f, &kCodeFamily, false },
+    { &OTRGlobals::fontMonoBold, 20.0f, &kCodeFamily, true },
+    { &OTRGlobals::fontMonoBoldBig, 40.0f, &kCodeFamily, true },
+};
+
 OTRGlobals::OTRGlobals() {
     context = Ship::Context::CreateUninitializedInstance("2 Ship 2 Harkinian", appShortName, "2ship2harkinian.json");
 
@@ -176,6 +212,7 @@ OTRGlobals::OTRGlobals() {
         BTN_CUSTOM_OCARINA_PITCH_UP,
         BTN_CUSTOM_OCARINA_PITCH_DOWN,
         BTN_CUSTOM_QUICK_ITEMS,
+        BTN_CUSTOM_JUMP,
     }));
     context->InitControlDeck(controlDeck);
     context->InitResourceManager({ portArchivePath }, {}, 3, true);
@@ -197,18 +234,10 @@ OTRGlobals::OTRGlobals() {
         TitleFonts::LoadAll(*overlay);
         overlay->SetCurrentFont(CVarGetString(CVAR_GAME_OVERLAY_FONT, "Press Start 2P"));
 
-        fontMono = CreateFontWithSize(16.0f, "fonts/LiberationMono-Regular.ttf");
-        fontMonoLarger = CreateFontWithSize(20.0f, "fonts/LiberationMono-Regular.ttf");
-        fontMonoLargest = CreateFontWithSize(24.0f, "fonts/LiberationMono-Regular.ttf");
-        fontStandard = CreateFontWithSize(16.0f, "fonts/LiberationMono-Regular.ttf");
-        fontStandardLarger = CreateFontWithSize(20.0f, "fonts/LiberationMono-Regular.ttf");
-        fontStandardLargest = CreateFontWithSize(24.0f, "fonts/LiberationMono-Regular.ttf");
-        fontStandardLargestBig = CreateFontWithSize(48.0f, "fonts/LiberationMono-Regular.ttf");
-        fontMonoLargerBig = CreateFontWithSize(40.0f, "fonts/LiberationMono-Regular.ttf");
-        fontMonoBold = CreateFontWithSize(20.0f, "fonts/LiberationMono-Bold.ttf");
-        fontMonoBoldBig = CreateFontWithSize(40.0f, "fonts/LiberationMono-Bold.ttf");
-        fontStandardBold = CreateFontWithSize(24.0f, "fonts/LiberationMono-Bold.ttf");
-        fontStandardBoldBig = CreateFontWithSize(48.0f, "fonts/LiberationMono-Bold.ttf");
+        for (const MenuFont& menuFont : kMenuFonts) {
+            this->*menuFont.font =
+                CreateFontWithSize(menuFont.size, menuFont.bold ? menuFont.family->bold : menuFont.family->regular);
+        }
         ImGui::GetIO().FontDefault = fontStandardLarger;
     }
 
@@ -659,7 +688,9 @@ void OTRGlobals::Initialize() {
                                               CVarGetInteger("gSettings.AutoCaptureMouse", 1));
     context->GetWindow()->SetForceCursorVisibility(CVarGetInteger("gSettings.CursorVisibility", 0));
 
-    context->InitAudio({ .SampleRate = 32000, .SampleLength = 1024, .DesiredBuffered = 1680 });
+    // 2S2H [Artist Hub] Keep about 100 ms of sound ready (the game's 1680 samples is about 50 ms, one game step): one
+    // slow frame, such as at the bottom of Zora Cape's waterfall, would otherwise run the speakers dry and stutter.
+    context->InitAudio({ .SampleRate = 32000, .SampleLength = 1024, .DesiredBuffered = 3360 });
 
     SPDLOG_INFO("Starting 2 Ship 2 Harkinian version {} (Branch: {} | Commit: {})", (char*)gBuildVersion,
                 (char*)gGitBranch, (char*)gGitCommitHash);

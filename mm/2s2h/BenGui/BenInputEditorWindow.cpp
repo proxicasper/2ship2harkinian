@@ -1,4 +1,5 @@
 #include "2s2h/ArtistHub/ControllerView.h"
+#include "2s2h/ArtistHub/ModernControls.h"
 #include "2s2h/ArtistHub/NewBadges.h"
 #include "BenInputEditorWindow.h"
 #include <ship/Context.h>
@@ -55,6 +56,7 @@ void BenInputEditorWindow::InitElement() {
     addButtonName(BTN_CUSTOM_OCARINA_PITCH_UP, "Pitch Up");
     addButtonName(BTN_CUSTOM_OCARINA_PITCH_DOWN, "Pitch Down");
     addButtonName(BTN_CUSTOM_QUICK_ITEMS, "Quick Items");
+    addButtonName(BTN_CUSTOM_JUMP, "Jump");
     addButtonName(0, "None");
 }
 
@@ -1444,11 +1446,18 @@ void BenInputEditorWindow::DrawPortTabContents(uint8_t portIndex) {
         }
     }
 
+    if (ModernControls_On()) {
+        ImGui::TextWrapped("Modern Controls is on (Artist Hub > Other): controllers use its layout, not the buttons "
+                           "set here. The keyboard still uses these.");
+    }
     const bool artistHubOpen = ImGui::CollapsingHeader("Artist Hub Controls", NULL, ImGuiTreeNodeFlags_DefaultOpen);
     NewBadges::DotOnLastItem("Artist Hub Controls");
     if (artistHubOpen) {
         ImGui::TextWrapped("The button that opens the quick item row. Turn the row on in Artist Hub > HUD.");
         DrawButtonLine("Items", portIndex, BTN_CUSTOM_QUICK_ITEMS);
+        ImGui::TextWrapped("Makes Link jump without holding Z: a hop when standing or walking, a leap when running. "
+                           "Human Link only.");
+        DrawButtonLine("Jump", portIndex, BTN_CUSTOM_JUMP);
     }
 
     if (ImGui::CollapsingHeader("Modifier Buttons", NULL, ImGuiTreeNodeFlags_DefaultOpen)) {

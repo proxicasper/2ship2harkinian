@@ -198,7 +198,9 @@ u8 gPageSwitchNextButtonStatus[][5] = {
     { BTN_ENABLED, BTN_DISABLED, BTN_DISABLED, BTN_ENABLED, BTN_ENABLED },
     { BTN_ENABLED, BTN_DISABLED, BTN_DISABLED, BTN_ENABLED, BTN_ENABLED },
     { BTN_ENABLED, BTN_ENABLED, BTN_DISABLED, BTN_ENABLED, BTN_ENABLED },
-    { BTN_ENABLED, BTN_ENABLED, BTN_DISABLED, BTN_ENABLED, BTN_ENABLED },
+    // 2S2H [Artist Hub] The save page (PAUSE_SAVE) equips nothing; read as [page] and as [page + 1]
+    { BTN_ENABLED, BTN_DISABLED, BTN_DISABLED, BTN_ENABLED, BTN_ENABLED },
+    { BTN_ENABLED, BTN_DISABLED, BTN_DISABLED, BTN_ENABLED, BTN_ENABLED },
 };
 
 #define DEFINE_PERSON(_enum, _photo, _description, _metEnum, metMessage, _metFlag) metMessage,
@@ -4315,6 +4317,14 @@ void Message_DrawOcarinaButtons(PlayState* play, Gfx** gfxP) {
                         gDPSetPrimColor(gfx++, 0, 0, 150, 150, 150, 150);
                         gDPSetEnvColor(gfx++, 10, 10, 10, 0);
 
+                        // 2S2H [Artist Hub] The button that plays it, with Modern Controls or the HUD's badges.
+                        if (ArtistHubHud_DrawOcarinaNoteOnScreen(
+                                &gfx, gOcarinaSongButtons[sOcarinaButtonStepG].buttonIndex[i], notePosX,
+                                msgCtx->ocarinaButtonsPosY[gOcarinaSongButtons[sOcarinaButtonStepG].buttonIndex[i]], 16,
+                                true, 150)) {
+                            continue;
+                        }
+
                         gDPLoadTextureBlock(
                             gfx++, sOcarinaButtonTextures[gOcarinaSongButtons[sOcarinaButtonStepG].buttonIndex[i]],
                             G_IM_FMT_IA, G_IM_SIZ_8b, 16, 16, 0, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP,
@@ -4353,6 +4363,13 @@ void Message_DrawOcarinaButtons(PlayState* play, Gfx** gfxP) {
                         gDPSetPrimColor(gfx++, 0, 0, sOcarinaButtonCPrimR, sOcarinaButtonCPrimG, sOcarinaButtonCPrimB,
                                         sOcarinaButtonAlphaValues[i]);
                         gDPSetEnvColor(gfx++, sOcarinaButtonCEnvR, sOcarinaButtonCEnvG, sOcarinaButtonCEnvB, 0);
+                    }
+
+                    // 2S2H [Artist Hub] The button that plays it, with Modern Controls or the HUD's badges.
+                    if (ArtistHubHud_DrawOcarinaNoteOnScreen(&gfx, sOcarinaButtonIndexBuf[i], notePosX,
+                                                             msgCtx->ocarinaButtonsPosY[sOcarinaButtonIndexBuf[i]], 16,
+                                                             false, sOcarinaButtonAlphaValues[i])) {
+                        continue;
                     }
 
                     gDPLoadTextureBlock(gfx++, sOcarinaButtonTextures[sOcarinaButtonIndexBuf[i]], G_IM_FMT_IA,

@@ -7,6 +7,7 @@
 #include "z_kaleido_scope.h"
 #include "interface/parameter_static/parameter_static.h"
 #include "archives/icon_item_static/icon_item_static_yar.h"
+#include "2s2h/ArtistHub/HudButtons.h"
 
 s32 KaleidoScope_UpdateQuestStatusPoint(PauseContext* pauseCtx, s16 point);
 
@@ -62,6 +63,17 @@ s16 sQuestRemainsEnvBlue[] = {
 
 // 2S2H [Port] (and in the function) don't do pointer math and access the list of digits directly.
 extern const char* sCounterTextures[];
+
+// 2S2H [Artist Hub] A song's note over the quad loaded at vertex 0 (`corners`): the button that plays it with Modern
+// Controls or the HUD's badges, else the game's own icon.
+static void KaleidoScope_DrawOcarinaNote(PlayState* play, s32 note, TexturePtr icon, Vtx* corners, s32 greyedOut,
+                                         s32 alpha) {
+    OPEN_DISPS(play->state.gfxCtx);
+    if (!ArtistHubHud_DrawOcarinaNote(play, note, corners, greyedOut, alpha)) {
+        POLY_OPA_DISP = Gfx_DrawTexQuadIA8(POLY_OPA_DISP, icon, 16, 16, 0);
+    }
+    CLOSE_DISPS(play->state.gfxCtx);
+}
 
 void KaleidoScope_DrawQuestStatus(PlayState* play) {
     static s16 sQuestRemainsColorTimer = 20;
@@ -392,8 +404,9 @@ void KaleidoScope_DrawQuestStatus(PlayState* play) {
 
                     gSPVertex(POLY_OPA_DISP++, &pauseCtx->questVtx[j], 4, 0);
 
-                    POLY_OPA_DISP = Gfx_DrawTexQuadIA8(
-                        POLY_OPA_DISP, sOcarinaButtonTextures[sQuestSongPlayedOcarinaButtons[i]], 16, 16, 0);
+                    KaleidoScope_DrawOcarinaNote(play, sQuestSongPlayedOcarinaButtons[i],
+                                                 sOcarinaButtonTextures[sQuestSongPlayedOcarinaButtons[i]],
+                                                 &pauseCtx->questVtx[j], false, sQuestSongPlayedOcarinaButtonsAlpha[i]);
                 }
             }
         } else if (IS_PAUSE_MAIN_STATE_SONG_PROMPT(pauseCtx) ||
@@ -427,8 +440,11 @@ void KaleidoScope_DrawQuestStatus(PlayState* play) {
 
                 gSPVertex(POLY_OPA_DISP++, &pauseCtx->questVtx[j], 4, 0);
 
-                POLY_OPA_DISP = Gfx_DrawTexQuadIA8(
-                    POLY_OPA_DISP, sOcarinaButtonTextures[gOcarinaSongButtons[sp1C8].buttonIndex[k]], 16, 16, 0);
+                KaleidoScope_DrawOcarinaNote(
+                    play, gOcarinaSongButtons[sp1C8].buttonIndex[k],
+                    sOcarinaButtonTextures[gOcarinaSongButtons[sp1C8].buttonIndex[k]], &pauseCtx->questVtx[j],
+                    pauseCtx->mainState != PAUSE_MAIN_STATE_IDLE_CURSOR_ON_SONG,
+                    (pauseCtx->mainState == PAUSE_MAIN_STATE_IDLE_CURSOR_ON_SONG) ? 200 : 150);
             }
 
             if (pauseCtx->mainState != PAUSE_MAIN_STATE_IDLE_CURSOR_ON_SONG) {
@@ -477,8 +493,9 @@ void KaleidoScope_DrawQuestStatus(PlayState* play) {
 
                     gSPVertex(POLY_OPA_DISP++, &pauseCtx->questVtx[j], 4, 0);
 
-                    POLY_OPA_DISP = Gfx_DrawTexQuadIA8(
-                        POLY_OPA_DISP, sOcarinaButtonTextures[sQuestSongPlayedOcarinaButtons[k]], 16, 16, 0);
+                    KaleidoScope_DrawOcarinaNote(play, sQuestSongPlayedOcarinaButtons[k],
+                                                 sOcarinaButtonTextures[sQuestSongPlayedOcarinaButtons[k]],
+                                                 &pauseCtx->questVtx[j], false, sQuestSongPlayedOcarinaButtonsAlpha[k]);
                 }
 
                 if (pauseCtx->mainState == PAUSE_MAIN_STATE_SONG_PROMPT_INIT) {

@@ -630,7 +630,7 @@ void PopStyleCheckbox() {
 }
 
 void SeparatorText(const char* label) {
-    ImFont* bold = OTRGlobals::Instance != nullptr ? OTRGlobals::Instance->fontMonoBold : nullptr;
+    ImFont* bold = OTRGlobals::Instance != nullptr ? OTRGlobals::Instance->fontMenuHeading : nullptr;
     if (bold == nullptr) {
         ImGui::SeparatorText(label);
         return;
@@ -639,8 +639,8 @@ void SeparatorText(const char* label) {
     // apply to both alike). The double-size copy above 25 px keeps big text sharp.
     const ImFont* current = ImGui::GetFont();
     const float baseSize = current->FontSize * current->Scale;
-    if (baseSize > 25.0f && OTRGlobals::Instance->fontMonoBoldBig != nullptr) {
-        bold = OTRGlobals::Instance->fontMonoBoldBig;
+    if (baseSize > 25.0f && OTRGlobals::Instance->fontMenuHeadingBig != nullptr) {
+        bold = OTRGlobals::Instance->fontMenuHeadingBig;
     }
     bold->Scale = baseSize / bold->FontSize;
     ImGui::PushFont(bold);

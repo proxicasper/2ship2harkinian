@@ -4,6 +4,7 @@
 #include "2s2h/ArtistHub/NewBadges.h"
 #include "Menu.h"
 #include "2s2h/ArtistHub/PhotoMode.h"
+#include "2s2h/ArtistHub/ModernControls.h"
 #include "UIWidgets.hpp"
 #include "BenPort.h"
 #include "BenInputEditorWindow.h"
@@ -363,6 +364,15 @@ void Menu::MenuDrawItem(WidgetInfo& widget, uint32_t width, UIWidgets::Colors me
         }
     }
 
+    // Artist Hub: settings Modern Controls decides while it's on.
+    if (widget.cVar != nullptr && ModernControls::TakesOver(widget.cVar)) {
+        widget.options->disabled = true;
+        widget.options->disabledTooltip = "Modern Controls (Artist Hub > Other) sets this while it's on.";
+    } else if (widget.cVar != nullptr && widget.preFunc == nullptr && widget.options->disabledTooltip != nullptr &&
+               strcmp(widget.options->disabledTooltip, "Modern Controls (Artist Hub > Other) sets this while it's on.") == 0) {
+        widget.options->disabled = false; // it was turned off
+    }
+
     if (widget.sameLine) {
         ImGui::SameLine();
     }
@@ -674,7 +684,8 @@ void Menu::DrawElement() {
     }
     UIWidgets::UsePalette(CVarGetInteger("gSettings.Menu.ColourBlind", 0) != 0);
     const bool reduceMotion = CVarGetInteger("gSettings.Menu.ReduceMotion", 0) != 0;
-    const float textScale = std::clamp(CVarGetInteger("gSettings.Menu.TextScale", 100), 80, 200) / 100.0f;
+    const float textScale = std::clamp(CVarGetInteger(CVAR_MENU_TEXT_SCALE, MENU_TEXT_SCALE_DEFAULT), MENU_TEXT_SCALE_MIN,
+                                         MENU_TEXT_SCALE_MAX) / 100.0f;
     auto menuThemeIndex = static_cast<UIWidgets::Colors>(CVarGetInteger("gSettings.Menu.Theme", defaultThemeIndex));
 
     windowHeight = ImGui::GetMainViewport()->WorkSize.y;
@@ -1142,7 +1153,7 @@ void Menu::DrawElement() {
     ImGui::EndChild();
 
     ImGui::PushFont(
-        MenuFont(OTRGlobals::Instance->fontMonoLarger, OTRGlobals::Instance->fontMonoLargerBig, textScale));
+        MenuFont(OTRGlobals::Instance->fontMenuText, OTRGlobals::Instance->fontMenuTextBig, textScale));
     {
         // The divider: drag it to resize the sidebar, double-click for the automatic width.
         const ImRect grab(ImVec2(block.Min.x + sidebarWidth, bodyTop),
@@ -1309,7 +1320,7 @@ void Menu::DrawElement() {
     ImGui::PopFont();
     // The text size applies to this menu only; other windows share these fonts.
     OTRGlobals::Instance->fontStandardLargest->Scale = 1.0f;
-    OTRGlobals::Instance->fontMonoLarger->Scale = 1.0f;
+    OTRGlobals::Instance->fontMenuText->Scale = 1.0f;
 
     // The fade alpha, plus the border size when not popped out.
     ImGui::PopStyleVar(popout ? 1 : 2);

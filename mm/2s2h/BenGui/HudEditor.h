@@ -56,6 +56,8 @@ void HudEditor_OverrideNextElementMode(HudEditorElementMode mode);
 void HudEditor_SetActiveElement(HudEditorElementID id);
 bool HudEditor_ShouldOverrideDraw();
 bool HudEditor_IsActiveElementHidden();
+/// The active element's mode: the HUD Editor's, or where Modern Controls puts it while that's on.
+int HudEditor_GetActiveElementMode();
 f32 HudEditor_GetActiveElementScale();
 void HudEditor_ModifyRectPosValuesFromBase(s16 baseX, s16 baseY, s16* rectLeft, s16* rectTop);
 void HudEditor_ModifyRectPosValues(s16* rectLeft, s16* rectTop);

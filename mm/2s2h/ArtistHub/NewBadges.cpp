@@ -1,4 +1,5 @@
 #include "NewBadges.h"
+#include "ArtistHubPages.h"
 #include "2s2h/BenGui/UIWidgets.hpp"
 
 #include <algorithm>
@@ -14,9 +15,12 @@ struct NewPage {
 };
 
 const NewPage kNew[] = {
-    { "Settings", "Accessibility" }, { "Settings", "Controls" },      { "Artist Hub", "Effects" },
-    { "Artist Hub", "Light & Shadow" },     { "Artist Hub", "Colour" },      { "Artist Hub", "HUD" },
-    { "Artist Hub", "Title Cards" }, { "Artist Hub", "Dialogue" },      { "Artist Hub", "Photo Mode" },
+    { "Settings", "Accessibility" },          { "Settings", "Controls" },
+    { "Artist Hub", kPageLightAndShadow },    { "Artist Hub", kPageEnvironment },
+    { "Artist Hub", kPageColour },            { "Artist Hub", kPageCustomHud },
+    { "Artist Hub", kPageControls },          { "Artist Hub", kPageTitleCards },
+    { "Artist Hub", kPageDialogue },          { "Artist Hub", kPagePhotoMode },
+    { "Artist Hub", kPageFineTuning },
 };
 
 constexpr float kTextScale = 0.62f; // of the label it stands beside

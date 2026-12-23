@@ -16,6 +16,10 @@
 #define BTN_CUSTOM_OCARINA_PITCH_UP ((CONTROLLERBUTTONS_T)0x00400000)
 #define BTN_CUSTOM_OCARINA_PITCH_DOWN ((CONTROLLERBUTTONS_T)0x00800000)
 #define BTN_CUSTOM_QUICK_ITEMS ((CONTROLLERBUTTONS_T)0x01000000) // Artist Hub
+#define BTN_CUSTOM_JUMP ((CONTROLLERBUTTONS_T)0x02000000)        // Artist Hub
+#define BTN_CUSTOM_LOOK ((CONTROLLERBUTTONS_T)0x04000000)        // Artist Hub: first person, never Tatl
+// The Artist Hub's buttons, which also get presses and releases (padmgr keeps only the N64's 16 bits for the rest).
+#define BTN_CUSTOM_ARTIST_HUB (BTN_CUSTOM_QUICK_ITEMS | BTN_CUSTOM_JUMP | BTN_CUSTOM_LOOK)
 
 #define GAME_REGION_NTSC 0
 #define GAME_REGION_PAL 1
@@ -57,12 +61,17 @@ class OTRGlobals {
     // Double-size copies for the Accessibility "Menu Text Size" setting, so large text stays sharp.
     ImFont* fontStandardLargestBig = nullptr;
     ImFont* fontMonoLargerBig = nullptr;
-    // Liberation Mono Bold for section headings (UIWidgets::SeparatorText), normal and double size.
+    // Monospaced bold, normal and double size.
     ImFont* fontMonoBold = nullptr;
     ImFont* fontMonoBoldBig = nullptr;
     // Menu header and sidebar titles (24 px, and 48 px for big text).
     ImFont* fontStandardBold = nullptr;
     ImFont* fontStandardBoldBig = nullptr;
+    // 2S2H [Artist Hub] The menus' own text (settings, pop-ups) and section headings, 20 px and double size.
+    ImFont* fontMenuText = nullptr;
+    ImFont* fontMenuTextBig = nullptr;
+    ImFont* fontMenuHeading = nullptr;
+    ImFont* fontMenuHeadingBig = nullptr;
 
     Ship::Context* context = nullptr;
 

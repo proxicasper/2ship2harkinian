@@ -40,6 +40,8 @@
 #include <stdio.h>
 #include <string.h>
 #include "z64voice.h"
+#include "2s2h/ArtistHub/ModernControls.h"
+#include "2s2h/BenPort.h"
 // extern FaultMgr gFaultMgr;
 
 #define PADMGR_RETRACE_MSG (1 << 0)
@@ -500,8 +502,9 @@ void PadMgr_UpdateInputs(void) {
 
         // Calculate pressed and relative inputs
         diff = input->prev.button ^ input->cur.button;
-        input->press.button |= (u16)(diff & input->cur.button);
-        input->rel.button |= (u16)(diff & input->prev.button);
+        // 2S2H [Artist Hub] The Artist Hub's own buttons keep their presses and releases too
+        input->press.button |= (u16)(diff & input->cur.button) | (diff & input->cur.button & BTN_CUSTOM_ARTIST_HUB);
+        input->rel.button |= (u16)(diff & input->prev.button) | (diff & input->prev.button & BTN_CUSTOM_ARTIST_HUB);
 
         if (1) {}
         PadMgr_AdjustInput(input);
@@ -615,6 +618,8 @@ void PadMgr_HandleRetrace(void) {
     // Wait for controller data
     // osRecvMesg(serialEventQueue, NULL, OS_MESG_BLOCK);
     osContGetReadData(sPadMgrInstance->pads);
+    // 2S2H [Artist Hub] Modern Controls
+    ModernControls_RewritePad(&sPadMgrInstance->pads[0]);
 
     // Clear all but controller 1
     memset(&sPadMgrInstance->pads[1], 0, sizeof(*sPadMgrInstance->pads) * (MAXCONTROLLERS - 1));

@@ -4,8 +4,11 @@
 #include "QuickItems.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
+#include <span>
+#include <unordered_set>
 #include <SDL2/SDL.h>
 #include <imgui_internal.h>
 #include <libultraship/libultraship.h>
@@ -30,6 +33,10 @@ constexpr float kOrbitPerPixel = 0.4f; // degrees, Blender's default
 constexpr float kOrbitStep = 15.0f;    // degrees for one press of numpad 2, 4, 6 or 8
 constexpr float kZoomStep = 1.2f;
 constexpr float kLensStep = 1.1f;
+constexpr float kDeadZone = 0.2f;    // how far a stick moves before it counts
+constexpr float kStickTurn = 120.0f; // degrees a second, with the right stick held all the way
+constexpr float kSteadyTurn = 25.0f; // the same for the steady camera
+constexpr float kSteadyEase = 0.35f; // seconds; more is softer
 constexpr float kFlySpeed = 250.0f; // game units a second; 100 are a metre in Blender
 constexpr float kSmoothView = 0.2f; // seconds to turn to a numpad view
 
@@ -83,6 +90,19 @@ struct Pose {
     }
 };
 
+// Degrees a second. A steady camera follows the stick twice over: the speed goes after a goal that itself eases to
+// where the stick is held. So the camera never starts, stops or changes direction with a jerk.
+struct StickSpeed {
+    float goal = 0.0f, speed = 0.0f;
+
+    float Follow(float wanted, float seconds, bool steady) {
+        const float share = steady ? 1.0f - expf(-seconds / kSteadyEase) : 1.0f;
+        goal += (wanted - goal) * share;
+        speed += (goal - speed) * share;
+        return speed;
+    }
+};
+
 enum class Drag { None, Orbit, Pan, Zoom };
 
 bool sOpen = false;
@@ -94,6 +114,13 @@ Camera sGameCamera; // as it was, to put back
 bool sLive = false; // the world moves while photo mode is open
 bool sToggleLive = false;
 double sLiveShown = -10.0;
+
+// The right stick while the world moves.
+float sStickX = 0.0f, sStickY = 0.0f; // where it's held, -1 to 1
+StickSpeed sYawSpeed, sPitchSpeed;    // how fast it turns the camera
+bool sSteady = false;                 // clicked: slow, and easing in and out
+bool sFollowing = false;              // the camera goes wherever Link goes
+double sSteadyShown = -10.0, sFollowShown = -10.0;
 int sLetterbox = 0, sLetterboxTarget = 0;
 
 Pose sPose, sFrom, sTo;
@@ -183,8 +210,9 @@ void Open(PlayState* play) {
     sTurning = 1.0f;
     sDrag = Drag::None;
     sFlying = sSpinning = sSettingSpin = false;
-    sLive = sToggleLive = false;
-    sLiveShown = -10.0;
+    sLive = sToggleLive = sSteady = sFollowing = false;
+    sLiveShown = sSteadyShown = sFollowShown = -10.0;
+    sYawSpeed = sPitchSpeed = {};
     sFlySpeed = kFlySpeed;
     sOpen = true;
 }
@@ -302,6 +330,45 @@ void Look(float yaw, float pitch) {
     sPose.pivot = eye - sPose.Back() * sPose.distance;
 }
 
+void ToggleSteady() {
+    sSteady = !sSteady;
+    sSteadyShown = ImGui::GetTime();
+}
+
+void CenterOnLink();
+
+void ToggleFollow() {
+    sFollowing = !sFollowing;
+    sFollowShown = ImGui::GetTime();
+    if (sFollowing) {
+        CenterOnLink();
+    }
+}
+
+// The controller button chosen in the menu for ToggleFollow, or -1 for none.
+int FollowButton() {
+    const int button = CVarGetInteger(CVAR_PHOTO_FOLLOW_BUTTON, PHOTO_FOLLOW_BUTTON_DEFAULT);
+    return PhotoMode::FollowButtons().contains(button) ? button : -1;
+}
+
+// While the world moves: the right stick looks around, or goes around Link while the camera spins or follows him. Every game frame,
+// as Spin, so it's even however fast pictures are drawn.
+void TurnWithStick() {
+    const float seconds = R_UPDATE_RATE / 60.0f, fastest = sSteady ? kSteadyTurn : kStickTurn;
+    const float yaw = sYawSpeed.Follow(-sStickX * fastest, seconds, sSteady) * seconds;
+    const float pitch = sPitchSpeed.Follow(sStickY * fastest, seconds, sSteady) * seconds;
+    if (fabsf(yaw) + fabsf(pitch) < 0.0001f || sFlying) {
+        return;
+    }
+    StopTurning();
+    if (sSpinning || sFollowing) {
+        sPose.yaw += yaw;
+        sPose.pitch = std::clamp(sPose.pitch + pitch, -89.9f, 89.9f);
+    } else {
+        Look(yaw, pitch);
+    }
+}
+
 // Takes over the focal length from the slider. The camera moves closer or further away, so what's in focus keeps its
 // size in the picture and everything around it changes.
 void UseLens() {
@@ -393,9 +460,8 @@ void NumpadViews(const ImGuiIO& io) {
     TurnTo(to);
 }
 
-// Around Link, so he stays in the middle: the view moves over to him first, as near and as steep as it is now.
-void StartSpin() {
-    sSpinning = true;
+// The view moves over to Link, as near and as steep as it is now, if he's in the picture.
+void CenterOnLink() {
     const Vec to = Link() - sPose.Eye();
     const float ahead = -to.Dot(sPose.Back()), edge = ahead * HalfHeight(sFov);
     if (ahead < 1.0f || fabsf(to.Dot(sPose.Up())) > edge || fabsf(to.Dot(sPose.Right())) > edge * 2.0f) {
@@ -407,6 +473,12 @@ void StartSpin() {
     pose.pivot = { feet.x, feet.y + std::max(head.y - feet.y, 20.0f) * 0.6f, feet.z };
     pose.distance = std::clamp(ahead, 1.0f, 20000.0f);
     TurnTo(pose);
+}
+
+// Around Link, so he stays in the middle.
+void StartSpin() {
+    sSpinning = true;
+    CenterOnLink();
 }
 
 // Focuses on what's at this place in the picture, (0, 0) its top left corner.
@@ -544,72 +616,98 @@ void Fly(const ImGuiIO& io, float mouseX, float mouseY) {
     }
 }
 
-// Left stick moves, right stick looks, the triggers go down and up, the shoulder buttons change the speed.
-// A takes a picture, X focuses on the middle, Y spins, B leaves.
-// Read straight from the controller: keys mapped to the N64 sticks shouldn't move the camera.
-void FlyWithController(float seconds, bool listen) {
-    static bool sLeaveHeld = true, sShootHeld = true, sFocusHeld = true, sSpinHeld = true, sFilmHeld = true;
-    float stick[4] = {}, down = 0.0f, up = 0.0f;
-    bool slow = false, fast = false, leave = false, shoot = false, focus = false, spin = false, film = false;
+// What's held on any of the controllers, read straight from them: keys mapped to the N64 sticks shouldn't move the
+// camera.
+struct Pads {
+    float leftX = 0.0f, leftY = 0.0f, rightX = 0.0f, rightY = 0.0f; // -1 to 1; right and down are above 0
+    float leftTrigger = 0.0f, rightTrigger = 0.0f;                  // 0 to 1
+    std::array<bool, SDL_CONTROLLER_BUTTON_MAX> held = {};
+};
+
+// Nothing for a stick at rest, and gentle near the middle.
+float ReadAxis(SDL_GameController* pad, SDL_GameControllerAxis axis) {
+    const float value = std::clamp(SDL_GameControllerGetAxis(pad, axis) / 32767.0f, -1.0f, 1.0f);
+    const float past = std::max(fabsf(value) - kDeadZone, 0.0f) / (1.0f - kDeadZone);
+    return std::copysign(past * past, value);
+}
+
+Pads ReadPads() {
+    Pads pads;
     for (int i = 0; i < SDL_NumJoysticks(); i++) {
         SDL_GameController* pad = SDL_GameControllerFromInstanceID(SDL_JoystickGetDeviceInstanceID(i));
         if (pad == nullptr) {
             continue;
         }
-        constexpr SDL_GameControllerAxis kAxes[4] = { SDL_CONTROLLER_AXIS_LEFTX, SDL_CONTROLLER_AXIS_LEFTY,
-                                                      SDL_CONTROLLER_AXIS_RIGHTX, SDL_CONTROLLER_AXIS_RIGHTY };
-        auto axis = [pad](SDL_GameControllerAxis a) {
-            const float v = std::clamp(SDL_GameControllerGetAxis(pad, a) / 32767.0f, -1.0f, 1.0f);
-            const float past = std::max(fabsf(v) - 0.2f, 0.0f) / 0.8f;
-            return std::copysign(past * past, v); // gentle near the middle
+        auto furthest = [pad](float& value, SDL_GameControllerAxis axis) {
+            const float read = ReadAxis(pad, axis);
+            value = fabsf(read) > fabsf(value) ? read : value;
         };
-        for (int a = 0; a < 4; a++) {
-            const float v = axis(kAxes[a]);
-            stick[a] = fabsf(v) > fabsf(stick[a]) ? v : stick[a];
+        furthest(pads.leftX, SDL_CONTROLLER_AXIS_LEFTX);
+        furthest(pads.leftY, SDL_CONTROLLER_AXIS_LEFTY);
+        furthest(pads.rightX, SDL_CONTROLLER_AXIS_RIGHTX);
+        furthest(pads.rightY, SDL_CONTROLLER_AXIS_RIGHTY);
+        furthest(pads.leftTrigger, SDL_CONTROLLER_AXIS_TRIGGERLEFT);
+        furthest(pads.rightTrigger, SDL_CONTROLLER_AXIS_TRIGGERRIGHT);
+        for (int button = 0; button < SDL_CONTROLLER_BUTTON_MAX; button++) {
+            pads.held[button] |= SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)button) != 0;
         }
-        down = std::max(down, axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT));
-        up = std::max(up, axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT));
-        slow |= SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_LEFTSHOULDER) != 0;
-        fast |= SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) != 0;
-        leave |= SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_B) != 0;
-        shoot |= SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_A) != 0;
-        focus |= SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_X) != 0;
-        spin |= SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_Y) != 0;
-        film |= SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_RIGHTSTICK) != 0;
     }
-    const bool shootNow = shoot && !sShootHeld, focusNow = focus && !sFocusHeld;
-    sShootHeld = shoot || !listen;
-    sFocusHeld = focus || !listen;
-    const bool spinNow = spin && !sSpinHeld, filmNow = film && !sFilmHeld;
-    sSpinHeld = spin || !listen;
-    sFilmHeld = film || !listen;
-    const bool leaveNow = leave && !sLeaveHeld;
-    sLeaveHeld = leave || !listen;
-    if (!listen) {
+    return pads;
+}
+
+// What the buttons do while the world stands still, and while it moves and the rest of the controller is Link's.
+struct PadButton {
+    SDL_GameControllerButton button;
+    void (*press)();
+};
+const PadButton kStillButtons[] = {
+    { SDL_CONTROLLER_BUTTON_A, PressShutter },
+    { SDL_CONTROLLER_BUTTON_X, [] { FocusOn(0.5f, 0.5f); } },
+    { SDL_CONTROLLER_BUTTON_Y, PhotoMode::ToggleSpin },
+    { SDL_CONTROLLER_BUTTON_RIGHTSTICK, PhotoMode::ToggleRecording },
+    { SDL_CONTROLLER_BUTTON_B, PhotoMode::Toggle },
+};
+const PadButton kLiveButtons[] = {
+    { SDL_CONTROLLER_BUTTON_RIGHTSTICK, ToggleSteady },
+};
+
+// The left stick moves, the right stick looks, the triggers go down and up, the shoulder buttons change the speed.
+void FlyWithPads(const Pads& pads, float seconds) {
+    const float up = pads.rightTrigger - pads.leftTrigger;
+    if (pads.leftX == 0.0f && pads.leftY == 0.0f && pads.rightX == 0.0f && pads.rightY == 0.0f && up == 0.0f) {
         return;
     }
-    if (stick[0] != 0.0f || stick[1] != 0.0f || stick[2] != 0.0f || stick[3] != 0.0f || down + up > 0.0f) {
-        StopTurning();
-        Look(-stick[2] * 120.0f * seconds, stick[3] * 120.0f * seconds);
-        const float step = kFlySpeed * (fast ? 4.0f : slow ? 0.25f : 1.0f) * seconds;
-        sPose.pivot = sPose.pivot + (sPose.Back() * stick[1] + sPose.Right() * stick[0] +
-                                     Vec{ 0.0f, up - down, 0.0f }) * step;
+    StopTurning();
+    Look(-pads.rightX * kStickTurn * seconds, pads.rightY * kStickTurn * seconds);
+    const bool slow = pads.held[SDL_CONTROLLER_BUTTON_LEFTSHOULDER];
+    const bool fast = pads.held[SDL_CONTROLLER_BUTTON_RIGHTSHOULDER];
+    const float step = kFlySpeed * (fast ? 4.0f : slow ? 0.25f : 1.0f) * seconds;
+    sPose.pivot = sPose.pivot + (sPose.Back() * pads.leftY + sPose.Right() * pads.leftX + Vec{ 0.0f, up, 0.0f }) * step;
+}
+
+void UseControllers(float seconds, bool menu) {
+    static Pads sBefore;
+    const Pads pads = ReadPads();
+    const bool listen = sOpen && !menu;
+    sStickX = listen && sLive ? pads.rightX : 0.0f; // for TurnWithStick
+    sStickY = listen && sLive ? pads.rightY : 0.0f;
+    if (listen) {
+        if (!sLive) {
+            FlyWithPads(pads, seconds);
+        }
+        const std::span<const PadButton> buttons =
+            sLive ? std::span<const PadButton>(kLiveButtons) : std::span<const PadButton>(kStillButtons);
+        auto pressed = [&pads](int button) { return pads.held[button] && !sBefore.held[button]; };
+        for (const PadButton& entry : buttons) {
+            if (pressed(entry.button)) {
+                entry.press();
+            }
+        }
+        if (sLive && FollowButton() >= 0 && pressed(FollowButton())) {
+            ToggleFollow();
+        }
     }
-    if (shootNow) {
-        PressShutter();
-    }
-    if (focusNow) {
-        FocusOn(0.5f, 0.5f);
-    }
-    if (spinNow) {
-        PhotoMode::ToggleSpin();
-    }
-    if (filmNow) {
-        PhotoMode::ToggleRecording();
-    }
-    if (leaveNow) {
-        PhotoMode::Toggle();
-    }
+    sBefore = pads;
 }
 
 bool MouseOverGame() {
@@ -641,6 +739,13 @@ void DrawHelp() {
         { "H", "Hide or show this list" },
         { "F3", "Leave" },
     };
+    static const char* const kLiveLines[][2] = { // when there's a controller
+        { "Right stick", "Turn the camera" },
+        { "Click the right stick", "Steady camera on or off" },
+    };
+    const auto followName = PhotoMode::FollowButtons().find(FollowButton());
+    const std::string followKeys = std::string("L") + (FollowButton() >= 0 ? std::string(" or ") + followName->second : "");
+    const char* const followLine[2] = { followKeys.c_str(), "Follow Link, or stop" };
     static const char* const kFlyLines[][2] = {
         { "Space", "Take a photo" },  { "Shift + Space", "Record a video" }, { "W A S D", "Fly" },       { "E  Q", "Up and down" },     { "Shift  Alt", "Faster, slower" },
         { "Wheel", "Set the speed" }, { "Left click", "Stop here" }, { "Right click", "Go back" },
@@ -673,6 +778,12 @@ void DrawHelp() {
             std::for_each(std::begin(kFlyLines), std::end(kFlyLines), line);
         } else {
             std::for_each(std::begin(kLines), std::end(kLines), line);
+            if (sLive && SDL_NumJoysticks() > 0) {
+                std::for_each(std::begin(kLiveLines), std::end(kLiveLines), line);
+            }
+            if (sLive) {
+                line(followLine);
+            }
         }
         ImGui::EndTable();
     }
@@ -728,8 +839,16 @@ void DrawSigns() {
     }
     if (sOpen && now - sLiveShown < 3.0) {
         news = !sLive                     ? "The world stands still"
-               : SDL_NumJoysticks() > 0 ? "The world moves. Your controller moves Link"
+               : SDL_NumJoysticks() > 0 ? "The world moves. Your controller moves Link, its right stick the camera"
                                           : "The world moves. Connect a controller to move Link";
+        font = OTRGlobals::Instance->fontStandardBold;
+    }
+    if (sOpen && now - sFollowShown < 2.0) {
+        news = sFollowing ? "Following Link" : "Not following Link";
+        font = OTRGlobals::Instance->fontStandardBold;
+    }
+    if (sOpen && now - sSteadyShown < 2.0) {
+        news = sSteady ? "Steady camera on" : "Steady camera off";
         font = OTRGlobals::Instance->fontStandardBold;
     }
     if (sOpen && sSettingSpin) {
@@ -765,6 +884,32 @@ void RegisterPhotoMode() {
 RegisterShipInitFunc sInit(RegisterPhotoMode);
 
 } // namespace
+
+const std::unordered_map<int32_t, const char*>& PhotoMode::FollowButtons() {
+    // Not Start, which the game keeps, nor clicking the right stick, which makes the camera steady.
+    static const std::unordered_map<int32_t, const char*> kButtons = {
+        { -1, "None" },
+        { SDL_CONTROLLER_BUTTON_BACK, "Back / Select" },
+        { SDL_CONTROLLER_BUTTON_LEFTSTICK, "Click the Left Stick" },
+        { SDL_CONTROLLER_BUTTON_A, "A / Cross" },
+        { SDL_CONTROLLER_BUTTON_B, "B / Circle" },
+        { SDL_CONTROLLER_BUTTON_X, "X / Square" },
+        { SDL_CONTROLLER_BUTTON_Y, "Y / Triangle" },
+        { SDL_CONTROLLER_BUTTON_LEFTSHOULDER, "Left Shoulder" },
+        { SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, "Right Shoulder" },
+        { SDL_CONTROLLER_BUTTON_DPAD_UP, "D-Pad Up" },
+        { SDL_CONTROLLER_BUTTON_DPAD_DOWN, "D-Pad Down" },
+        { SDL_CONTROLLER_BUTTON_DPAD_LEFT, "D-Pad Left" },
+        { SDL_CONTROLLER_BUTTON_DPAD_RIGHT, "D-Pad Right" },
+        { SDL_CONTROLLER_BUTTON_MISC1, "Share / Capture" },
+        { SDL_CONTROLLER_BUTTON_PADDLE1, "Back Paddle 1" },
+        { SDL_CONTROLLER_BUTTON_PADDLE2, "Back Paddle 2" },
+        { SDL_CONTROLLER_BUTTON_PADDLE3, "Back Paddle 3" },
+        { SDL_CONTROLLER_BUTTON_PADDLE4, "Back Paddle 4" },
+        { SDL_CONTROLLER_BUTTON_TOUCHPAD, "Click the Touchpad" },
+    };
+    return kButtons;
+}
 
 void PhotoMode::Toggle() {
     sToggle = !sToggle;
@@ -805,11 +950,18 @@ void PhotoMode::Window::Draw() {
     if (!io.WantTextInput && gPlayState != nullptr && ImGui::IsKeyPressed(ImGuiKey_F10, false)) {
         ToggleRecording();
     }
-    // While the world moves, controllers belong to the game, the keyboard and mouse to the camera.
+    // While the world moves, controllers belong to the game except for the right stick, the keyboard and mouse to the
+    // camera.
     Fast::Fast3dWindow::KeepKeysFromGame(sOpen && sLive);
+    const bool live = sOpen && sLive;
+    std::unordered_set<int32_t> kept;
+    if (live) {
+        kept = { SDL_CONTROLLER_BUTTON_RIGHTSTICK, FollowButton() };
+    }
+    Ship::Context::GetRawInstance()->GetControlDeck()->KeepFromGame(live, kept);
     if (!sOpen) {
         SetDepthOfField();
-        FlyWithController(0.0f, false);
+        UseControllers(0.0f, menu);
         if (!menu) {
             DrawSigns();
         }
@@ -850,6 +1002,9 @@ void PhotoMode::Window::Draw() {
             }
             if (ImGui::IsKeyPressed(ImGuiKey_R, false)) {
                 PhotoMode::ToggleSpin();
+            }
+            if (ImGui::IsKeyPressed(ImGuiKey_L, false) && sLive) {
+                ToggleFollow();
             }
             if (ImGui::IsKeyPressed(ImGuiKey_H, false)) {
                 sShowHelp = !sShowHelp;
@@ -894,7 +1049,7 @@ void PhotoMode::Window::Draw() {
             DragBy(x, y, std::max(ImGui::GetMainViewport()->Size.y, 1.0f));
         }
     }
-    FlyWithController(io.DeltaTime, !menu && !sLive);
+    UseControllers(io.DeltaTime, menu);
     Turn(io.DeltaTime);
     if (sChangingLens) {
         ChangeLens(io.MouseWheel);
@@ -949,6 +1104,7 @@ extern "C" s32 PhotoMode_Update(PlayState* play) {
         // Not halfway through a door or the like.
         if (!sLive || MayOpen(play)) {
             sLive = !sLive;
+            sYawSpeed = sPitchSpeed = {};
             sLiveShown = ImGui::GetTime();
         } else {
             Audio_PlaySfx(NA_SE_SY_ERROR);
@@ -989,7 +1145,7 @@ extern "C" void PhotoMode_AfterUpdate(PlayState* play) {
     sLetterboxTarget = ShrinkWindow_Letterbox_GetSizeTarget();
     ShrinkWindow_Letterbox_SetSizeTarget(0);
     ShrinkWindow_Letterbox_SetSize(0);
-    if (sSpinning && !sFlying && GET_PLAYER(play) != nullptr) {
+    if ((sSpinning || sFollowing) && !sFlying && GET_PLAYER(play) != nullptr) {
         // Around Link wherever he goes.
         const Actor& link = GET_PLAYER(play)->actor;
         const Vec went = ToVec(link.world.pos) - ToVec(link.prevPos);
@@ -998,6 +1154,7 @@ extern "C" void PhotoMode_AfterUpdate(PlayState* play) {
         sTo.pivot = sTo.pivot + went;
     }
     Spin();
+    TurnWithStick();
     PlaceCamera(play);
 }
 

@@ -1,6 +1,12 @@
 #ifndef MENUTYPES_H
 #define MENUTYPES_H
 
+// Settings > Accessibility > Menu Text Size, in percent.
+#define CVAR_MENU_TEXT_SCALE "gSettings.Menu.TextScale"
+#define MENU_TEXT_SCALE_DEFAULT 140
+#define MENU_TEXT_SCALE_MIN 80
+#define MENU_TEXT_SCALE_MAX 200
+
 #include "UIWidgets.hpp"
 
 #include <fast/Fast3dWindow.h>

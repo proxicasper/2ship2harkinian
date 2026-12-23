@@ -902,7 +902,7 @@ Gfx* Gfx_DrawTexRectIA8(Gfx* gfx, TexturePtr texture, s16 textureWidth, s16 text
 
     // #region 2S2H [Cosmetic] Hud Editor
     if (HudEditor_ShouldOverrideDraw()) {
-        if (CVarGetInteger(hudEditorElements[hudEditorActiveElement].modeCvar, HUD_EDITOR_ELEMENT_MODE_VANILLA) ==
+        if (HudEditor_GetActiveElementMode() ==
             HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
             hudEditorActiveElement = HUD_EDITOR_ELEMENT_NONE;
             return gfx;
@@ -946,7 +946,7 @@ Gfx* Gfx_DrawTexRectIA16_DropShadow(Gfx* gfx, TexturePtr texture, s16 textureWid
 
     // #region 2S2H [Cosmetic] Hud Editor
     if (HudEditor_ShouldOverrideDraw()) {
-        if (CVarGetInteger(hudEditorElements[hudEditorActiveElement].modeCvar, HUD_EDITOR_ELEMENT_MODE_VANILLA) ==
+        if (HudEditor_GetActiveElementMode() ==
             HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
             hudEditorActiveElement = HUD_EDITOR_ELEMENT_NONE;
             return gfx;
@@ -1009,7 +1009,7 @@ Gfx* Gfx_DrawTexRectIA8_DropShadow(Gfx* gfx, TexturePtr texture, s16 textureWidt
 
     // #region 2S2H [Cosmetic] Hud Editor
     if (HudEditor_ShouldOverrideDraw()) {
-        if (CVarGetInteger(hudEditorElements[hudEditorActiveElement].modeCvar, HUD_EDITOR_ELEMENT_MODE_VANILLA) ==
+        if (HudEditor_GetActiveElementMode() ==
             HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
             hudEditorActiveElement = HUD_EDITOR_ELEMENT_NONE;
             return gfx;
@@ -1060,7 +1060,7 @@ Gfx* Gfx_DrawRect_DropShadow(Gfx* gfx, s16 rectLeft, s16 rectTop, s16 rectWidth,
 
     // #region 2S2H [Cosmetic] Hud Editor
     if (HudEditor_ShouldOverrideDraw()) {
-        if (CVarGetInteger(hudEditorElements[hudEditorActiveElement].modeCvar, HUD_EDITOR_ELEMENT_MODE_VANILLA) ==
+        if (HudEditor_GetActiveElementMode() ==
             HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
             hudEditorActiveElement = HUD_EDITOR_ELEMENT_NONE;
             return gfx;
@@ -1125,7 +1125,7 @@ Gfx* Gfx_DrawTexRectIA8_DropShadowOffset(Gfx* gfx, TexturePtr texture, s16 textu
 
     // #region 2S2H [Cosmetic] Hud Editor
     if (HudEditor_ShouldOverrideDraw()) {
-        if (CVarGetInteger(hudEditorElements[hudEditorActiveElement].modeCvar, HUD_EDITOR_ELEMENT_MODE_VANILLA) ==
+        if (HudEditor_GetActiveElementMode() ==
             HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
             hudEditorActiveElement = HUD_EDITOR_ELEMENT_NONE;
             return gfx;
@@ -1174,7 +1174,7 @@ Gfx* Gfx_DrawTexRectI8(Gfx* gfx, TexturePtr texture, s16 textureWidth, s16 textu
 
     // #region 2S2H [Cosmetic] Hud Editor
     if (HudEditor_ShouldOverrideDraw()) {
-        if (CVarGetInteger(hudEditorElements[hudEditorActiveElement].modeCvar, HUD_EDITOR_ELEMENT_MODE_VANILLA) ==
+        if (HudEditor_GetActiveElementMode() ==
             HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
             hudEditorActiveElement = HUD_EDITOR_ELEMENT_NONE;
             return gfx;
@@ -1225,7 +1225,7 @@ Gfx* Gfx_DrawTexRect4b(Gfx* gfx, TexturePtr texture, s32 fmt, s16 textureWidth, 
 
     // #region 2S2H [Cosmetic] Hud Editor
     if (HudEditor_ShouldOverrideDraw()) {
-        if (CVarGetInteger(hudEditorElements[hudEditorActiveElement].modeCvar, HUD_EDITOR_ELEMENT_MODE_VANILLA) ==
+        if (HudEditor_GetActiveElementMode() ==
             HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
             hudEditorActiveElement = HUD_EDITOR_ELEMENT_NONE;
             return gfx;
@@ -5684,8 +5684,7 @@ void Magic_DrawMeter(PlayState* play) {
             // #region 2S2H [Cosmetic] Hud Editor
             HudEditor_SetActiveElement(HUD_EDITOR_ELEMENT_MAGIC_METER);
             if (HudEditor_ShouldOverrideDraw()) {
-                if (CVarGetInteger(hudEditorElements[hudEditorActiveElement].modeCvar,
-                                   HUD_EDITOR_ELEMENT_MODE_VANILLA) == HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
+                if (HudEditor_GetActiveElementMode() == HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
                     hudEditorActiveElement = HUD_EDITOR_ELEMENT_NONE;
                 } else {
                     // All of this information was derived from the original call to gSPTextureRectangle below
@@ -5725,8 +5724,7 @@ void Magic_DrawMeter(PlayState* play) {
             // #region 2S2H [Cosmetic] Hud Editor
             HudEditor_SetActiveElement(HUD_EDITOR_ELEMENT_MAGIC_METER);
             if (HudEditor_ShouldOverrideDraw()) {
-                if (CVarGetInteger(hudEditorElements[hudEditorActiveElement].modeCvar,
-                                   HUD_EDITOR_ELEMENT_MODE_VANILLA) == HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
+                if (HudEditor_GetActiveElementMode() == HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
                     hudEditorActiveElement = HUD_EDITOR_ELEMENT_NONE;
                 } else {
                     // All of this information was derived from the original call to gSPTextureRectangle below
@@ -5770,8 +5768,7 @@ void Magic_DrawMeter(PlayState* play) {
             // #region 2S2H [Cosmetic] Hud Editor
             HudEditor_SetActiveElement(HUD_EDITOR_ELEMENT_MAGIC_METER);
             if (HudEditor_ShouldOverrideDraw()) {
-                if (CVarGetInteger(hudEditorElements[hudEditorActiveElement].modeCvar,
-                                   HUD_EDITOR_ELEMENT_MODE_VANILLA) == HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
+                if (HudEditor_GetActiveElementMode() == HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
                     hudEditorActiveElement = HUD_EDITOR_ELEMENT_NONE;
                 } else {
                     // All of this information was derived from the original call to gSPTextureRectangle below
@@ -5825,7 +5822,7 @@ void Interface_SetPerspectiveView(PlayState* play, s32 topY, s32 bottomY, s32 le
     // #region 2S2H [Cosmetic] Hud Editor
     HudEditor_SetActiveElement(HUD_EDITOR_ELEMENT_A);
     if (HudEditor_ShouldOverrideDraw()) {
-        if (CVarGetInteger(hudEditorElements[hudEditorActiveElement].modeCvar, HUD_EDITOR_ELEMENT_MODE_VANILLA) ==
+        if (HudEditor_GetActiveElementMode() ==
             HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
             interfaceCtx->viewport.leftX = 0;
             interfaceCtx->viewport.rightX = 0;
@@ -5992,8 +5989,7 @@ void Interface_DrawItemButtons(PlayState* play) {
             // #region 2S2H [Cosmetic] Hud Editor
             HudEditor_SetActiveElement(HUD_EDITOR_ELEMENT_START);
             if (HudEditor_ShouldOverrideDraw()) {
-                if (CVarGetInteger(hudEditorElements[hudEditorActiveElement].modeCvar,
-                                   HUD_EDITOR_ELEMENT_MODE_VANILLA) == HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
+                if (HudEditor_GetActiveElementMode() == HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
                     hudEditorActiveElement = HUD_EDITOR_ELEMENT_NONE;
                 } else {
                     // All of this information was derived from the original call to gSPTextureRectangle below
@@ -6051,8 +6047,7 @@ void Interface_DrawItemButtons(PlayState* play) {
             // #region 2S2H [Cosmetic] Hud Editor
             HudEditor_SetActiveElement(HUD_EDITOR_ELEMENT_C_UP);
             if (HudEditor_ShouldOverrideDraw()) {
-                if (CVarGetInteger(hudEditorElements[hudEditorActiveElement].modeCvar,
-                                   HUD_EDITOR_ELEMENT_MODE_VANILLA) == HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
+                if (HudEditor_GetActiveElementMode() == HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
                     hudEditorActiveElement = HUD_EDITOR_ELEMENT_NONE;
                 } else {
                     // All of this information was derived from the original call to gSPTextureRectangle below
@@ -6140,7 +6135,7 @@ void Interface_Dpad_DrawItemIconTexture(PlayState* play, TexturePtr texture, s16
 
     HudEditor_SetActiveElement(HUD_EDITOR_ELEMENT_D_PAD);
     if (HudEditor_ShouldOverrideDraw()) {
-        if (CVarGetInteger(hudEditorElements[hudEditorActiveElement].modeCvar, HUD_EDITOR_ELEMENT_MODE_VANILLA) ==
+        if (HudEditor_GetActiveElementMode() ==
             HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
             hudEditorActiveElement = HUD_EDITOR_ELEMENT_NONE;
         } else {
@@ -6266,7 +6261,7 @@ void Interface_DrawItemIconTexture(PlayState* play, TexturePtr texture, s16 butt
     // #region 2S2H [Cosmetic] Hud Editor
     HudEditor_SetActiveElement(button);
     if (HudEditor_ShouldOverrideDraw()) {
-        if (CVarGetInteger(hudEditorElements[hudEditorActiveElement].modeCvar, HUD_EDITOR_ELEMENT_MODE_VANILLA) ==
+        if (HudEditor_GetActiveElementMode() ==
             HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
             hudEditorActiveElement = HUD_EDITOR_ELEMENT_NONE;
         } else {
@@ -6425,7 +6420,8 @@ void Interface_DrawBButtonIcons(PlayState* play) {
                 }
             }
         }
-    } else if (interfaceCtx->bButtonInterfaceDoActionActive) {
+    } else if (interfaceCtx->bButtonInterfaceDoActionActive &&
+               !ArtistHubHud_DrawsPausePrompts(play)) { // 2S2H [Artist Hub] it's in the HUD's row of prompts
         gDPPipeSync(OVERLAY_DISP++);
         gDPSetCombineLERP(OVERLAY_DISP++, PRIMITIVE, ENVIRONMENT, TEXEL0, ENVIRONMENT, TEXEL0, 0, PRIMITIVE, 0,
                           PRIMITIVE, ENVIRONMENT, TEXEL0, ENVIRONMENT, TEXEL0, 0, PRIMITIVE, 0);
@@ -6444,7 +6440,7 @@ void Interface_DrawBButtonIcons(PlayState* play) {
         // #region 2S2H [Cosmetic] Hud Editor
         HudEditor_SetActiveElement(HUD_EDITOR_ELEMENT_B);
         if (HudEditor_ShouldOverrideDraw()) {
-            if (CVarGetInteger(hudEditorElements[hudEditorActiveElement].modeCvar, HUD_EDITOR_ELEMENT_MODE_VANILLA) ==
+            if (HudEditor_GetActiveElementMode() ==
                 HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
                 hudEditorActiveElement = HUD_EDITOR_ELEMENT_NONE;
             } else {
@@ -6491,7 +6487,7 @@ void Interface_DrawBButtonIcons(PlayState* play) {
         // #region 2S2H [Cosmetic] Hud Editor
         HudEditor_SetActiveElement(HUD_EDITOR_ELEMENT_B);
         if (HudEditor_ShouldOverrideDraw()) {
-            if (CVarGetInteger(hudEditorElements[hudEditorActiveElement].modeCvar, HUD_EDITOR_ELEMENT_MODE_VANILLA) ==
+            if (HudEditor_GetActiveElementMode() ==
                 HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
                 hudEditorActiveElement = HUD_EDITOR_ELEMENT_NONE;
             } else {
@@ -8839,8 +8835,7 @@ void Interface_DrawMinigameIcons(PlayState* play) {
             // #region 2S2H [Cosmetic] Hud Editor
             HudEditor_SetActiveElement(HUD_EDITOR_ELEMENT_MINIGAME_COUNTER);
             if (HudEditor_ShouldOverrideDraw()) {
-                if (CVarGetInteger(hudEditorElements[hudEditorActiveElement].modeCvar,
-                                   HUD_EDITOR_ELEMENT_MODE_VANILLA) == HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
+                if (HudEditor_GetActiveElementMode() == HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
                     hudEditorActiveElement = HUD_EDITOR_ELEMENT_NONE;
                 } else {
                     s16 newRectX = rectX;
@@ -9092,8 +9087,7 @@ void Interface_Draw(PlayState* play) {
                     // #region 2S2H [Cosmetic] Hud Editor
                     HudEditor_SetActiveElement(HUD_EDITOR_ELEMENT_KEY_COUNTER);
                     if (HudEditor_ShouldOverrideDraw()) {
-                        if (CVarGetInteger(hudEditorElements[hudEditorActiveElement].modeCvar,
-                                           HUD_EDITOR_ELEMENT_MODE_VANILLA) == HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
+                        if (HudEditor_GetActiveElementMode() == HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
                             hudEditorActiveElement = HUD_EDITOR_ELEMENT_NONE;
                         } else {
                             // All of this information was derived from the original call to gSPTextureRectangle below
@@ -9137,8 +9131,7 @@ void Interface_Draw(PlayState* play) {
                 // #region 2S2H [Cosmetic] Hud Editor
                 HudEditor_SetActiveElement(HUD_EDITOR_ELEMENT_SKULLTULA_COUNTER);
                 if (HudEditor_ShouldOverrideDraw()) {
-                    if (CVarGetInteger(hudEditorElements[hudEditorActiveElement].modeCvar,
-                                       HUD_EDITOR_ELEMENT_MODE_VANILLA) == HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
+                    if (HudEditor_GetActiveElementMode() == HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
                         hudEditorActiveElement = HUD_EDITOR_ELEMENT_NONE;
                     } else {
                         // All of this information was derived from the original call to gSPTextureRectangle below
@@ -9191,8 +9184,7 @@ void Interface_Draw(PlayState* play) {
                     // #region 2S2H [Cosmetic] Hud Editor
                     HudEditor_SetActiveElement(HUD_EDITOR_ELEMENT_SKULLTULA_COUNTER);
                     if (HudEditor_ShouldOverrideDraw()) {
-                        if (CVarGetInteger(hudEditorElements[hudEditorActiveElement].modeCvar,
-                                           HUD_EDITOR_ELEMENT_MODE_VANILLA) == HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
+                        if (HudEditor_GetActiveElementMode() == HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
                             hudEditorActiveElement = HUD_EDITOR_ELEMENT_NONE;
                         } else {
                             // All of this information was derived from the original call to gSPTextureRectangle below
@@ -9233,8 +9225,7 @@ void Interface_Draw(PlayState* play) {
                 // #region 2S2H [Cosmetic] Hud Editor
                 HudEditor_SetActiveElement(HUD_EDITOR_ELEMENT_SKULLTULA_COUNTER);
                 if (HudEditor_ShouldOverrideDraw()) {
-                    if (CVarGetInteger(hudEditorElements[hudEditorActiveElement].modeCvar,
-                                       HUD_EDITOR_ELEMENT_MODE_VANILLA) == HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
+                    if (HudEditor_GetActiveElementMode() == HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
                         hudEditorActiveElement = HUD_EDITOR_ELEMENT_NONE;
                     } else {
                         // All of this information was derived from the original call to gSPTextureRectangle below
@@ -9316,8 +9307,7 @@ void Interface_Draw(PlayState* play) {
                 // #region 2S2H [Cosmetic] Hud Editor
                 HudEditor_SetActiveElement(HUD_EDITOR_ELEMENT_RUPEE_COUNTER);
                 if (HudEditor_ShouldOverrideDraw()) {
-                    if (CVarGetInteger(hudEditorElements[hudEditorActiveElement].modeCvar,
-                                       HUD_EDITOR_ELEMENT_MODE_VANILLA) == HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
+                    if (HudEditor_GetActiveElementMode() == HUD_EDITOR_ELEMENT_MODE_HIDDEN) {
                         hudEditorActiveElement = HUD_EDITOR_ELEMENT_NONE;
                     } else {
                         // All of this information was derived from the original call to gSPTextureRectangle below

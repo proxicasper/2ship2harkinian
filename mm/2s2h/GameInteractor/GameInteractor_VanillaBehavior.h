@@ -2431,6 +2431,15 @@ typedef enum {
 
     // #### `result`
     // ```c
+    // false
+    // ```
+    // #### `args`
+    // - `*Player`
+    // True when something else started an action for Link: the game then tries none of its own this frame.
+    VB_START_OWN_PLAYER_ACTION,
+
+    // #### `result`
+    // ```c
     // gSaveContext.save.saveInfo.inventory.items[SLOT_OCARINA] == ITEM_NONE
     // ```
     // #### `args`

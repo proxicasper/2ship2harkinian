@@ -28,6 +28,12 @@ void QuickItems_Update(PlayState* play);
 s32 QuickItems_IsOpen(void);
 /// The open row, or NULL.
 const QuickItemsView* QuickItems_View(void);
+/// The item carousel (Modern Controls): puts the next (1) or previous (-1) item on the item button, without opening.
+void QuickItems_Step(PlayState* play, s32 step);
+/// Moves the open row one item that way (1 or -1), as the stick does.
+void QuickItems_Browse(s32 step);
+/// Where the item on the carousel's button is among the items (-1 when it's none of them), and how many there are.
+void QuickItems_Position(s32* index, s32* count);
 
 #ifdef __cplusplus
 }

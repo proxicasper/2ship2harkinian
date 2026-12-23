@@ -1,0 +1,427 @@
+#include "SaveSlots.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cstring>
+#include <ctime>
+#include <fstream>
+#include <nlohmann/json.hpp>
+#include <libultraship/libultraship.h>
+#include <fast/Picture.h>
+#include "2s2h/BenPort.h"
+#include "2s2h/ShipUtils.h"
+#include "2s2h/ShipInit.hpp"
+#include "2s2h/GameInteractor/GameInteractor.h"
+#include "2s2h/Enhancements/Saving/SavingEnhancements.h"
+#include "PhotoAlbum.h"
+#include <memory>
+
+extern "C" {
+#include "macros.h"
+#include "variables.h"
+#include "functions.h"
+extern s32 gFlashOwlSaveStartPages[];
+extern s32 gFlashOwlSaveNumPages[];
+}
+
+namespace fs = std::filesystem;
+
+namespace {
+
+// ---- What's easy to change ------------------------------------------------------------------------------------
+
+constexpr size_t kKeptSaves = 5;          // per playthrough; older ones go to the trash
+constexpr uint32_t kPictureWidth = 320;   // pixels; the height follows the screen's shape
+constexpr const char* kFolderName = "Artist Hub Saves";
+constexpr const char* kTrashName = "Trash";
+constexpr const char* kStateFile = "save.bin";
+constexpr const char* kInfoFile = "info.json";
+constexpr const char* kPictureFile = "picture.png";
+
+// ---- Where things are -----------------------------------------------------------------------------------------
+
+fs::path SavesRoot() {
+    return fs::path(Ship::Context::GetPathRelativeToAppDirectory("saves")) / kFolderName;
+}
+
+fs::path PlaythroughFolder() {
+    return SavesRoot() / ("File " + std::to_string(gSaveContext.fileNum + 1));
+}
+
+// A name that sorts in the order the saves were made: 2026-12-22 18-04-31.
+std::string Stamp(const std::tm& when) {
+    char text[32];
+    std::strftime(text, sizeof(text), "%Y-%m-%d %H-%M-%S", &when);
+    return text;
+}
+
+// A new folder for a save made now; a second save in the same second gets " 2" added, which still sorts after it.
+fs::path NewSaveFolder(const std::tm& when) {
+    const fs::path first = PlaythroughFolder() / Stamp(when);
+    fs::path folder = first;
+    for (int n = 2; fs::exists(folder); n++) {
+        folder = first.string() + " " + std::to_string(n);
+    }
+    return folder;
+}
+
+std::string Readable(const std::tm& when) {
+    char text[32];
+    std::strftime(text, sizeof(text), "%Y-%m-%d  %H:%M", &when);
+    return text;
+}
+
+std::tm Now() {
+    const std::time_t now = std::time(nullptr);
+    std::tm local = {};
+#ifdef _WIN32
+    localtime_s(&local, &now);
+#else
+    localtime_r(&now, &local);
+#endif
+    return local;
+}
+
+// ---- The game's state ----------------------------------------------------------------------------------------
+
+// Everything a save holds: the game's own save, this cycle's scene flags and event flags (which live beside it),
+// and exactly where Link stood.
+struct StateHeader {
+    char magic[4] = { 'A', 'H', 'S', 'V' };
+    uint32_t version = 1;
+    uint32_t saveSize = sizeof(gSaveContext.save);
+    uint32_t cycleFlagsSize = sizeof(gSaveContext.cycleSceneFlags);
+    uint32_t eventInfSize = sizeof(gSaveContext.eventInf);
+    int32_t entrance = 0;
+    int32_t room = 0;
+    Vec3f pos = {};
+    int16_t yaw = 0;
+};
+
+bool SameShape(const StateHeader& a, const StateHeader& b) {
+    return std::memcmp(a.magic, b.magic, 4) == 0 && a.version == b.version && a.saveSize == b.saveSize &&
+           a.cycleFlagsSize == b.cycleFlagsSize && a.eventInfSize == b.eventInfSize;
+}
+
+bool WriteState(const fs::path& file) {
+    const Player* player = GET_PLAYER(gPlayState);
+    StateHeader header;
+    header.entrance = gSaveContext.save.entrance;
+    header.room = gPlayState->roomCtx.curRoom.num;
+    header.pos = player->actor.world.pos;
+    header.yaw = player->actor.shape.rot.y;
+    std::ofstream out(file, std::ios::binary);
+    out.write(reinterpret_cast<const char*>(&header), sizeof(header));
+    out.write(reinterpret_cast<const char*>(&gSaveContext.save), sizeof(gSaveContext.save));
+    out.write(reinterpret_cast<const char*>(&gSaveContext.cycleSceneFlags), sizeof(gSaveContext.cycleSceneFlags));
+    out.write(reinterpret_cast<const char*>(&gSaveContext.eventInf), sizeof(gSaveContext.eventInf));
+    return out.good();
+}
+
+struct State {
+    StateHeader header;
+    decltype(gSaveContext.save) save;
+    decltype(gSaveContext.cycleSceneFlags) cycleFlags;
+    decltype(gSaveContext.eventInf) eventInf;
+};
+
+// False when the file is missing, cut short, or from a build whose save looks different.
+bool ReadState(const fs::path& file, State& state) {
+    std::ifstream in(file, std::ios::binary);
+    in.read(reinterpret_cast<char*>(&state.header), sizeof(state.header));
+    if (!in.good() || !SameShape(state.header, StateHeader())) {
+        return false;
+    }
+    in.read(reinterpret_cast<char*>(&state.save), sizeof(state.save));
+    in.read(reinterpret_cast<char*>(&state.cycleFlags), sizeof(state.cycleFlags));
+    in.read(reinterpret_cast<char*>(&state.eventInf), sizeof(state.eventInf));
+    return in.good();
+}
+
+// The game's own save, as its autosave makes it (AutoSave.cpp): an owl save of where Link is.
+void UpdateGameSave() {
+    const bool wasOwlSave = gSaveContext.save.isOwlSave;
+    gSaveContext.save.isOwlSave = true;
+    SavingEnhancements_PersistSaveEntranceInfo();
+    SavingEnhancements_AdvancePlaytime();
+    gSaveContext.save.saveInfo.playerData.savedSceneId = gPlayState->sceneId;
+    func_8014546C(&gPlayState->sramCtx);
+    Sram_SetFlashPagesOwlSave(&gPlayState->sramCtx,
+                              gFlashOwlSaveStartPages[gSaveContext.fileNum * FLASH_SAVE_MAIN_MULTIPLIER],
+                              gFlashOwlSaveNumPages[gSaveContext.fileNum * FLASH_SAVE_MAIN_MULTIPLIER]);
+    Sram_StartWriteToFlashOwlSave(&gPlayState->sramCtx);
+    gSaveContext.save.isOwlSave = wasOwlSave;
+    SavingEnhancements_ClearSaveEntranceInfo();
+}
+
+// Puts everything back and takes Link to where he stood, the way Warp Points do (WarpPoint.cpp).
+void ApplyState(const State& state) {
+    gSaveContext.save = state.save;
+    std::memcpy(&gSaveContext.cycleSceneFlags, &state.cycleFlags, sizeof(state.cycleFlags));
+    std::memcpy(&gSaveContext.eventInf, &state.eventInf, sizeof(state.eventInf));
+    const StateHeader& at = state.header;
+    gPlayState->nextEntrance = at.entrance;
+    gPlayState->transitionTrigger = TRANS_TRIGGER_START;
+    gPlayState->transitionType = TRANS_TYPE_FADE_BLACK;
+    RespawnData& respawn = gSaveContext.respawn[RESPAWN_MODE_DOWN];
+    respawn.entrance = at.entrance;
+    respawn.roomIndex = at.room;
+    respawn.pos = at.pos;
+    respawn.yaw = at.yaw;
+    respawn.playerParams = PLAYER_PARAMS(0xFF, PLAYER_START_MODE_D);
+    gSaveContext.nextTransitionType = TRANS_TYPE_FADE_BLACK_FAST;
+    gSaveContext.respawnFlag = -8;
+}
+
+// ---- The picture ---------------------------------------------------------------------------------------------
+
+// The world as it was when the pause screen was opened, already made small.
+struct Picture {
+    std::vector<uint8_t> rgba;
+    uint32_t w = 0, h = 0;
+};
+Picture sLastPicture;
+
+Picture Shrink(const std::vector<uint8_t>& rgba, uint32_t w, uint32_t h) {
+    Picture out;
+    if (rgba.empty() || w == 0 || h == 0) {
+        return out;
+    }
+    out.w = std::min(kPictureWidth, w);
+    out.h = std::max<uint32_t>(1, h * out.w / w);
+    out.rgba.resize((size_t)out.w * out.h * 4);
+    for (uint32_t y = 0; y < out.h; y++) {
+        for (uint32_t x = 0; x < out.w; x++) {
+            // The average of the screen pixels this one covers.
+            const uint32_t x0 = x * w / out.w, x1 = std::max(x0 + 1, (x + 1) * w / out.w);
+            const uint32_t y0 = y * h / out.h, y1 = std::max(y0 + 1, (y + 1) * h / out.h);
+            uint32_t sum[4] = {};
+            for (uint32_t sy = y0; sy < y1; sy++) {
+                for (uint32_t sx = x0; sx < x1; sx++) {
+                    for (int c = 0; c < 4; c++) {
+                        sum[c] += rgba[((size_t)sy * w + sx) * 4 + c];
+                    }
+                }
+            }
+            const uint32_t n = (x1 - x0) * (y1 - y0);
+            for (int c = 0; c < 4; c++) {
+                out.rgba[((size_t)y * out.w + x) * 4 + c] = (uint8_t)(sum[c] / n);
+            }
+        }
+    }
+    return out;
+}
+
+// Asked for on the update the pause screen starts opening, while the world still shows for a few frames before
+// the pause screen covers it. The renderer answers a frame later (Fast::PictureRequest).
+enum class Asking { No, Asked, Waiting };
+Asking sAsking = Asking::No;
+bool sWasPaused = false;
+
+void TakePictureAsPauseOpens() {
+    const bool paused = IS_PAUSED(&gPlayState->pauseCtx);
+    const bool opening = paused && !sWasPaused;
+    sWasPaused = paused;
+    Fast::PictureRequest& picture = Fast::GetPictureRequest();
+    if (sAsking == Asking::No && opening && picture.width == 0) {
+        const auto window = Ship::Context::GetRawInstance()->GetWindow();
+        picture.width = window->GetWidth();
+        picture.height = window->GetHeight();
+        picture.ready = false;
+        picture.done = [](std::vector<uint8_t>&& rgba, uint32_t w, uint32_t h) {
+            sLastPicture = Shrink(rgba, w, h);
+        };
+        sAsking = Asking::Asked;
+    } else if (sAsking == Asking::Asked) {
+        picture.ready = true;
+        sAsking = Asking::Waiting;
+    } else if (sAsking == Asking::Waiting && picture.width == 0) {
+        sAsking = Asking::No;
+    }
+}
+
+// ---- The list of saves ---------------------------------------------------------------------------------------
+
+std::vector<fs::path> SaveFoldersOldestFirst() {
+    std::vector<fs::path> folders;
+    std::error_code ec;
+    for (const auto& entry : fs::directory_iterator(PlaythroughFolder(), ec)) {
+        if (entry.is_directory() && fs::exists(entry.path() / kStateFile)) {
+            folders.push_back(entry.path());
+        }
+    }
+    std::sort(folders.begin(), folders.end()); // the names are dates and times
+    return folders;
+}
+
+// Moves all but the newest kKeptSaves to the trash, named so the playthrough can still be told.
+void MoveOldSavesToTrash() {
+    std::vector<fs::path> folders = SaveFoldersOldestFirst();
+    std::error_code ec;
+    fs::create_directories(SaveSlots::TrashFolder(), ec);
+    for (size_t i = 0; i + kKeptSaves < folders.size(); i++) {
+        const fs::path to = SaveSlots::TrashFolder() / (PlaythroughFolder().filename().string() + " - " +
+                                                       folders[i].filename().string());
+        fs::rename(folders[i], to, ec);
+    }
+}
+
+void WriteInfo(const fs::path& file, const std::tm& when) {
+    nlohmann::json info;
+    info["location"] = Ship_GetSceneName(gPlayState->sceneId);
+    info["savedAt"] = Readable(when);
+    info["day"] = gSaveContext.save.day;
+    info["minutes"] = (int)(TIME_TO_MINUTES_F(gSaveContext.save.time));
+    std::ofstream(file) << info.dump(2);
+}
+
+SaveSlots::Slot ReadSlot(const fs::path& folder) {
+    SaveSlots::Slot slot;
+    slot.folder = folder;
+    try {
+        const nlohmann::json info = nlohmann::json::parse(std::ifstream(folder / kInfoFile));
+        slot.location = info.value("location", "");
+        slot.savedAt = info.value("savedAt", "");
+        slot.day = info.value("day", 0);
+        slot.minutes = info.value("minutes", 0);
+    } catch (...) {
+        slot.savedAt = folder.filename().string(); // the info file is missing or broken: the folder's date will do
+    }
+    if (fs::exists(folder / kPictureFile)) {
+        slot.picture = folder / kPictureFile;
+    }
+    return slot;
+}
+
+// ---- Loading once the pause screen has closed ------------------------------------------------------------------
+
+std::unique_ptr<State> sPendingLoad;
+
+void LoadWhenPlaying() {
+    if (sPendingLoad != nullptr && !IS_PAUSED(&gPlayState->pauseCtx) && gSaveContext.gameMode == GAMEMODE_NORMAL &&
+        gPlayState->transitionTrigger == TRANS_TRIGGER_OFF) {
+        ApplyState(*sPendingLoad);
+        sPendingLoad.reset();
+    }
+}
+
+void Register() {
+    GameInteractor::Instance->RegisterGameHook<GameInteractor::OnGameStateUpdate>([]() {
+        if (gPlayState != nullptr) {
+            TakePictureAsPauseOpens();
+            LoadWhenPlaying();
+        }
+    });
+}
+
+RegisterShipInitFunc sInit(Register);
+
+} // namespace
+
+// ---- The outside ---------------------------------------------------------------------------------------------
+
+fs::path SaveSlots::TrashFolder() {
+    return SavesRoot() / kTrashName;
+}
+
+std::vector<SaveSlots::Slot> SaveSlots::List() {
+    std::vector<Slot> slots;
+    const std::vector<fs::path> folders = SaveFoldersOldestFirst();
+    for (auto it = folders.rbegin(); it != folders.rend(); ++it) {
+        slots.push_back(ReadSlot(*it));
+    }
+    return slots;
+}
+
+namespace {
+
+bool InGame() {
+    return gPlayState != nullptr && GET_PLAYER(gPlayState) != nullptr;
+}
+
+// Why the game won't save, in the order it checks (SavingEnhancements_CanSave), for the player to read.
+struct Refusal {
+    bool (*applies)();
+    const char* words;
+};
+const Refusal kRefusals[] = {
+    { [] { return !InGame(); }, "Can't save here" },
+    { [] { return !gSaveContext.flashSaveAvailable || gSaveContext.fileNum == 255; }, "No save file is open" },
+    { [] { return Play_InCsMode(gPlayState) || Player_InBlockingCsMode(gPlayState, GET_PLAYER(gPlayState)); },
+      "Can't save during a cutscene" },
+    { [] { return gPlayState->msgCtx.msgMode != 0; }, "Can't save while talking" },
+    { [] {
+         return gPlayState->sceneId == SCENE_SPOT00 || gPlayState->sceneId == SCENE_LOST_WOODS ||
+                gPlayState->sceneId == SCENE_OPENINGDAN;
+     },
+      "Can't save before Clock Town" },
+    { [] {
+         return CHECK_WEEKEVENTREG(WEEKEVENTREG_08_01) || CHECK_WEEKEVENTREG(WEEKEVENTREG_PLAYING_SWORDSMAN_MINIGAME) ||
+                CHECK_WEEKEVENTREG(WEEKEVENTREG_90_20) || CHECK_WEEKEVENTREG(WEEKEVENTREG_KICKOUT_WAIT) ||
+                CHECK_EVENTINF(EVENTINF_34) || CHECK_EVENTINF(EVENTINF_41);
+     },
+      "Can't save during a minigame" },
+};
+
+} // namespace
+
+const char* SaveSlots::WhyNot() {
+    for (const Refusal& refusal : kRefusals) {
+        if (refusal.applies()) {
+            return refusal.words;
+        }
+    }
+    return SavingEnhancements_CanSave() ? nullptr : "Can't save here"; // a reason this list doesn't know yet
+}
+
+bool SaveSlots::CanSave() {
+    return WhyNot() == nullptr;
+}
+
+bool SaveSlots::Save() {
+    if (!CanSave()) {
+        return false;
+    }
+    const std::tm when = Now();
+    const fs::path folder = NewSaveFolder(when);
+    std::error_code ec;
+    fs::create_directories(folder, ec);
+    Play_SaveCycleSceneFlags(gPlayState); // this scene's flags, into the cycle's
+    if (!WriteState(folder / kStateFile)) {
+        fs::remove_all(folder, ec);
+        return false;
+    }
+    WriteInfo(folder / kInfoFile, when);
+    if (!sLastPicture.rgba.empty()) {
+        const std::vector<uint8_t> png = PhotoAlbum::Png(sLastPicture.rgba, sLastPicture.w, sLastPicture.h);
+        std::ofstream(folder / kPictureFile, std::ios::binary).write(reinterpret_cast<const char*>(png.data()),
+                                                                     png.size());
+    }
+    UpdateGameSave();
+    MoveOldSavesToTrash();
+    return true;
+}
+
+void SaveSlots::Load(const Slot& slot) {
+    auto state = std::make_unique<State>();
+    if (!ReadState(slot.folder / kStateFile, *state)) {
+        Audio_PlaySfx(NA_SE_SY_ERROR);
+        return;
+    }
+    sPendingLoad = std::move(state);
+}
+
+extern "C" const char* SaveSlots_WhyNot(void) {
+    return SaveSlots::WhyNot();
+}
+
+extern "C" int SaveSlots_Save(void) {
+    return SaveSlots::Save();
+}
+
+extern "C" void SaveSlots_Load(int index) {
+    const std::vector<SaveSlots::Slot> slots = SaveSlots::List();
+    if (index >= 0 && index < (int)slots.size()) {
+        SaveSlots::Load(slots[index]);
+    }
+}

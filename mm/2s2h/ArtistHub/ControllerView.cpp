@@ -1,4 +1,5 @@
 #include "ControllerView.h"
+#include "ModernControls.h"
 #include "ControllerDrawings.h"
 #include "HudButtons.h"
 
@@ -279,6 +280,11 @@ void DrawBadge(ImTextureID picture, ImVec2 size, ImVec2 pos, float width, float 
     ImGui::GetWindowDrawList()->AddImage(picture, at, ImVec2(at.x + size.x, at.y + size.y));
 }
 
+ImU32 Faded(ImU32 colour, float alpha) {
+    const int a = (int)std::lround(((colour >> IM_COL32_A_SHIFT) & 0xFF) * alpha);
+    return (colour & ~IM_COL32_A_MASK) | ((ImU32)a << IM_COL32_A_SHIFT);
+}
+
 // A line that reads on white and on dark alike.
 void DrawLine(ImVec2 from, ImVec2 bend, ImVec2 to, ImU32 colour, bool lit, bool dark) {
     ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -314,7 +320,7 @@ bool Cross(const Label& a, const Label& b) {
 
 // Returns the height it took.
 float DrawLabelled(const char* view, const Drawing& drawing, std::vector<Label> labels, ImVec2 origin, float room,
-                   float rowHeight, int port) {
+                   float rowHeight, int port, float alpha = 1.0f) {
     const float em = ImGui::GetFontSize(), lead = std::floor(em * 1.6f), gap = std::floor(em * 0.4f);
     const Outline& shape = OutlineOf(drawing);
     const float centre = (shape.min.x + shape.max.x) * 0.5f;
@@ -343,7 +349,9 @@ float DrawLabelled(const char* view, const Drawing& drawing, std::vector<Label> 
     const float total = column[0] + column[1] + lead * 2.0f + size.x;
     const float left = std::floor(origin.x + std::max(0.0f, (room - total) * 0.5f));
     const Shown shown = Place(view, drawing,
-                              ImVec2(left + column[0] + lead, origin.y + std::floor((height - size.y) * 0.5f)), size);
+                              ImVec2(left + column[0] + lead, origin.y + std::floor((height - size.y) * 0.5f)), size,
+                              alpha);
+    const ImU32 line = Faded(kLine, alpha), lineLit = Faded(kLineLit, alpha);
 
     for (int s = 0; s < 2; s++) {
         auto& side = sides[s];
@@ -382,12 +390,12 @@ float DrawLabelled(const char* view, const Drawing& drawing, std::vector<Label> 
                 lit.push_back({ &label, s });
             } else {
                 const ImVec2 bend(label.pos.x + (s == 0 ? lead : -lead) * 0.5f, label.pos.y);
-                DrawLine(label.pos, bend, label.target, kLine, false, false);
+                DrawLine(label.pos, bend, label.target, line, false, false);
             }
         }
     }
     for (const auto& [label, s] : lit) { // on top
-        DrawLine(label->pos, ImVec2(label->pos.x + (s == 0 ? lead : -lead) * 0.5f, label->pos.y), label->target, kLineLit,
+        DrawLine(label->pos, ImVec2(label->pos.x + (s == 0 ? lead : -lead) * 0.5f, label->pos.y), label->target, lineLit,
                  true, false);
     }
     return height;
@@ -832,6 +840,41 @@ void ControllerView::DrawSymbols() {
             SaveChoices();
         }
     }
+    ImGui::PopID();
+}
+
+void ControllerView::DrawModernControls() {
+    constexpr float kFadedWhenOff = 0.35f;
+    const Drawing* drawing = Chosen(0);
+    if (drawing == nullptr) {
+        drawing = Find("Generic");
+    }
+    if (drawing == nullptr) {
+        return;
+    }
+    const float alpha = ModernControls_On() ? 1.0f : kFadedWhenOff;
+    const float em = ImGui::GetFontSize(), row = std::floor(em * 1.5f), gap = std::floor(em * 0.4f);
+    const float room = ImGui::GetContentRegionAvail().x;
+    std::vector<Label> labels;
+    for (const ModernControls::ButtonJob& job : ModernControls::WhatButtonsDo()) {
+        ImVec2 at;
+        if (!Where(*drawing, job.place, at)) {
+            continue;
+        }
+        const float width = ImGui::CalcTextSize(job.does.c_str()).x;
+        labels.push_back({ job.place, at, width, [=, text = job.does](ImVec2 pos, float w) {
+                              const ImVec2 size = ImGui::CalcTextSize(text.c_str());
+                              ImGui::GetWindowDrawList()->AddText(
+                                  ImVec2(pos.x, std::floor(pos.y + (row - size.y) * 0.5f)),
+                                  Faded(ImGui::GetColorU32(ImGuiCol_Text), alpha), text.c_str());
+                              return false;
+                          } });
+    }
+    ImGui::PushID("ModernControlsView");
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    const float height = DrawLabelled("Modern", *drawing, std::move(labels), origin, room, row, 0, alpha);
+    ImGui::SetCursorScreenPos(origin);
+    ImGui::Dummy(ImVec2(room, height + gap));
     ImGui::PopID();
 }
 

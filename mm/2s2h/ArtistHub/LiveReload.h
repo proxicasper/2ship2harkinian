@@ -2,7 +2,7 @@
 #define ARTIST_HUB_LIVE_RELOAD_H
 
 // Watches the mods the game was started with. When one is exported again, its textures (normal and other maps
-// included), painted grass and drawn water are swapped in the running game. "Artist Hub" > "General".
+// included), painted grass and drawn water are swapped in the running game. "Artist Hub" > "Other".
 
 #define CVAR_LIVE_RELOAD "gArtistHub.LiveReload"
 

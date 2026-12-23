@@ -6,27 +6,7 @@
 
 #include "overlays/kaleido_scope/ovl_kaleido_scope/z_kaleido_scope.h"
 #include <string.h>
-
-s16 sKaleidoSetupRightPageIndex[] = {
-    PAUSE_MAP,   // PAUSE_ITEM
-    PAUSE_QUEST, // PAUSE_MAP
-    PAUSE_MASK,  // PAUSE_QUEST
-    PAUSE_ITEM,  // PAUSE_MASK
-};
-
-f32 sKaleidoSetupRightPageEyeX[] = {
-    PAUSE_EYE_DIST * -PAUSE_MAP_X,   // PAUSE_ITEM
-    PAUSE_EYE_DIST * -PAUSE_QUEST_X, // PAUSE_MAP
-    PAUSE_EYE_DIST * -PAUSE_MASK_X,  // PAUSE_QUEST
-    PAUSE_EYE_DIST * -PAUSE_ITEM_X,  // PAUSE_MASK
-};
-
-f32 sKaleidoSetupRightPageEyeZ[] = {
-    PAUSE_EYE_DIST * -PAUSE_MAP_Z,   // PAUSE_ITEM
-    PAUSE_EYE_DIST * -PAUSE_QUEST_Z, // PAUSE_MAP
-    PAUSE_EYE_DIST * -PAUSE_MASK_Z,  // PAUSE_QUEST
-    PAUSE_EYE_DIST * -PAUSE_ITEM_Z,  // PAUSE_MASK
-};
+#include "2s2h/ArtistHub/PauseRing.h"
 
 void func_800F4A10(PlayState* play) {
     PauseContext* pauseCtx = &play->pauseCtx;
@@ -38,9 +18,9 @@ void func_800F4A10(PlayState* play) {
     pauseCtx->mainState = PAUSE_MAIN_STATE_SWITCHING_PAGE;
 
     // Set eye position and pageIndex such that scrolling left brings to the desired page
-    pauseCtx->eye.x = sKaleidoSetupRightPageEyeX[pauseCtx->pageIndex];
-    pauseCtx->eye.z = sKaleidoSetupRightPageEyeZ[pauseCtx->pageIndex];
-    pauseCtx->pageIndex = sKaleidoSetupRightPageIndex[pauseCtx->pageIndex];
+    // 2S2H [Artist Hub] The pages' ring (PauseRing) says where they stand
+    pauseCtx->pageIndex = PauseRing_Neighbour(pauseCtx->pageIndex, 1);
+    PauseRing_Eye(pauseCtx->pageIndex, &pauseCtx->eye.x, &pauseCtx->eye.z);
     pauseCtx->infoPanelOffsetY = -40;
 
     for (i = 0; i < ARRAY_COUNT(pauseCtx->worldMapPoints); i++) {
@@ -153,6 +133,7 @@ void KaleidoSetup_Init(PlayState* play) {
     pauseCtx->pageIndex = PAUSE_ITEM;
 
     pauseCtx->maskPageRoll = 160.0f;
+    pauseCtx->savePageRoll = 160.0f;
     pauseCtx->questPageRoll = 160.0f;
     pauseCtx->mapPageRoll = 160.0f;
     pauseCtx->itemPageRoll = 160.0f;

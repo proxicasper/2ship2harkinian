@@ -663,13 +663,17 @@ void DrawAmmoInput(InventorySlot slot) {
     int y = ((int)floor(slot / 6) % 4);
     ItemId currentItemId = static_cast<ItemId>(gSaveContext.save.saveInfo.inventory.items[slot]);
 
-    ImGui::SetCursorPos(
-        ImVec2(x * INV_GRID_WIDTH + INV_GRID_PADDING + 7.0f,
-               y * INV_GRID_HEIGHT + INV_GRID_TOP_MARGIN + INV_GRID_PADDING + (INV_GRID_ICON_SIZE - 2.0f)));
-    ImGui::PushItemWidth(24.0f);
+    // Sized for two digits in the menu's font, centred on the icon's lower edge so the next row doesn't cover it.
+    const ImVec2 padding(3.0f, 1.0f);
+    const float width = ImGui::CalcTextSize("99").x + padding.x * 2.0f + 2.0f;
+    const float height = ImGui::GetFontSize() + padding.y * 2.0f;
+    ImGui::SetCursorPos(ImVec2(x * INV_GRID_WIDTH + INV_GRID_PADDING + (INV_GRID_ICON_SIZE - width) * 0.5f,
+                               y * INV_GRID_HEIGHT + INV_GRID_TOP_MARGIN + INV_GRID_PADDING + INV_GRID_ICON_SIZE -
+                                   height * 0.5f));
+    ImGui::PushItemWidth(width);
     ImGui::PushStyleColor(ImGuiCol_FrameBg, UIWidgets::ColorValues.at(UIWidgets::Colors::Gray));
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 3.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4.0f, 4.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, padding);
     if (ImGui::InputScalar("##ammoInput", ImGuiDataType_S8, &AMMO(currentItemId))) {
         // Crashes when < 0 and graphical issues when > 99
         AMMO(currentItemId) = MAX(0, MIN(AMMO(currentItemId), 99));

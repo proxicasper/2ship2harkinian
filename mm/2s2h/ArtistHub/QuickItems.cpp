@@ -5,6 +5,7 @@
 #include <vector>
 #include <libultraship/bridge/consolevariablebridge.h>
 #include "2s2h/BenPort.h"
+#include "ModernControls.h"
 
 extern "C" {
 #include "macros.h"
@@ -27,6 +28,24 @@ struct Entry {
 constexpr int kItemsPage = 0, kMasksPage = 1;
 constexpr int kFirstRepeat = 8, kNextRepeat = 3; // game frames
 
+// How the row behaves. Quick Items (Artist Hub > HUD) puts any item or mask on any item button. Modern Controls uses
+// it as the item carousel of the Ocarina of Time remake: items only, and letting go of the button puts the chosen one
+// on the button the right trigger uses. Masks and the ocarina are on the D-pad there.
+struct Behaviour {
+    bool masksToo;        // up and down turn to the masks
+    bool stickMoves;      // the stick goes along the row here (Modern Controls does it itself, timed in milliseconds)
+    float slideKept;      // how much of the slide between tiles is left after each game frame
+    bool chooseOnRelease; // letting go equips the selected item on chosenButton, instead of closing
+    int chosenButton;     // EQUIP_SLOT_C_LEFT...
+    std::vector<u8> keptOut; // items that live somewhere else
+};
+const Behaviour kQuickItems = { true, true, 0.45f, false, EQUIP_SLOT_C_LEFT, {} };
+const Behaviour kCarousel = { false, false, 0.2f, true, EQUIP_SLOT_C_LEFT, { ITEM_OCARINA_OF_TIME } };
+
+const Behaviour& Current() {
+    return ModernControls_On() ? kCarousel : kQuickItems;
+}
+
 bool sOpen = false;
 bool sClosing = false; // closed this frame: the press that did it mustn't also swing the sword
 int sPage = kItemsPage;
@@ -37,7 +56,7 @@ std::vector<Entry> sEntries;
 QuickItemsView sView;
 
 bool Enabled() {
-    return CVarGetInteger("gArtistHub.Hud.QuickItems", 0) != 0;
+    return ModernControls_On() || CVarGetInteger("gArtistHub.Hud.QuickItems", 0) != 0;
 }
 
 s16 AmmoOf(u8 item) {
@@ -67,8 +86,10 @@ std::vector<Entry> Entries(int page) {
     for (int i = 0; i < ITEM_NUM_SLOTS; i++) {
         const int slot = page == kMasksPage ? i + ITEM_NUM_SLOTS : i;
         const u8 item = items[slot];
+        const std::vector<u8>& keptOut = Current().keptOut;
         if (item == ITEM_NONE ||
-            !(page == kMasksPage ? gMaskPlayerFormSlotRestrictions[form][i] : gPlayerFormSlotRestrictions[form][i])) {
+            !(page == kMasksPage ? gMaskPlayerFormSlotRestrictions[form][i] : gPlayerFormSlotRestrictions[form][i]) ||
+            std::find(keptOut.begin(), keptOut.end(), item) != keptOut.end()) {
             continue;
         }
         Entry entry = { item, (u8)slot, item, item, AmmoOf(item) };
@@ -105,12 +126,12 @@ void LoadPage(int page) {
 }
 
 // Puts the chosen item on the button. If it's on another button, the two trade places.
-void Equip(PlayState* play, const Entry& entry, int button) {
+void Equip(PlayState* play, const Entry& entry, int button, u16 sound = NA_SE_SY_DECIDE) {
     if (ButtonIsLocked(play, button)) {
         Audio_PlaySfx(NA_SE_SY_ERROR);
         return;
     }
-    Audio_PlaySfx(NA_SE_SY_DECIDE);
+    Audio_PlaySfx(sound);
     if (BUTTON_ITEM_EQUIP(0, button) == entry.item && C_SLOT_EQUIP(0, button) == entry.slot) {
         return;
     }
@@ -173,10 +194,21 @@ void Close() {
     Audio_PlaySfx(NA_SE_SY_CANCEL);
 }
 
+// Where the item on the chosen button is among the entries, or -1.
+int IndexOnChosenButton(const std::vector<Entry>& entries) {
+    const int button = Current().chosenButton;
+    for (size_t i = 0; i < entries.size(); i++) {
+        if (BUTTON_ITEM_EQUIP(0, button) == entries[i].item && C_SLOT_EQUIP(0, button) == entries[i].slot) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
 void FillView() {
     sView.count = (s32)std::min<size_t>(sEntries.size(), ARRAY_COUNT(sView.icons));
     sView.selected = sSelected;
-    sView.otherPage = !Entries(1 - sPage).empty();
+    sView.otherPage = Current().masksToo && !Entries(1 - sPage).empty();
     for (int i = 0; i < sView.count; i++) {
         sView.icons[i] = sEntries[i].icon;
         sView.names[i] = sEntries[i].name;
@@ -206,9 +238,12 @@ extern "C" void QuickItems_Update(PlayState* play) {
         if (!pressed || !Enabled() || !MayOpen(play)) {
             return;
         }
-        LoadPage(sPage);
-        if (sEntries.empty()) {
+        LoadPage(Current().masksToo ? sPage : kItemsPage);
+        if (sEntries.empty() && Current().masksToo) {
             LoadPage(1 - sPage);
+        }
+        if (Current().chooseOnRelease && IndexOnChosenButton(sEntries) >= 0) {
+            sSelected = IndexOnChosenButton(sEntries); // start on what the button holds
         }
         if (sEntries.empty()) {
             Audio_PlaySfx(NA_SE_SY_ERROR);
@@ -226,8 +261,13 @@ extern "C" void QuickItems_Update(PlayState* play) {
         sOpen = false;
         return;
     }
-    if (CHECK_BTN_ALL(input->press.button, BTN_B) ||
-        (stayOpen ? pressed : !held)) {
+    if (Current().chooseOnRelease && !held) {
+        Equip(play, sEntries[sSelected], Current().chosenButton);
+        sOpen = false;
+        sClosing = true;
+        return;
+    }
+    if (CHECK_BTN_ALL(input->press.button, BTN_B) || (stayOpen ? pressed : !held)) {
         Close();
         return;
     }
@@ -236,22 +276,22 @@ extern "C" void QuickItems_Update(PlayState* play) {
         int button;
     } kItemButtons[] = { { BTN_CLEFT, EQUIP_SLOT_C_LEFT }, { BTN_CDOWN, EQUIP_SLOT_C_DOWN }, { BTN_CRIGHT, EQUIP_SLOT_C_RIGHT } };
     for (const auto& item : kItemButtons) {
-        if (CHECK_BTN_ALL(input->press.button, item.press)) {
+        if (!Current().chooseOnRelease && CHECK_BTN_ALL(input->press.button, item.press)) {
             Equip(play, sEntries[sSelected], item.button);
         }
     }
 
-    sView.slide *= 0.45f;
+    sView.slide *= Current().slideKept;
     if (std::fabs(sView.slide) < 0.03f) {
         sView.slide = 0.0f;
     }
     const int x = input->rel.stick_x, y = input->rel.stick_y;
     const int across = x > 30 ? 1 : x < -30 ? -1 : 0, along = y > 30 ? 1 : y < -30 ? -1 : 0;
     // 2 stands for up or down, which turn to the other page once per push.
-    const int step = Step(across != 0 ? across : along != 0 ? 2 : 0);
+    const int step = Current().stickMoves ? Step(across != 0 ? across : along != 0 ? 2 : 0) : 0;
     if (step == 2) {
         sRepeat = 1 << 20;
-        if (sView.otherPage) {
+        if (sView.otherPage && Current().masksToo) {
             LoadPage(1 - sPage);
             Audio_PlaySfx(NA_SE_SY_CURSOR);
         }
@@ -259,6 +299,34 @@ extern "C" void QuickItems_Update(PlayState* play) {
         Move(step);
     }
     FillView();
+}
+
+extern "C" void QuickItems_Step(PlayState* play, s32 step) {
+    if (sOpen || !Enabled() || !MayOpen(play)) {
+        return;
+    }
+    const std::vector<Entry> entries = Entries(kItemsPage);
+    if (entries.empty()) {
+        return;
+    }
+    const int count = (int)entries.size(), now = IndexOnChosenButton(entries);
+    const int next = now < 0 ? 0 : (now + step + count) % count;
+    if (next != now) {
+        Equip(play, entries[next], Current().chosenButton, NA_SE_SY_CURSOR);
+    }
+}
+
+extern "C" void QuickItems_Browse(s32 step) {
+    if (sOpen && !sEntries.empty()) {
+        Move(step);
+        FillView();
+    }
+}
+
+extern "C" void QuickItems_Position(s32* index, s32* count) {
+    const std::vector<Entry> entries = Entries(kItemsPage);
+    *count = (s32)entries.size();
+    *index = IndexOnChosenButton(entries);
 }
 
 extern "C" s32 QuickItems_IsOpen(void) {

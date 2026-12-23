@@ -1,0 +1,6 @@
+Patrick Hand, Regular (PatrickHand-Regular.ttf, version 1.003)
+Copyright (c) 2012 Patrick Wagesreiter (http://www.patrickwagesreiter.at)
+From Google Fonts (https://github.com/google/fonts/tree/main/ofl/patrickhand)
+
+Licensed under the SIL Open Font License 1.1 (PatrickHand-OFL.txt). Used unchanged
+for the Artist Hub's button words when "Match HD Texture Pack" is on.

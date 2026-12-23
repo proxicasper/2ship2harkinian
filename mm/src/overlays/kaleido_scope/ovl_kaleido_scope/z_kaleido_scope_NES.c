@@ -29,6 +29,8 @@
 
 #include "2s2h/Enhancements/Songs/Songs.h"
 #include <libultraship/bridge/consolevariablebridge.h>
+#include "2s2h/ArtistHub/PauseRing.h"
+#include "2s2h/ArtistHub/PauseTitles.h"
 
 #pragma increment_block_number "n64-us:128"
 
@@ -209,40 +211,34 @@ s16 sGameOverEnvB = 0;
 
 s16 sInDungeonScene = false;
 
-f32 sPageSwitchEyeDx[] = {
-    -PAUSE_EYE_DIST * (PAUSE_MAP_X - PAUSE_ITEM_X) / 16, // From PAUSE_ITEM to PAUSE_MAP (switching right)
-    -PAUSE_EYE_DIST*(PAUSE_MASK_X - PAUSE_ITEM_X) / 16,  // From PAUSE_ITEM to PAUSE_MASK (switching left)
-    -PAUSE_EYE_DIST*(PAUSE_QUEST_X - PAUSE_MAP_X) / 16,  // From PAUSE_MAP to PAUSE_QUEST (switching right)
-    -PAUSE_EYE_DIST*(PAUSE_ITEM_X - PAUSE_MAP_X) / 16,   // From PAUSE_MAP to PAUSE_ITEM (switching left)
-    -PAUSE_EYE_DIST*(PAUSE_MASK_X - PAUSE_QUEST_X) / 16, // From PAUSE_QUEST to PAUSE_MASK (switching right)
-    -PAUSE_EYE_DIST*(PAUSE_MAP_X - PAUSE_QUEST_X) / 16,  // From PAUSE_QUEST to PAUSE_MAP (switching left)
-    -PAUSE_EYE_DIST*(PAUSE_ITEM_X - PAUSE_MASK_X) / 16,  // From PAUSE_MASK to PAUSE_ITEM (switching right)
-    -PAUSE_EYE_DIST*(PAUSE_QUEST_X - PAUSE_MASK_X) / 16, // From PAUSE_MASK to PAUSE_QUEST (switching left)
-};
+// 2S2H [Artist Hub] A page turn: nextPageMode is the page it starts from * 2, + 1 when turning left. Where the pages
+// stand is PauseRing's.
+static PauseMenuPage KaleidoScope_PageTurnTarget(PauseContext* pauseCtx) {
+    return PauseRing_Neighbour(pauseCtx->nextPageMode / 2, (pauseCtx->nextPageMode % 2) ? -1 : 1);
+}
 
-f32 sPageSwitchEyeDz[] = {
-    -PAUSE_EYE_DIST * (PAUSE_MAP_Z - PAUSE_ITEM_Z) / 16, // From PAUSE_ITEM to PAUSE_MAP (switching right)
-    -PAUSE_EYE_DIST*(PAUSE_MASK_Z - PAUSE_ITEM_Z) / 16,  // From PAUSE_ITEM to PAUSE_MASK (switching left)
-    -PAUSE_EYE_DIST*(PAUSE_QUEST_Z - PAUSE_MAP_Z) / 16,  // From PAUSE_MAP to PAUSE_QUEST (switching right)
-    -PAUSE_EYE_DIST*(PAUSE_ITEM_Z - PAUSE_MAP_Z) / 16,   // From PAUSE_MAP to PAUSE_ITEM (switching left)
-    -PAUSE_EYE_DIST*(PAUSE_MASK_Z - PAUSE_QUEST_Z) / 16, // From PAUSE_QUEST to PAUSE_MASK (switching right)
-    -PAUSE_EYE_DIST*(PAUSE_MAP_Z - PAUSE_QUEST_Z) / 16,  // From PAUSE_QUEST to PAUSE_MAP (switching left)
-    -PAUSE_EYE_DIST*(PAUSE_ITEM_Z - PAUSE_MASK_Z) / 16,  // From PAUSE_MASK to PAUSE_ITEM (switching right)
-    -PAUSE_EYE_DIST*(PAUSE_QUEST_Z - PAUSE_MASK_Z) / 16, // From PAUSE_MASK to PAUSE_QUEST (switching left)
-};
+// Moves the camera one of the 8 steps of a page turn.
+static void KaleidoScope_StepPageTurnEye(PauseContext* pauseCtx) {
+    f32 fromX;
+    f32 fromZ;
+    f32 toX;
+    f32 toZ;
 
-u16 sPageSwitchNextPageIndex[] = {
-    PAUSE_MAP,   // From PAUSE_ITEM (switching right)
-    PAUSE_MASK,  // From PAUSE_ITEM (switching left)
-    PAUSE_QUEST, // From PAUSE_MAP (switching right)
-    PAUSE_ITEM,  // From PAUSE_MAP (switching left)
-    PAUSE_MASK,  // From PAUSE_QUEST (switching right)
-    PAUSE_MAP,   // From PAUSE_QUEST (switching left)
-    PAUSE_ITEM,  // From PAUSE_MASK (switching right)
-    PAUSE_QUEST, // From PAUSE_MASK (switching left)
-};
+    PauseRing_Eye(pauseCtx->nextPageMode / 2, &fromX, &fromZ);
+    PauseRing_Eye(KaleidoScope_PageTurnTarget(pauseCtx), &toX, &toZ);
+    pauseCtx->eye.x += (toX - fromX) / 8.0f;
+    pauseCtx->eye.z += (toZ - fromZ) / 8.0f;
+}
 
 f32 sPauseMenuVerticalOffset = 0.0f;
+
+// 2S2H [Artist Hub] Closes the pause screen as pressing Start does (the Save page's Load uses it).
+void KaleidoScope_Close(PlayState* play) {
+    Interface_SetAButtonDoAction(play, DO_ACTION_NONE);
+    play->pauseCtx.state = PAUSE_STATE_UNPAUSE_SETUP;
+    sPauseMenuVerticalOffset = -6240.0f;
+    Audio_PlaySfx_PauseMenuOpenOrClose(SFX_PAUSE_MENU_CLOSE);
+}
 f32 D_8082B90C = 0.0f;
 f32 sPauseCursorLeftMoveOffsetX = 40.0f;
 f32 sPauseCursorRightMoveOffsetX = -40.0f;
@@ -663,6 +659,183 @@ static TexturePtr sGameOverTexs[] = {
     gPauseSave20Tex,     gPauseSave21Tex, gPauseSave22Tex, gPauseSave23Tex, gPauseSave24Tex,
 };
 
+// ---- 2S2H [Artist Hub] The pages ----------------------------------------------------------------------------
+// One row per page. To add a page: a row here and a place in the ring (PauseRing.c).
+
+typedef struct KaleidoPage {
+    PauseMenuPage page;
+    TexturePtr* backgrounds; // the page's background, in sections (KaleidoScope_DrawPageSections)
+    u8 smoothBackground;     // drawn with bilinear filtering
+    Vtx* (*vertices)(PauseContext* pauseCtx);
+    f32* (*roll)(PauseContext* pauseCtx); // how far it has tipped into the screen while opening or closing
+    void (*drawContents)(PlayState* play, s32 isCurrent);
+    s32 (*hidden)(PauseContext* pauseCtx); // while it's the current page; NULL for never
+    void (*updateCursor)(PlayState* play); // while it's the current page
+    TexturePtr toLabel;         // "To <page>", under the arrow that leads to it
+    const char* toLabelWords;   // when the game has no picture for that: written in (PauseTitles)
+} KaleidoPage;
+
+// The save page's background: the game's save prompt page, with an English title in place of its Japanese one
+// (filled in by KaleidoScope_SetVertices).
+static TexturePtr sSavePageTexs[] = {
+    gPauseSave00Tex,    gPauseSave01Tex, gPauseSave02Tex, gPauseSave03Tex, gPauseSave04Tex,
+    gPauseSave10JPNTex, gPauseSave11Tex, gPauseSave12Tex, gPauseSave13Tex, gPauseSave14Tex,
+    gPauseSave20Tex,    gPauseSave21Tex, gPauseSave22Tex, gPauseSave23Tex, gPauseSave24Tex,
+};
+#define SAVE_PAGE_TITLE_SECTION 5
+
+static Vtx* KaleidoScope_ItemPageVtx(PauseContext* pauseCtx) {
+    return pauseCtx->itemPageVtx;
+}
+static Vtx* KaleidoScope_MapPageVtx(PauseContext* pauseCtx) {
+    return pauseCtx->mapPageVtx;
+}
+static Vtx* KaleidoScope_QuestPageVtx(PauseContext* pauseCtx) {
+    return pauseCtx->questPageVtx;
+}
+static Vtx* KaleidoScope_MaskPageVtx(PauseContext* pauseCtx) {
+    return pauseCtx->maskPageVtx;
+}
+static Vtx* KaleidoScope_SavePageVtx(PauseContext* pauseCtx) {
+    return pauseCtx->savePageVtx;
+}
+
+static f32* KaleidoScope_ItemPageRoll(PauseContext* pauseCtx) {
+    return &pauseCtx->itemPageRoll;
+}
+static f32* KaleidoScope_MapPageRoll(PauseContext* pauseCtx) {
+    return &pauseCtx->mapPageRoll;
+}
+static f32* KaleidoScope_QuestPageRoll(PauseContext* pauseCtx) {
+    return &pauseCtx->questPageRoll;
+}
+static f32* KaleidoScope_MaskPageRoll(PauseContext* pauseCtx) {
+    return &pauseCtx->maskPageRoll;
+}
+static f32* KaleidoScope_SavePageRoll(PauseContext* pauseCtx) {
+    return &pauseCtx->savePageRoll;
+}
+
+// The world map sits behind the map page, this far back from where the page stands.
+static f32 KaleidoScope_WorldMapDepth(void) {
+    return R_PAUSE_WORLD_MAP_DEPTH / 100.0f - (PauseRing_Distance() - 93.0f);
+}
+
+static void KaleidoScope_DrawItemContents(PlayState* play, s32 isCurrent) {
+    KaleidoScope_DrawItemSelect(play);
+}
+
+static void KaleidoScope_DrawMapContents(PlayState* play, s32 isCurrent) {
+    PauseContext* pauseCtx = &play->pauseCtx;
+    GraphicsContext* gfxCtx = play->state.gfxCtx;
+
+    OPEN_DISPS(gfxCtx);
+    if (sInDungeonScene) {
+        KaleidoScope_DrawDungeonMap(play);
+        Gfx_SetupDL42_Opa(gfxCtx);
+        gDPSetCombineMode(POLY_OPA_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
+        MapDisp_DrawDungeonMap(play);
+    } else if (!isCurrent) {
+        KaleidoScope_DrawWorldMap(play);
+    } else {
+        // Lowered while the owl warp or the save prompt shows.
+        const s32 lowered =
+            (pauseCtx->state == PAUSE_STATE_OPENING_3) || (pauseCtx->state == PAUSE_STATE_OWL_WARP_3) ||
+            (pauseCtx->state >= PAUSE_STATE_OWL_WARP_6) ||
+            ((pauseCtx->state == PAUSE_STATE_SAVEPROMPT) &&
+             ((pauseCtx->savePromptState == PAUSE_SAVEPROMPT_STATE_3) ||
+              (pauseCtx->savePromptState == PAUSE_SAVEPROMPT_STATE_7)));
+
+        Matrix_RotateYF(PauseRing_Yaw(PAUSE_MAP), MTXMODE_NEW);
+        Matrix_Translate(0.0f, (R_PAUSE_WORLD_MAP_Y_OFFSET - (lowered ? 8000 : 0)) / 100.0f,
+                         KaleidoScope_WorldMapDepth(), MTXMODE_APPLY);
+        Matrix_Scale(1.0f, 1.0f, 1.0f, MTXMODE_APPLY);
+        Matrix_RotateXFApply(-pauseCtx->mapPageRoll / 100.0f);
+        MATRIX_FINALIZE_AND_LOAD(POLY_OPA_DISP++, gfxCtx);
+        KaleidoScope_DrawWorldMap(play);
+    }
+    CLOSE_DISPS(gfxCtx);
+}
+
+static void KaleidoScope_DrawQuestContents(PlayState* play, s32 isCurrent) {
+    KaleidoScope_DrawQuestStatus(play);
+}
+
+static void KaleidoScope_DrawMaskContents(PlayState* play, s32 isCurrent) {
+    KaleidoScope_DrawMaskSelect(play);
+}
+
+static void KaleidoScope_DrawSaveContents(PlayState* play, s32 isCurrent) {
+    KaleidoScope_DrawSavePage(play);
+}
+
+static void KaleidoScope_UpdateMapCursor(PlayState* play) {
+    if (sInDungeonScene) {
+        KaleidoScope_UpdateDungeonCursor(play);
+    } else {
+        KaleidoScope_UpdateWorldMapCursor(play);
+    }
+}
+
+// The item page steps aside while an item flies to its button.
+static s32 KaleidoScope_ItemPageHidden(PauseContext* pauseCtx) {
+    return pauseCtx->mainState > PAUSE_MAIN_STATE_EQUIP_MASK;
+}
+
+static const KaleidoPage sPages[] = {
+    { PAUSE_ITEM, sItemPageBgTextures, false, KaleidoScope_ItemPageVtx, KaleidoScope_ItemPageRoll,
+      KaleidoScope_DrawItemContents, KaleidoScope_ItemPageHidden, KaleidoScope_UpdateItemCursor,
+      gPauseToSelectItemENGTex, NULL },
+    { PAUSE_MAP, sMapPageBgTextures, false, KaleidoScope_MapPageVtx, KaleidoScope_MapPageRoll,
+      KaleidoScope_DrawMapContents, NULL, KaleidoScope_UpdateMapCursor, gPauseToMapENGTex, NULL },
+    { PAUSE_QUEST, sQuestPageBgTextures, true, KaleidoScope_QuestPageVtx, KaleidoScope_QuestPageRoll,
+      KaleidoScope_DrawQuestContents, NULL, KaleidoScope_UpdateQuestCursor, gPauseToQuestStatusENGTex, NULL },
+    { PAUSE_MASK, sMaskPageBgTextures, true, KaleidoScope_MaskPageVtx, KaleidoScope_MaskPageRoll,
+      KaleidoScope_DrawMaskContents, NULL, KaleidoScope_UpdateMaskCursor, gPauseToMasksENGTex, NULL },
+    { PAUSE_SAVE, sSavePageTexs, true, KaleidoScope_SavePageVtx, KaleidoScope_SavePageRoll,
+      KaleidoScope_DrawSaveContents, NULL, KaleidoScope_UpdateSaveCursor, NULL, "To Save" },
+};
+
+static const KaleidoPage* KaleidoScope_FindPage(s16 pageIndex) {
+    for (s32 i = 0; i < ARRAY_COUNT(sPages); i++) {
+        if (sPages[i].page == pageIndex) {
+            return &sPages[i];
+        }
+    }
+    return NULL;
+}
+
+// Where a page stands in the ring, tipped `roll` (hundredths of a radian) into the screen.
+static void KaleidoScope_SetPageMatrix(PauseMenuPage page, f32 roll) {
+    Matrix_RotateYF(PauseRing_Yaw(page), MTXMODE_NEW);
+    Matrix_Translate(0.0f, sPauseMenuVerticalOffset / 100.0f, -PauseRing_Distance(), MTXMODE_APPLY);
+    Matrix_Scale(0.78f, 0.78f, 0.78f, MTXMODE_APPLY);
+    Matrix_RotateXFApply(-roll / 100.0f);
+}
+
+static void KaleidoScope_DrawPage(PlayState* play, const KaleidoPage* page, s32 isCurrent) {
+    PauseContext* pauseCtx = &play->pauseCtx;
+    GraphicsContext* gfxCtx = play->state.gfxCtx;
+
+    OPEN_DISPS(gfxCtx);
+    gDPPipeSync(POLY_OPA_DISP++);
+    if (page->smoothBackground) {
+        gDPSetTextureFilter(POLY_OPA_DISP++, G_TF_BILERP);
+    }
+    gDPSetCombineLERP(POLY_OPA_DISP++, TEXEL0, 0, PRIMITIVE, 0, TEXEL0, 0, SHADE, 0, TEXEL0, 0, PRIMITIVE, 0, TEXEL0,
+                      0, SHADE, 0);
+    gDPSetPrimColorOverride(POLY_OPA_DISP++, 0, 0, 180, 180, 120, 255, COSMETIC_ID("Menus.PausePanels"));
+
+    KaleidoScope_SetPageMatrix(page->page, *page->roll(pauseCtx));
+    MATRIX_FINALIZE_AND_LOAD(POLY_OPA_DISP++, gfxCtx);
+    POLY_OPA_DISP = KaleidoScope_DrawPageSections(POLY_OPA_DISP, page->vertices(pauseCtx), page->backgrounds);
+    CLOSE_DISPS(gfxCtx);
+
+    GameInteractor_ExecuteBeforeKaleidoDrawPage(pauseCtx, page->page);
+    page->drawContents(play, isCurrent);
+    GameInteractor_ExecuteAfterKaleidoDrawPage(pauseCtx, page->page);
+}
+
 void KaleidoScope_DrawPages(PlayState* play, GraphicsContext* gfxCtx) {
     static s16 sCursorColorTimer = 10;
     static s16 sCursorColorTargetIndex = 0;
@@ -746,229 +919,15 @@ void KaleidoScope_DrawPages(PlayState* play, GraphicsContext* gfxCtx) {
             }
         }
 
-        if ((pauseCtx->pageIndex != PAUSE_ITEM) && (pauseCtx->pageIndex != PAUSE_QUEST)) {
-            gDPPipeSync(POLY_OPA_DISP++);
-
-            gDPSetCombineLERP(POLY_OPA_DISP++, TEXEL0, 0, PRIMITIVE, 0, TEXEL0, 0, SHADE, 0, TEXEL0, 0, PRIMITIVE, 0,
-                              TEXEL0, 0, SHADE, 0);
-
-            gDPSetPrimColorOverride(POLY_OPA_DISP++, 0, 0, 180, 180, 120, 255, COSMETIC_ID("Menus.PausePanels"));
-
-            Matrix_RotateYF(0.0f, MTXMODE_NEW);
-            Matrix_Translate(0.0f, sPauseMenuVerticalOffset / 100.0f, -93.0f, MTXMODE_APPLY);
-            Matrix_Scale(0.78f, 0.78f, 0.78f, MTXMODE_APPLY);
-            Matrix_RotateXFApply(-pauseCtx->itemPageRoll / 100.0f);
-
-            MATRIX_FINALIZE_AND_LOAD(POLY_OPA_DISP++, gfxCtx);
-
-            POLY_OPA_DISP = KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->itemPageVtx, sItemPageBgTextures);
-
-            GameInteractor_ExecuteBeforeKaleidoDrawPage(pauseCtx, PAUSE_ITEM);
-            KaleidoScope_DrawItemSelect(play);
-            GameInteractor_ExecuteAfterKaleidoDrawPage(pauseCtx, PAUSE_ITEM);
-        }
-
-        if ((pauseCtx->pageIndex != PAUSE_MAP) && (pauseCtx->pageIndex != PAUSE_MASK)) {
-            gDPPipeSync(POLY_OPA_DISP++);
-
-            gDPSetCombineLERP(POLY_OPA_DISP++, TEXEL0, 0, PRIMITIVE, 0, TEXEL0, 0, SHADE, 0, TEXEL0, 0, PRIMITIVE, 0,
-                              TEXEL0, 0, SHADE, 0);
-
-            gDPSetPrimColorOverride(POLY_OPA_DISP++, 0, 0, 180, 180, 120, 255, COSMETIC_ID("Menus.PausePanels"));
-
-            Matrix_RotateYF(-1.57f, MTXMODE_NEW);
-            Matrix_Translate(0.0f, sPauseMenuVerticalOffset / 100.0f, -93.0f, MTXMODE_APPLY);
-            Matrix_Scale(0.78f, 0.78f, 0.78f, MTXMODE_APPLY);
-            Matrix_RotateXFApply(-pauseCtx->mapPageRoll / 100.0f);
-
-            MATRIX_FINALIZE_AND_LOAD(POLY_OPA_DISP++, gfxCtx);
-
-            POLY_OPA_DISP = KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->mapPageVtx, sMapPageBgTextures);
-
-            GameInteractor_ExecuteBeforeKaleidoDrawPage(pauseCtx, PAUSE_MAP);
-            if (sInDungeonScene) {
-                KaleidoScope_DrawDungeonMap(play);
-                Gfx_SetupDL42_Opa(gfxCtx);
-                gDPSetCombineMode(POLY_OPA_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
-                MapDisp_DrawDungeonMap(play);
-            } else {
-                KaleidoScope_DrawWorldMap(play);
+        // The pages beside this one, then this one (sPages, PauseRing).
+        for (s32 i = 0; i < ARRAY_COUNT(sPages); i++) {
+            if (PauseRing_AreNeighbours(pauseCtx->pageIndex, sPages[i].page)) {
+                KaleidoScope_DrawPage(play, &sPages[i], false);
             }
-            GameInteractor_ExecuteAfterKaleidoDrawPage(pauseCtx, PAUSE_MAP);
         }
-
-        if ((pauseCtx->pageIndex != PAUSE_QUEST) && (pauseCtx->pageIndex != PAUSE_ITEM)) {
-            gDPPipeSync(POLY_OPA_DISP++);
-
-            gDPSetTextureFilter(POLY_OPA_DISP++, G_TF_BILERP);
-
-            gDPSetCombineLERP(POLY_OPA_DISP++, TEXEL0, 0, PRIMITIVE, 0, TEXEL0, 0, SHADE, 0, TEXEL0, 0, PRIMITIVE, 0,
-                              TEXEL0, 0, SHADE, 0);
-
-            gDPSetPrimColorOverride(POLY_OPA_DISP++, 0, 0, 180, 180, 120, 255, COSMETIC_ID("Menus.PausePanels"));
-
-            Matrix_RotateYF(-3.14f, MTXMODE_NEW);
-            Matrix_Translate(0.0f, sPauseMenuVerticalOffset / 100.0f, -93.0f, MTXMODE_APPLY);
-            Matrix_Scale(0.78f, 0.78f, 0.78f, MTXMODE_APPLY);
-            Matrix_RotateXFApply(-pauseCtx->questPageRoll / 100.0f);
-
-            MATRIX_FINALIZE_AND_LOAD(POLY_OPA_DISP++, gfxCtx);
-
-            POLY_OPA_DISP = KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->questPageVtx, sQuestPageBgTextures);
-
-            GameInteractor_ExecuteBeforeKaleidoDrawPage(pauseCtx, PAUSE_QUEST);
-            KaleidoScope_DrawQuestStatus(play);
-            GameInteractor_ExecuteAfterKaleidoDrawPage(pauseCtx, PAUSE_QUEST);
-        }
-
-        if ((pauseCtx->pageIndex != PAUSE_MASK) && (pauseCtx->pageIndex != PAUSE_MAP)) {
-            gDPPipeSync(POLY_OPA_DISP++);
-
-            gDPSetTextureFilter(POLY_OPA_DISP++, G_TF_BILERP);
-
-            gDPSetCombineLERP(POLY_OPA_DISP++, TEXEL0, 0, PRIMITIVE, 0, TEXEL0, 0, SHADE, 0, TEXEL0, 0, PRIMITIVE, 0,
-                              TEXEL0, 0, SHADE, 0);
-
-            gDPSetPrimColorOverride(POLY_OPA_DISP++, 0, 0, 180, 180, 120, 255, COSMETIC_ID("Menus.PausePanels"));
-
-            Matrix_RotateYF(1.57f, MTXMODE_NEW);
-            Matrix_Translate(0.0f, sPauseMenuVerticalOffset / 100.0f, -93.0f, MTXMODE_APPLY);
-            Matrix_Scale(0.78f, 0.78f, 0.78f, MTXMODE_APPLY);
-            Matrix_RotateXFApply(-pauseCtx->maskPageRoll / 100.0f);
-
-            MATRIX_FINALIZE_AND_LOAD(POLY_OPA_DISP++, gfxCtx);
-
-            POLY_OPA_DISP = KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->maskPageVtx, sMaskPageBgTextures);
-
-            GameInteractor_ExecuteBeforeKaleidoDrawPage(pauseCtx, PAUSE_MASK);
-            KaleidoScope_DrawMaskSelect(play);
-            GameInteractor_ExecuteAfterKaleidoDrawPage(pauseCtx, PAUSE_MASK);
-        }
-
-        switch (pauseCtx->pageIndex) {
-            case PAUSE_ITEM:
-                if (pauseCtx->mainState <= PAUSE_MAIN_STATE_EQUIP_MASK) {
-                    gDPPipeSync(POLY_OPA_DISP++);
-
-                    gDPSetCombineLERP(POLY_OPA_DISP++, TEXEL0, 0, PRIMITIVE, 0, TEXEL0, 0, SHADE, 0, TEXEL0, 0,
-                                      PRIMITIVE, 0, TEXEL0, 0, SHADE, 0);
-
-                    gDPSetPrimColorOverride(POLY_OPA_DISP++, 0, 0, 180, 180, 120, 255,
-                                            COSMETIC_ID("Menus.PausePanels"));
-
-                    Matrix_RotateYF(0.0f, MTXMODE_NEW);
-                    Matrix_Translate(0.0f, sPauseMenuVerticalOffset / 100.0f, -93.0f, MTXMODE_APPLY);
-                    Matrix_Scale(0.78f, 0.78f, 0.78f, MTXMODE_APPLY);
-                    Matrix_RotateXFApply(-pauseCtx->itemPageRoll / 100.0f);
-
-                    MATRIX_FINALIZE_AND_LOAD(POLY_OPA_DISP++, gfxCtx);
-
-                    POLY_OPA_DISP =
-                        KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->itemPageVtx, sItemPageBgTextures);
-
-                    GameInteractor_ExecuteBeforeKaleidoDrawPage(pauseCtx, pauseCtx->pageIndex);
-                    KaleidoScope_DrawItemSelect(play);
-                    GameInteractor_ExecuteAfterKaleidoDrawPage(pauseCtx, pauseCtx->pageIndex);
-                }
-                break;
-
-            case PAUSE_MAP:
-                gDPPipeSync(POLY_OPA_DISP++);
-
-                gDPSetCombineLERP(POLY_OPA_DISP++, TEXEL0, 0, PRIMITIVE, 0, TEXEL0, 0, SHADE, 0, TEXEL0, 0, PRIMITIVE,
-                                  0, TEXEL0, 0, SHADE, 0);
-
-                gDPSetPrimColorOverride(POLY_OPA_DISP++, 0, 0, 180, 180, 120, 255, COSMETIC_ID("Menus.PausePanels"));
-
-                Matrix_RotateYF(-1.57f, MTXMODE_NEW);
-                Matrix_Translate(0.0f, sPauseMenuVerticalOffset / 100.0f, -93.0f, MTXMODE_APPLY);
-                Matrix_Scale(0.78f, 0.78f, 0.78f, MTXMODE_APPLY);
-                Matrix_RotateXFApply(-pauseCtx->mapPageRoll / 100.0f);
-
-                MATRIX_FINALIZE_AND_LOAD(POLY_OPA_DISP++, gfxCtx);
-
-                POLY_OPA_DISP = KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->mapPageVtx, sMapPageBgTextures);
-
-                GameInteractor_ExecuteBeforeKaleidoDrawPage(pauseCtx, pauseCtx->pageIndex);
-                if (sInDungeonScene) {
-                    KaleidoScope_DrawDungeonMap(play);
-                    Gfx_SetupDL42_Opa(gfxCtx);
-
-                    gDPSetCombineMode(POLY_OPA_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
-
-                    MapDisp_DrawDungeonMap(play);
-                } else {
-                    Matrix_RotateYF(R_PAUSE_WORLD_MAP_YAW / 1000.0f, MTXMODE_NEW);
-
-                    if ((pauseCtx->state == PAUSE_STATE_OPENING_3) || (pauseCtx->state == PAUSE_STATE_OWL_WARP_3) ||
-                        (pauseCtx->state >= PAUSE_STATE_OWL_WARP_6) ||
-                        ((pauseCtx->state == PAUSE_STATE_SAVEPROMPT) &&
-                         ((pauseCtx->savePromptState == PAUSE_SAVEPROMPT_STATE_3) ||
-                          (pauseCtx->savePromptState == PAUSE_SAVEPROMPT_STATE_7)))) {
-                        Matrix_Translate(0.0f, (R_PAUSE_WORLD_MAP_Y_OFFSET - 8000) / 100.0f,
-                                         R_PAUSE_WORLD_MAP_DEPTH / 100.0f, MTXMODE_APPLY);
-                    } else {
-                        Matrix_Translate(0.0f, R_PAUSE_WORLD_MAP_Y_OFFSET / 100.0f, R_PAUSE_WORLD_MAP_DEPTH / 100.0f,
-                                         MTXMODE_APPLY);
-                    }
-
-                    Matrix_Scale(1.0f, 1.0f, 1.0f, MTXMODE_APPLY);
-                    Matrix_RotateXFApply(-pauseCtx->mapPageRoll / 100.0f);
-
-                    MATRIX_FINALIZE_AND_LOAD(POLY_OPA_DISP++, gfxCtx);
-
-                    KaleidoScope_DrawWorldMap(play);
-                }
-                GameInteractor_ExecuteAfterKaleidoDrawPage(pauseCtx, pauseCtx->pageIndex);
-                break;
-
-            case PAUSE_QUEST:
-                gDPPipeSync(POLY_OPA_DISP++);
-
-                gDPSetCombineLERP(POLY_OPA_DISP++, TEXEL0, 0, PRIMITIVE, 0, TEXEL0, 0, SHADE, 0, TEXEL0, 0, PRIMITIVE,
-                                  0, TEXEL0, 0, SHADE, 0);
-
-                gDPSetPrimColorOverride(POLY_OPA_DISP++, 0, 0, 180, 180, 120, 255, COSMETIC_ID("Menus.PausePanels"));
-
-                gDPSetTextureFilter(POLY_OPA_DISP++, G_TF_BILERP);
-
-                Matrix_RotateYF(-3.14f, MTXMODE_NEW);
-                Matrix_Translate(0.0f, sPauseMenuVerticalOffset / 100.0f, -93.0f, MTXMODE_APPLY);
-                Matrix_Scale(0.78f, 0.78f, 0.78f, MTXMODE_APPLY);
-                Matrix_RotateXFApply(-pauseCtx->questPageRoll / 100.0f);
-
-                MATRIX_FINALIZE_AND_LOAD(POLY_OPA_DISP++, gfxCtx);
-
-                POLY_OPA_DISP =
-                    KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->questPageVtx, sQuestPageBgTextures);
-
-                GameInteractor_ExecuteBeforeKaleidoDrawPage(pauseCtx, pauseCtx->pageIndex);
-                KaleidoScope_DrawQuestStatus(play);
-                GameInteractor_ExecuteAfterKaleidoDrawPage(pauseCtx, pauseCtx->pageIndex);
-                break;
-
-            case PAUSE_MASK:
-                gDPPipeSync(POLY_OPA_DISP++);
-
-                gDPSetCombineLERP(POLY_OPA_DISP++, TEXEL0, 0, PRIMITIVE, 0, TEXEL0, 0, SHADE, 0, TEXEL0, 0, PRIMITIVE,
-                                  0, TEXEL0, 0, SHADE, 0);
-
-                gDPSetPrimColorOverride(POLY_OPA_DISP++, 0, 0, 180, 180, 120, 255, COSMETIC_ID("Menus.PausePanels"));
-
-                Matrix_RotateYF(1.57f, MTXMODE_NEW);
-                Matrix_Translate(0.0f, sPauseMenuVerticalOffset / 100.0f, -93.0f, MTXMODE_APPLY);
-                Matrix_Scale(0.78f, 0.78f, 0.78f, MTXMODE_APPLY);
-                Matrix_RotateXFApply(-pauseCtx->maskPageRoll / 100.0f);
-
-                MATRIX_FINALIZE_AND_LOAD(POLY_OPA_DISP++, gfxCtx);
-
-                POLY_OPA_DISP =
-                    KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->maskPageVtx, sMaskPageBgTextures);
-
-                GameInteractor_ExecuteBeforeKaleidoDrawPage(pauseCtx, pauseCtx->pageIndex);
-                KaleidoScope_DrawMaskSelect(play);
-                GameInteractor_ExecuteAfterKaleidoDrawPage(pauseCtx, pauseCtx->pageIndex);
-                break;
+        const KaleidoPage* current = KaleidoScope_FindPage(pauseCtx->pageIndex);
+        if ((current != NULL) && ((current->hidden == NULL) || !current->hidden(pauseCtx))) {
+            KaleidoScope_DrawPage(play, current, true);
         }
     }
 
@@ -981,35 +940,10 @@ void KaleidoScope_DrawPages(PlayState* play, GraphicsContext* gfxCtx) {
                               TEXEL0, 0, SHADE, 0);
             gDPSetPrimColorOverride(POLY_OPA_DISP++, 0, 0, 180, 180, 120, 255, COSMETIC_ID("Menus.PausePanels"));
 
-            switch (pauseCtx->pageIndex) {
-                case PAUSE_ITEM:
-                    pauseCtx->itemPageRoll = pauseCtx->roll + 314.0f;
-                    Matrix_RotateYF(0.0f, MTXMODE_NEW);
-                    Matrix_Translate(0, sPauseMenuVerticalOffset / 100.0f, -93.0f, MTXMODE_APPLY);
-                    Matrix_Scale(0.78f, 0.78f, 0.78f, 1);
-                    Matrix_RotateXFApply(-pauseCtx->roll / 100.0f);
-                    break;
-                case PAUSE_MAP:
-                    pauseCtx->mapPageRoll = pauseCtx->roll + 314.0f;
-                    Matrix_RotateYF(-1.57f, MTXMODE_NEW);
-                    Matrix_Translate(0, sPauseMenuVerticalOffset / 100.0f, -93.0f, MTXMODE_APPLY);
-                    Matrix_Scale(0.78f, 0.78f, 0.78f, 1);
-                    Matrix_RotateXFApply(-pauseCtx->roll / 100.0f);
-                    break;
-                case PAUSE_QUEST:
-                    pauseCtx->questPageRoll = pauseCtx->roll + 314.0f;
-                    Matrix_RotateYF(-3.14f, MTXMODE_NEW);
-                    Matrix_Translate(0, sPauseMenuVerticalOffset / 100.0f, -93.0f, MTXMODE_APPLY);
-                    Matrix_Scale(0.78f, 0.78f, 0.78f, 1);
-                    Matrix_RotateXFApply(-pauseCtx->roll / 100.0f);
-                    break;
-                case PAUSE_MASK:
-                    pauseCtx->maskPageRoll = pauseCtx->roll + 314.0f;
-                    Matrix_RotateYF(1.57f, MTXMODE_NEW);
-                    Matrix_Translate(0, sPauseMenuVerticalOffset / 100.0f, -93.0f, MTXMODE_APPLY);
-                    Matrix_Scale(0.78f, 0.78f, 0.78f, 1);
-                    Matrix_RotateXFApply(-pauseCtx->roll / 100.0f);
-                    break;
+            // The prompt stands where the page was, which tips away behind it.
+            if (KaleidoScope_FindPage(pauseCtx->pageIndex) != NULL) {
+                *KaleidoScope_FindPage(pauseCtx->pageIndex)->roll(pauseCtx) = pauseCtx->roll + 314.0f;
+                KaleidoScope_SetPageMatrix(pauseCtx->pageIndex, pauseCtx->roll);
             }
             MATRIX_FINALIZE_AND_LOAD(POLY_OPA_DISP++, gfxCtx);
 
@@ -1085,18 +1019,6 @@ void KaleidoScope_DrawPages(PlayState* play, GraphicsContext* gfxCtx) {
     FrameInterpolation_RecordCloseChild();
 }
 
-TexturePtr D_8082B998[] = {
-    gPauseToMasksENGTex,
-    gPauseToSelectItemENGTex,
-    gPauseToMapENGTex,
-    gPauseToQuestStatusENGTex,
-};
-TexturePtr D_8082B9A8[] = {
-    gPauseToMapENGTex,
-    gPauseToQuestStatusENGTex,
-    gPauseToMasksENGTex,
-    gPauseToSelectItemENGTex,
-};
 void KaleidoScope_DrawInfoPanel(PlayState* play) {
     static s16 sPauseZRCursorColorTargets[][4] = {
         { 180, 210, 255, 220 },
@@ -1379,12 +1301,16 @@ void KaleidoScope_DrawInfoPanel(PlayState* play) {
                 gDPPipeSync(POLY_OPA_DISP++);
                 gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 200, 0, 255);
 
-                if (pauseCtx->cursorSpecialPos == PAUSE_CURSOR_PAGE_LEFT) {
-                    POLY_OPA_DISP =
-                        Gfx_DrawTexQuad4b(POLY_OPA_DISP, D_8082B998[pauseCtx->pageIndex], G_IM_FMT_IA, 128, 16, 0);
-                } else {
-                    POLY_OPA_DISP =
-                        Gfx_DrawTexQuad4b(POLY_OPA_DISP, D_8082B9A8[pauseCtx->pageIndex], G_IM_FMT_IA, 128, 16, 0);
+                // "To <page>", for the page beside this one on the arrow's side
+                const KaleidoPage* beside = KaleidoScope_FindPage(PauseRing_Neighbour(
+                    pauseCtx->pageIndex, (pauseCtx->cursorSpecialPos == PAUSE_CURSOR_PAGE_LEFT) ? -1 : 1));
+                if (beside != NULL) {
+                    TexturePtr label = (beside->toLabel != NULL)        ? beside->toLabel
+                                       : (beside->toLabelWords != NULL) ? PauseTitles_ToLabel(beside->toLabelWords, gPauseToMasksENGTex)
+                                                                        : NULL;
+                    if (label != NULL) {
+                        POLY_OPA_DISP = Gfx_DrawTexQuad4b(POLY_OPA_DISP, label, G_IM_FMT_IA, 128, 16, 0);
+                    }
                 }
             }
         } else if ((!pauseCtx->pageIndex || (pauseCtx->pageIndex == PAUSE_MASK)) &&
@@ -1404,7 +1330,9 @@ void KaleidoScope_DrawInfoPanel(PlayState* play) {
 
             pauseCtx->infoPanelVtx[21].v.tc[0] = pauseCtx->infoPanelVtx[23].v.tc[0] = 64 * (1 << 5);
 
-            gSPDisplayList(POLY_OPA_DISP++, gCButtonIconsDL);
+            if (!ArtistHubHud_DrawEquipPrompt(play, &pauseCtx->infoPanelVtx[16])) {
+                gSPDisplayList(POLY_OPA_DISP++, gCButtonIconsDL);
+            }
 
             gDPPipeSync(POLY_OPA_DISP++);
             gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, 255);
@@ -1514,6 +1442,7 @@ void KaleidoScope_UpdateNamePanel(PlayState* play) {
     }
 }
 
+// The map page on its own, for the owl's warp: as the map page (sPages), without the hooks other code adds to pages.
 void KaleidoScope_DrawOwlWarpMapPage(PlayState* play) {
     PauseContext* pauseCtx = &play->pauseCtx;
 
@@ -1526,35 +1455,13 @@ void KaleidoScope_DrawOwlWarpMapPage(PlayState* play) {
 
     gDPSetPrimColorOverride(POLY_OPA_DISP++, 0, 0, 180, 180, 120, 255, COSMETIC_ID("Menus.PausePanels"));
 
-    Matrix_RotateYF(-1.57f, MTXMODE_NEW);
-    Matrix_Translate(0.0f, sPauseMenuVerticalOffset / 100.0f, -93.0f, MTXMODE_APPLY);
-    Matrix_Scale(0.78f, 0.78f, 0.78f, MTXMODE_APPLY);
-    Matrix_RotateXFApply(-pauseCtx->mapPageRoll / 100.0f);
-
+    KaleidoScope_SetPageMatrix(PAUSE_MAP, pauseCtx->mapPageRoll);
     MATRIX_FINALIZE_AND_LOAD(POLY_OPA_DISP++, play->state.gfxCtx);
-
     POLY_OPA_DISP = KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->mapPageVtx, sMapPageBgTextures);
 
-    Matrix_RotateYF(R_PAUSE_WORLD_MAP_YAW / 1000.0f, MTXMODE_NEW);
-
-    if ((pauseCtx->state == PAUSE_STATE_OPENING_3) || (pauseCtx->state == PAUSE_STATE_OWL_WARP_3) ||
-        (pauseCtx->state >= PAUSE_STATE_OWL_WARP_6) ||
-        ((pauseCtx->state == PAUSE_STATE_SAVEPROMPT) && ((pauseCtx->savePromptState == PAUSE_SAVEPROMPT_STATE_3) ||
-                                                         (pauseCtx->savePromptState == PAUSE_SAVEPROMPT_STATE_7)))) {
-        Matrix_Translate(0.0f, (R_PAUSE_WORLD_MAP_Y_OFFSET - 8000) / 100.0f, R_PAUSE_WORLD_MAP_DEPTH / 100.0f,
-                         MTXMODE_APPLY);
-    } else {
-        Matrix_Translate(0.0f, R_PAUSE_WORLD_MAP_Y_OFFSET / 100.0f, R_PAUSE_WORLD_MAP_DEPTH / 100.0f, MTXMODE_APPLY);
-    }
-
-    Matrix_Scale(1.0f, 1.0f, 1.0f, MTXMODE_APPLY);
-    Matrix_RotateXFApply(-pauseCtx->mapPageRoll / 100.0f);
-
-    MATRIX_FINALIZE_AND_LOAD(POLY_OPA_DISP++, play->state.gfxCtx);
-
-    KaleidoScope_DrawWorldMap(play);
-
     CLOSE_DISPS(play->state.gfxCtx);
+
+    KaleidoScope_DrawMapContents(play, true);
 }
 
 void KaleidoScope_DrawOwlWarpInfoPanel(PlayState* play) {
@@ -1804,8 +1711,7 @@ void KaleidoScope_UpdateSwitchPage(PlayState* play, Input* input) {
 
     //! FAKE
     if (1) {
-        pauseCtx->eye.x += sPageSwitchEyeDx[pauseCtx->nextPageMode] * 2.0f;
-        pauseCtx->eye.z += sPageSwitchEyeDz[pauseCtx->nextPageMode] * 2.0f;
+        KaleidoScope_StepPageTurnEye(pauseCtx);
 
         if (pauseCtx->switchPageTimer < 32) {
             sPauseCursorLeftX -= TRUNCF_BINANG(sPauseCursorLeftMoveOffsetX / 4);
@@ -1819,7 +1725,7 @@ void KaleidoScope_UpdateSwitchPage(PlayState* play, Input* input) {
 
         if (pauseCtx->switchPageTimer == 64) {
             pauseCtx->switchPageTimer = 0;
-            pauseCtx->pageIndex = sPageSwitchNextPageIndex[pauseCtx->nextPageMode];
+            pauseCtx->pageIndex = KaleidoScope_PageTurnTarget(pauseCtx);
             pauseCtx->mainState = PAUSE_MAIN_STATE_IDLE;
 
             KaleidoScope_HandlePageToggles(play, input);
@@ -2593,6 +2499,11 @@ void KaleidoScope_SetVertices(PlayState* play, GraphicsContext* gfxCtx) {
         pauseCtx->maskPageVtx = GRAPH_ALLOC(gfxCtx, ((PAGE_BG_QUADS + VTX_PAGE_MASK_QUADS) * 4) * sizeof(Vtx));
         KaleidoScope_SetPageVertices(play, pauseCtx->maskPageVtx, VTX_PAGE_MASK, VTX_PAGE_MASK_QUADS);
 
+        // 2S2H [Artist Hub] The save page: a background, like the mask page's, and contents of its own
+        pauseCtx->savePageVtx = GRAPH_ALLOC(gfxCtx, (PAGE_BG_QUADS * 4) * sizeof(Vtx));
+        sSavePageTexs[SAVE_PAGE_TITLE_SECTION] = PauseTitles_TitleStrip(gPauseSave10JPNTex, "SAVE");
+        KaleidoScope_SetPageVertices(play, pauseCtx->savePageVtx, VTX_PAGE_MASK, 0);
+
         // #region 2S2H [Dpad] Increase size of allocation when you have dpad items
         u32 quadMaskMax = QUAD_MASK_MAX;
         quadMaskMax += EQUIP_SLOT_D_MAX;
@@ -3074,6 +2985,11 @@ void KaleidoScope_DrawCursor(PlayState* play) {
     prevY = pauseCtx->cursorY;
     // #endregion
 
+    // 2S2H [Artist Hub] The save page shows its chosen button with a box instead
+    if ((pauseCtx->pageIndex == PAUSE_SAVE) && (pauseCtx->cursorSpecialPos == 0)) {
+        return;
+    }
+
     OPEN_DISPS(play->state.gfxCtx);
 
     if ((pauseCtx->mainState == PAUSE_MAIN_STATE_IDLE) ||
@@ -3263,8 +3179,7 @@ void KaleidoScope_GrayOutTextureRGBA32(u32* texture, u16 pixelCount) {
 void KaleidoScope_UpdateOpening(PlayState* play) {
     PauseContext* pauseCtx = &play->pauseCtx;
 
-    pauseCtx->eye.x += sPageSwitchEyeDx[pauseCtx->nextPageMode] * 2.0f;
-    pauseCtx->eye.z += sPageSwitchEyeDz[pauseCtx->nextPageMode] * 2.0f;
+    KaleidoScope_StepPageTurnEye(pauseCtx);
     pauseCtx->switchPageTimer += 8;
 
     if (pauseCtx->switchPageTimer == 64) {
@@ -3301,13 +3216,13 @@ void KaleidoScope_UpdateOpening(PlayState* play) {
             gSaveContext.buttonStatus[EQUIP_SLOT_A] = BTN_DISABLED;
         }
 
-        pauseCtx->pageIndex = sPageSwitchNextPageIndex[pauseCtx->nextPageMode];
+        pauseCtx->pageIndex = KaleidoScope_PageTurnTarget(pauseCtx);
         pauseCtx->mainState = PAUSE_MAIN_STATE_IDLE;
         pauseCtx->state++; // PAUSE_STATE_MAIN
         pauseCtx->alpha = 255;
         Interface_SetBButtonInterfaceDoAction(play, DO_ACTION_RETURN);
     } else if (pauseCtx->switchPageTimer == 64) {
-        pauseCtx->pageIndex = sPageSwitchNextPageIndex[pauseCtx->nextPageMode];
+        pauseCtx->pageIndex = KaleidoScope_PageTurnTarget(pauseCtx);
         pauseCtx->nextPageMode = (pauseCtx->pageIndex * 2) + 1;
     }
 }
@@ -3437,7 +3352,7 @@ void KaleidoScope_Update(PlayState* play) {
 
         case PAUSE_STATE_OPENING_3:
             pauseCtx->infoPanelOffsetY += 10;
-            pauseCtx->itemPageRoll = pauseCtx->mapPageRoll = pauseCtx->questPageRoll = pauseCtx->maskPageRoll -= 40.0f;
+            pauseCtx->savePageRoll = pauseCtx->itemPageRoll = pauseCtx->mapPageRoll = pauseCtx->questPageRoll = pauseCtx->maskPageRoll -= 40.0f;
 
             interfaceCtx->startAlpha += 63;
             sPauseCursorLeftX += TRUNCF_BINANG(sPauseCursorLeftMoveOffsetX / 4);
@@ -3662,7 +3577,7 @@ void KaleidoScope_Update(PlayState* play) {
                 case PAUSE_SAVEPROMPT_STATE_3:
                 case PAUSE_SAVEPROMPT_STATE_7:
                     if (pauseCtx->roll != (D_8082B90C + 160.0f)) {
-                        pauseCtx->itemPageRoll = pauseCtx->mapPageRoll = pauseCtx->questPageRoll =
+                        pauseCtx->savePageRoll = pauseCtx->itemPageRoll = pauseCtx->mapPageRoll = pauseCtx->questPageRoll =
                             pauseCtx->maskPageRoll += 40.0f;
                         pauseCtx->roll += 40.0f;
                         pauseCtx->infoPanelOffsetY -= 10;
@@ -3675,7 +3590,7 @@ void KaleidoScope_Update(PlayState* play) {
                     } else {
                         pauseCtx->debugEditor = DEBUG_EDITOR_NONE;
                         pauseCtx->state = PAUSE_STATE_UNPAUSE_CLOSE;
-                        pauseCtx->itemPageRoll = pauseCtx->mapPageRoll = pauseCtx->questPageRoll =
+                        pauseCtx->savePageRoll = pauseCtx->itemPageRoll = pauseCtx->mapPageRoll = pauseCtx->questPageRoll =
                             pauseCtx->maskPageRoll = 160.0f;
                         pauseCtx->roll = -434.0f;
                         pauseCtx->namedItem = PAUSE_ITEM_NONE;
@@ -3692,7 +3607,7 @@ void KaleidoScope_Update(PlayState* play) {
                         pauseCtx->state = PAUSE_STATE_MAIN;
                         pauseCtx->savePromptState = PAUSE_SAVEPROMPT_STATE_APPEARING;
                         pauseCtx->roll = -314.0f;
-                        pauseCtx->itemPageRoll = pauseCtx->mapPageRoll = pauseCtx->questPageRoll =
+                        pauseCtx->savePageRoll = pauseCtx->itemPageRoll = pauseCtx->mapPageRoll = pauseCtx->questPageRoll =
                             pauseCtx->maskPageRoll = 0.0f;
                         Interface_SetAButtonDoAction(play, DO_ACTION_INFO);
                         gSaveContext.buttonStatus[EQUIP_SLOT_B] =
@@ -3858,7 +3773,7 @@ void KaleidoScope_Update(PlayState* play) {
         case PAUSE_STATE_GAMEOVER_5:
             pauseCtx->infoPanelOffsetY += 10;
             pauseCtx->roll -= 40.0f;
-            pauseCtx->itemPageRoll = pauseCtx->mapPageRoll = pauseCtx->questPageRoll = pauseCtx->maskPageRoll =
+            pauseCtx->savePageRoll = pauseCtx->itemPageRoll = pauseCtx->mapPageRoll = pauseCtx->questPageRoll = pauseCtx->maskPageRoll =
                 pauseCtx->roll;
             interfaceCtx->startAlpha += 63;
             sGameOverRectPosY -= 3;
@@ -4123,7 +4038,7 @@ void KaleidoScope_Update(PlayState* play) {
             } else {
                 pauseCtx->debugEditor = DEBUG_EDITOR_NONE;
                 pauseCtx->state = PAUSE_STATE_UNPAUSE_CLOSE;
-                pauseCtx->itemPageRoll = pauseCtx->mapPageRoll = pauseCtx->questPageRoll = pauseCtx->maskPageRoll =
+                pauseCtx->savePageRoll = pauseCtx->itemPageRoll = pauseCtx->mapPageRoll = pauseCtx->questPageRoll = pauseCtx->maskPageRoll =
                     160.0f;
                 pauseCtx->namedItem = PAUSE_ITEM_NONE;
                 interfaceCtx->startAlpha = 0;
@@ -4135,7 +4050,7 @@ void KaleidoScope_Update(PlayState* play) {
         case PAUSE_STATE_UNPAUSE_SETUP:
             if (pauseCtx->itemPageRoll != 160.0f) {
                 pauseCtx->infoPanelOffsetY -= 10;
-                pauseCtx->itemPageRoll = pauseCtx->mapPageRoll = pauseCtx->questPageRoll = pauseCtx->maskPageRoll +=
+                pauseCtx->savePageRoll = pauseCtx->itemPageRoll = pauseCtx->mapPageRoll = pauseCtx->questPageRoll = pauseCtx->maskPageRoll +=
                     40.0f;
                 interfaceCtx->startAlpha -= 63;
                 sPauseCursorLeftX -= TRUNCF_BINANG(sPauseCursorLeftMoveOffsetX / 4);
@@ -4148,6 +4063,7 @@ void KaleidoScope_Update(PlayState* play) {
                 pauseCtx->debugEditor = DEBUG_EDITOR_NONE;
                 pauseCtx->state = PAUSE_STATE_UNPAUSE_CLOSE;
                 pauseCtx->maskPageRoll = 160.0f;
+                pauseCtx->savePageRoll = 160.0f;
                 pauseCtx->questPageRoll = 160.0f;
                 pauseCtx->mapPageRoll = 160.0f;
                 pauseCtx->itemPageRoll = 160.0f;
@@ -4278,26 +4194,9 @@ void KaleidoScope_Update(PlayState* play) {
         (((pauseCtx->state >= PAUSE_STATE_OPENING_3) && (pauseCtx->state <= PAUSE_STATE_SAVEPROMPT)) ||
          ((pauseCtx->state >= PAUSE_STATE_GAMEOVER_2) && (pauseCtx->state <= PAUSE_STATE_UNPAUSE_SETUP)))) {
         if (!IS_PAUSE_STATE_GAMEOVER(pauseCtx)) {
-            switch (pauseCtx->pageIndex) {
-                case PAUSE_ITEM:
-                    KaleidoScope_UpdateItemCursor(play);
-                    break;
-
-                case PAUSE_MAP:
-                    if (sInDungeonScene) {
-                        KaleidoScope_UpdateDungeonCursor(play);
-                    } else {
-                        KaleidoScope_UpdateWorldMapCursor(play);
-                    }
-                    break;
-
-                case PAUSE_QUEST:
-                    KaleidoScope_UpdateQuestCursor(play);
-                    break;
-
-                case PAUSE_MASK:
-                    KaleidoScope_UpdateMaskCursor(play);
-                    break;
+            const KaleidoPage* current = KaleidoScope_FindPage(pauseCtx->pageIndex);
+            if (current != NULL) {
+                current->updateCursor(play);
             }
 
             if ((pauseCtx->state == PAUSE_STATE_MAIN) &&

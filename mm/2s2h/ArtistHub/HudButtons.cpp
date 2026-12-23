@@ -1,6 +1,8 @@
 #include "HudButtons.h"
+#include "ModernControls.h"
 #include "QuickItems.h"
 #include "HudPictures.h"
+#include "PauseTitles.h"
 
 #include <algorithm>
 #include <chrono>
@@ -452,10 +454,26 @@ std::shared_ptr<Ship::Controller> PlayerController() {
     return Ship::Context::GetRawInstance()->GetControlDeck()->GetControllerByPort(0);
 }
 
+// A controller's button for an N64 (or 2Ship custom) button, or nothing. Never Controller::GetButton for a button
+// that may not exist: it adds an empty one, which crashes the next read of the controller.
+std::shared_ptr<Ship::ControllerButton> FindButton(const std::shared_ptr<Ship::Controller>& controller, uint32_t n64) {
+    if (controller == nullptr) {
+        return nullptr;
+    }
+    const auto buttons = controller->GetAllButtons();
+    const auto found = buttons.find((CONTROLLERBUTTONS_T)n64);
+    return found != buttons.end() ? found->second : nullptr;
+}
+
 // The symbol for whatever the player has mapped to an N64 button.
-Symbol SymbolFor(uint16_t n64Button, const Device& device) {
+Symbol SymbolFor(uint32_t n64Button, const Device& device) {
+    if (device.family != Family::Keyboard) {
+        if (const std::string input = ModernControls::InputFor(n64Button); !input.empty()) {
+            return PadSymbol(input, device);
+        }
+    }
     auto controller = PlayerController();
-    auto button = controller != nullptr ? controller->GetButton(n64Button) : nullptr;
+    auto button = FindButton(controller, n64Button);
     return button != nullptr ? BestSymbol(button->GetAllButtonMappings(), device) : Symbol{};
 }
 
@@ -588,13 +606,16 @@ float ArrowDistance(float x, float y, float cx, float cy, float size, Dir dir) {
     return std::max(slope, -v - half);
 }
 
-const stbtt_fontinfo* LetterFont() {
-    static stbtt_fontinfo sInfo;
-    static std::shared_ptr<Ship::Font> sFont;
-    static bool sTried = false;
-    if (!sTried) {
-        sTried = true;
-        const std::string path = "fonts/Montserrat-Regular.ttf";
+// A font shipped in 2ship.o2r, read once (nullptr when it's missing).
+const stbtt_fontinfo* LoadFont(const std::string& path) {
+    struct Loaded {
+        stbtt_fontinfo info;
+        std::shared_ptr<Ship::Font> font; // keeps the font's bytes alive
+    };
+    static std::map<std::string, Loaded> sLoaded;
+    auto found = sLoaded.find(path);
+    if (found == sLoaded.end()) {
+        Loaded loaded{};
         auto init = std::make_shared<Ship::ResourceInitData>();
         init->Format = RESOURCE_FORMAT_BINARY;
         init->Type = static_cast<uint32_t>(RESOURCE_TYPE_FONT);
@@ -604,18 +625,22 @@ const stbtt_fontinfo* LetterFont() {
             Ship::Context::GetRawInstance()->GetResourceManager()->LoadResource(path, false, init));
         if (font != nullptr && font->Data != nullptr) {
             const auto* data = reinterpret_cast<const unsigned char*>(font->Data);
-            if (stbtt_InitFont(&sInfo, data, stbtt_GetFontOffsetForIndex(data, 0))) {
-                sFont = font;
+            if (stbtt_InitFont(&loaded.info, data, stbtt_GetFontOffsetForIndex(data, 0))) {
+                loaded.font = font;
             }
         }
+        found = sLoaded.emplace(path, loaded).first;
     }
-    return sFont != nullptr ? &sInfo : nullptr;
+    return found->second.font != nullptr ? &found->second.info : nullptr;
+}
+
+const stbtt_fontinfo* LetterFont() {
+    return LoadFont("fonts/Montserrat-Regular.ttf");
 }
 
 constexpr float kTextGrow = 0.032f; // the regular weight, thickened by this much of its size
 
-float TextWidth(const std::string& text, float em) {
-    const stbtt_fontinfo* font = LetterFont();
+float TextWidth(const stbtt_fontinfo* font, const std::string& text, float em) {
     if (font == nullptr) {
         return 0.0f;
     }
@@ -630,8 +655,8 @@ float TextWidth(const std::string& text, float em) {
 }
 
 // Centred on (cx, cy) by the height of its capitals.
-void Text(Canvas& canvas, const std::string& text, float cx, float cy, float em, Rgb colour) {
-    const stbtt_fontinfo* font = LetterFont();
+void Text(Canvas& canvas, const stbtt_fontinfo* font, const std::string& text, float cx, float cy, float em,
+          Rgb colour) {
     if (font == nullptr) {
         return;
     }
@@ -640,7 +665,7 @@ void Text(Canvas& canvas, const std::string& text, float cx, float cy, float em,
     const int pad = (int)std::ceil(grow) + 2;
     const float perPixel = 100.0f / pad;
     const float baseline = cy + 0.35f * em; // capitals are 0.7 em tall
-    float x = cx - TextWidth(text, em) * 0.5f + grow * 0.5f;
+    float x = cx - TextWidth(font, text, em) * 0.5f + grow * 0.5f;
     for (unsigned char c : text) {
         int advance = 0, bearing = 0, w = 0, h = 0, ox = 0, oy = 0;
         stbtt_GetCodepointHMetrics(font, c, &advance, &bearing);
@@ -684,7 +709,7 @@ Canvas DrawSymbol(const Symbol& s, int face) {
     const float em = h * (s.kind == Kind::Letter ? 0.74f : s.text.size() == 1 ? 0.68f : 0.58f);
     float w = h;
     if (s.kind == Kind::Pill || (s.kind == Kind::Key && lettered)) {
-        w = std::max(h * (s.kind == Kind::Pill ? 1.25f : 1.0f), TextWidth(s.text, em) + h * 0.5f);
+        w = std::max(h * (s.kind == Kind::Pill ? 1.25f : 1.0f), TextWidth(LetterFont(), s.text, em) + h * 0.5f);
     }
     const int tall = PictureHeight(s, face);
     const bool pointer = HasPointer(s);
@@ -709,11 +734,11 @@ Canvas DrawSymbol(const Symbol& s, int face) {
     switch (s.kind) {
         case Kind::Letter:
         case Kind::Pill:
-            Text(c, s.text, cx, cy, em, kInk);
+            Text(c, LetterFont(), s.text, cx, cy, em, kInk);
             break;
         case Kind::Key:
             if (lettered) {
-                Text(c, s.text, cx, cy, em, kInk);
+                Text(c, LetterFont(), s.text, cx, cy, em, kInk);
             } else {
                 c.Fill(kInk, 1.0f, [&](float x, float y) { return ArrowDistance(x, y, cx, cy, h * 0.42f, s.dir); });
             }
@@ -722,7 +747,7 @@ Canvas DrawSymbol(const Symbol& s, int face) {
             // A ring inside the rim, like a stick seen from above.
             c.Fill(kInk, 1.0f,
                    [&](float x, float y) { return std::fabs(std::hypot(x - cx, y - cy) - h * 0.39f) - h * 0.03f; });
-            Text(c, s.text, cx, cy, h * 0.60f, kInk);
+            Text(c, LetterFont(), s.text, cx, cy, h * 0.60f, kInk);
             break;
         case Kind::DPad: {
             const float arm = h * 0.37f, half = h * 0.125f;
@@ -980,13 +1005,14 @@ float DrawBadge(HudEditorElementID element, const Symbol& symbol, Family family,
 const Picture& EdgedText(const std::string& text, float size, HudEditorElementID element) {
     const int px = Pixels(size, element);
     return Cached("text:" + text + ":" + std::to_string(px), [&] {
-        Canvas c((int)std::ceil(TextWidth(text, (float)px)) + 6, px + 6);
+        const stbtt_fontinfo* font = LetterFont();
+        Canvas c((int)std::ceil(TextWidth(font, text, (float)px)) + 6, px + 6);
         for (int dy = -2; dy <= 2; dy++) {
             for (int dx = -2; dx <= 2; dx++) {
-                Text(c, text, c.w * 0.5f + dx, c.h * 0.5f + dy, (float)px, kDark);
+                Text(c, font, text, c.w * 0.5f + dx, c.h * 0.5f + dy, (float)px, kDark);
             }
         }
-        Text(c, text, c.w * 0.5f, c.h * 0.5f, (float)px, kFace);
+        Text(c, font, text, c.w * 0.5f, c.h * 0.5f, (float)px, kFace);
         return ToPicture(c, 0.0f);
     });
 }
@@ -1454,7 +1480,7 @@ static std::vector<std::pair<bool, std::string>> InputsFor(uint32_t button, int 
         for (const auto& [direction, mappings] : controller->GetLeftStick()->GetAllAxisDirectionMappings()) {
             add(mappings);
         }
-    } else if (auto n64 = controller->GetButton((CONTROLLERBUTTONS_T)button)) {
+    } else if (auto n64 = FindButton(controller, button)) {
         add(n64->GetAllButtonMappings());
     }
     return out;
@@ -1494,7 +1520,7 @@ ImTextureID InputPicture(uint32_t button, int port, bool keys, int face, ImVec2&
             letters += one.kind == Kind::Key && one.text.size() == 1 ? one.text : "";
         }
         symbol = letters.size() == 4 ? Letters(Kind::Key, letters) : WithoutDirection(symbol);
-    } else if (auto n64 = controller->GetButton((CONTROLLERBUTTONS_T)button)) {
+    } else if (auto n64 = FindButton(controller, button)) {
         symbol = BestSymbol(n64->GetAllButtonMappings(), device);
     }
     return symbol.kind == Kind::None ? 0 : MenuBadge(symbol, device.family, face, size);
@@ -1566,6 +1592,49 @@ extern "C" int ArtistHubHud_On(void) {
     return CVarGetInteger(kOn, 0);
 }
 
+// Modern Controls' D-pad, as in the remake: the mask above, the ocarina left, Tatl right, nothing below yet. Right,
+// left, down, up, as the game numbers them.
+enum class DpadShows { Slot, Tatl, Nothing };
+constexpr DpadShows kModernDpad[4] = { DpadShows::Tatl, DpadShows::Slot, DpadShows::Nothing, DpadShows::Slot };
+
+float Ellipse(float x, float y, float cx, float cy, float rx, float ry) {
+    const float dx = (x - cx) / rx, dy = (y - cy) / ry;
+    return (std::sqrt(dx * dx + dy * dy) - 1.0f) * std::min(rx, ry);
+}
+
+// Tatl beside the D-pad: the player's picture "Other/Tatl" from the HUD folder when there is one (white, drawn
+// see-through), or a simple one drawn in code. Brighter while she has something to say.
+constexpr float kTatlOpacity = 0.6f, kTatlCallingOpacity = 0.95f;
+
+const Picture& TatlPicture(int px) {
+    const std::filesystem::path file = HudPictures::Find("Other/Tatl");
+    if (!file.empty()) {
+        const Picture& own = Cached("tatlfile:" + file.string() + ":" + FileStamp(file) + ":" + std::to_string(px),
+                                    [&] { return ToPicture(LoadPicture(file, px), 0.0f); });
+        if (own.w != 0) {
+            return own;
+        }
+    }
+    return Cached("tatl:" + std::to_string(px), [&] {
+        Canvas c(px, px);
+        const float m = px * 0.5f, wingX = px * 0.22f, wingY = px * 0.1f;
+        c.Fill(kFace, 0.55f, [=](float x, float y) {
+            return std::min(Ellipse(x, y, m - wingX, m - wingY, px * 0.2f, px * 0.13f),
+                            Ellipse(x, y, m + wingX, m - wingY, px * 0.2f, px * 0.13f));
+        });
+        c.Fill(kFace, 1.0f, [=](float x, float y) { return std::hypot(x - m, y - m - px * 0.06f) - px * 0.15f; });
+        return ToPicture(c, 0.0f);
+    });
+}
+
+void DrawTatlMark(float x, float y, float size, bool calling, int alpha) {
+    const Picture& fairy = TatlPicture(Pixels(size, HUD_EDITOR_ELEMENT_D_PAD));
+    const float w = size * fairy.w / std::max(fairy.h, 1); // the picture keeps its shape
+    const float opacity = calling ? kTatlCallingOpacity : kTatlOpacity;
+    DrawPicture(HUD_EDITOR_ELEMENT_D_PAD, { x - w * 0.5f, y - size * 0.5f, w, size }, fairy,
+                White((int)(alpha * opacity)));
+}
+
 extern "C" void ArtistHubHud_DrawSlots(PlayState* play, int tatlAlpha, TexturePtr tatlLabel) {
     InterfaceContext* interfaceCtx = &play->interfaceCtx;
     const Device device = CurrentDevice();
@@ -1586,21 +1655,22 @@ extern "C" void ArtistHubHud_DrawSlots(PlayState* play, int tatlAlpha, TexturePt
         const auto& dpad = interfaceCtx->shipInterface.dpad;
         const s16 alphas[4] = { dpad.dRightAlpha, dpad.dLeftAlpha, dpad.dDownAlpha, dpad.dUpAlpha };
         constexpr float kX[4] = { 295, 263, 279, 279 }, kY[4] = { 63, 63, 79, 47 };
+        const bool modern = ModernControls_On();
         for (int i = 0; i < 4; i++) {
-            DrawSlot(HUD_EDITOR_ELEMENT_D_PAD, kX[i] - 1, kY[i] - 1, 18, alphas[i]);
+            switch (modern ? kModernDpad[i] : DpadShows::Slot) {
+                case DpadShows::Slot:
+                    DrawSlot(HUD_EDITOR_ELEMENT_D_PAD, kX[i] - 1, kY[i] - 1, 18, alphas[i]);
+                    break;
+                case DpadShows::Tatl:
+                    DrawTatlMark(kX[i] + 8, kY[i] + 8, 14, tatlAlpha > 0, alphas[1]);
+                    break;
+                case DpadShows::Nothing:
+                    break;
+            }
         }
     }
 
-    if (IS_PAUSED(&play->pauseCtx) && !IS_PAUSE_STATE_GAMEOVER(&play->pauseCtx)) {
-        const int alpha = interfaceCtx->startAlpha;
-        DrawBand(HUD_EDITOR_ELEMENT_START, { 100, 22, 70, 15 }, alpha);
-        DrawWord(HUD_EDITOR_ELEMENT_START, { 119, 22, 45, 15 },
-                 interfaceCtx->doActionSegment[DO_ACTION_SEG_START].mainTex, DO_ACTION_TEX_WIDTH, DO_ACTION_TEX_HEIGHT,
-                 alpha);
-        DrawBadge(HUD_EDITOR_ELEMENT_START, SymbolFor(BTN_START, device), device.family, 121, 29.5f, 12 * scale,
-                  Anchor::Right, BadgeColour(COSMETIC_ID("Buttons.Start"), alpha));
-    }
-    if (tatlAlpha > 0) {
+    if (tatlAlpha > 0 && !ModernControls_On()) {
         // Beside the word while it fits there; larger badges would cover C-Left's, so they go below it,
         // in the gap between the items.
         const bool below = scale > 1.1f;
@@ -1613,6 +1683,95 @@ extern "C" void ArtistHubHud_DrawSlots(PlayState* play, int tatlAlpha, TexturePt
     RestoreState();
 }
 
+// Modern Controls' item slot, as in the remake: the button that turns the carousel above it, with a square for each
+// item either side of the chosen one (up to kCarouselSquares), and the button that uses the item below it.
+// Positions are from the C-Left slot's default place, which the slot is moved from like everything here.
+constexpr int kCarouselSquares = 2;
+constexpr float kSlotCentreX = 240.5f, kSlotCentreY = 31.5f; // C-Left's slot (DrawSlots)
+constexpr float kTurnBadgeY = -19.0f, kUseBadgeY = 19.0f;    // from the slot's centre
+constexpr float kSquareSize = 3.0f, kSquareGap = 5.0f;
+
+void DrawCarouselMarks(PlayState* play, const Device& device, float scale) {
+    const int alpha = play->interfaceCtx.cLeftAlpha;
+    const float size = 11.0f * scale, x = kSlotCentreX, y = kSlotCentreY;
+    DrawBadge(HUD_EDITOR_ELEMENT_C_LEFT, PadSymbol(ModernControls::TurnInput(), device), device.family, x, y + kTurnBadgeY, size,
+              Anchor::Centre, White(alpha));
+    DrawBadge(HUD_EDITOR_ELEMENT_C_LEFT, SymbolFor(BTN_CLEFT, device), device.family, x, y + kUseBadgeY, size,
+              Anchor::Centre, White(alpha));
+    s32 index = 0, count = 0;
+    QuickItems_Position(&index, &count);
+    if (index < 0) {
+        return;
+    }
+    const int before = std::min(index, kCarouselSquares), after = std::min(count - 1 - index, kCarouselSquares);
+    const float reach = size * 0.9f; // from the badge's centre to the first square
+    for (int i = 1; i <= std::max(before, after); i++) {
+        const float away = reach + (i - 1) * kSquareGap * scale;
+        for (int side : { -1, 1 }) {
+            if ((side < 0 ? before : after) >= i) {
+                const float sx = x + side * away, sy = y + kTurnBadgeY, sq = kSquareSize * scale;
+                DrawSlot(HUD_EDITOR_ELEMENT_C_LEFT, sx - sq * 0.5f, sy - sq * 0.5f, sq, alpha / 2);
+            }
+        }
+    }
+}
+
+// ---- The pause screen's prompts: one row across the top, each button the same size with its word beside it ----------
+
+struct Prompt {
+    Symbol symbol;
+    TexturePtr word; // one of the game's 48x16 word pictures
+    const char* colour; // the button's cosmetic
+    int alpha;
+};
+
+constexpr float kPromptY = 29.5f;        // the row's middle, above the pause screen's headings
+constexpr float kPromptBadge = 12.0f;    // every button's size
+constexpr float kPromptWordWidth = 36.0f, kPromptWordHeight = 13.0f;
+constexpr float kPromptGap = 2.0f;       // between a button and its word
+constexpr float kPromptSpacing = 6.0f;   // between one prompt and the next
+constexpr float kPromptCentreX = 146.0f; // left of the middle, clear of the item slot's badge top right
+
+std::vector<Prompt> PausePrompts(PlayState* play, const Device& device) {
+    InterfaceContext* interfaceCtx = &play->interfaceCtx;
+    std::vector<Prompt> prompts;
+    prompts.push_back({ SymbolFor(BTN_START, device), interfaceCtx->doActionSegment[DO_ACTION_SEG_START].mainTex,
+                        COSMETIC_ID("Buttons.Start"), interfaceCtx->startAlpha });
+    if (interfaceCtx->bButtonInterfaceDoActionActive) {
+        prompts.push_back({ SymbolFor(BTN_B, device), interfaceCtx->doActionSegment[DO_ACTION_SEG_B].mainTex,
+                            COSMETIC_ID("Buttons.B"), interfaceCtx->bAlpha });
+    }
+    if (interfaceCtx->aButtonDoAction != DO_ACTION_NONE) {
+        const bool main = interfaceCtx->aButtonState <= A_BTN_STATE_CHANGE_1_UNPAUSED ||
+                          interfaceCtx->aButtonState == A_BTN_STATE_CHANGE_1_PAUSED;
+        const auto& words = interfaceCtx->doActionSegment[DO_ACTION_SEG_A];
+        prompts.push_back({ SymbolFor(BTN_A, device), main ? words.mainTex : words.subTex, COSMETIC_ID("Buttons.A"),
+                            interfaceCtx->aAlpha });
+    }
+    return prompts;
+}
+
+void DrawPausePrompts(PlayState* play, const Device& device) {
+    const std::vector<Prompt> prompts = PausePrompts(play, device);
+    const float scale = ButtonScale(), badge = kPromptBadge * scale;
+    const float one = badge + kPromptGap + kPromptWordWidth;
+    const float total = one * prompts.size() + kPromptSpacing * (prompts.size() - 1);
+    float x = kPromptCentreX - total * 0.5f;
+    for (const Prompt& p : prompts) {
+        const float wordX = x + badge + kPromptGap, wordY = kPromptY - kPromptWordHeight * 0.5f;
+        DrawBand(HUD_EDITOR_ELEMENT_START, { x - 4, wordY, one + 8, kPromptWordHeight }, p.alpha);
+        DrawWord(HUD_EDITOR_ELEMENT_START, { wordX, wordY, kPromptWordWidth, kPromptWordHeight }, p.word,
+                 DO_ACTION_TEX_WIDTH, DO_ACTION_TEX_HEIGHT, p.alpha);
+        DrawBadge(HUD_EDITOR_ELEMENT_START, p.symbol, device.family, x + badge * 0.5f, kPromptY, badge, Anchor::Centre,
+                  BadgeColour(p.colour, p.alpha));
+        x += one + kPromptSpacing;
+    }
+}
+
+extern "C" int ArtistHubHud_DrawsPausePrompts(PlayState* play) {
+    return ArtistHubHud_On() && IS_PAUSED(&play->pauseCtx) && !IS_PAUSE_STATE_GAMEOVER(&play->pauseCtx);
+}
+
 extern "C" void ArtistHubHud_DrawBadges(PlayState* play) {
     InterfaceContext* interfaceCtx = &play->interfaceCtx;
     const Device device = CurrentDevice();
@@ -1621,14 +1780,24 @@ extern "C" void ArtistHubHud_DrawBadges(PlayState* play) {
 
     Gfx_SetupDL39_Overlay(play->state.gfxCtx);
 
-    DrawBadge(HUD_EDITOR_ELEMENT_B, SymbolFor(BTN_B, device), device.family, 172, 18, size, Anchor::Centre,
-              BadgeColour(COSMETIC_ID("Buttons.B"), interfaceCtx->bAlpha));
-    DrawBadge(HUD_EDITOR_ELEMENT_C_LEFT, SymbolFor(BTN_CLEFT, device), device.family, 233, 19, size,
-              Anchor::Centre, BadgeColour(COSMETIC_ID("Buttons.CLeft"), interfaceCtx->cLeftAlpha));
+    if (ArtistHubHud_DrawsPausePrompts(play)) {
+        DrawPausePrompts(play, device);
+    } else {
+        DrawBadge(HUD_EDITOR_ELEMENT_B, SymbolFor(BTN_B, device), device.family, 172, 18, size, Anchor::Centre,
+                  BadgeColour(COSMETIC_ID("Buttons.B"), interfaceCtx->bAlpha));
+    }
+    if (ModernControls_On() && !IS_PAUSED(&play->pauseCtx)) {
+        DrawCarouselMarks(play, device, scale);
+    } else if (!ModernControls_On() || !ModernControls::InputFor(BTN_CLEFT).empty()) {
+        // With Modern Controls the item button only has a symbol on the pause pages that equip to it.
+        DrawBadge(HUD_EDITOR_ELEMENT_C_LEFT, SymbolFor(BTN_CLEFT, device), device.family, 233, 19, size,
+                  Anchor::Centre, BadgeColour(COSMETIC_ID("Buttons.CLeft"), interfaceCtx->cLeftAlpha));
+    }
     DrawBadge(HUD_EDITOR_ELEMENT_C_RIGHT, SymbolFor(BTN_CRIGHT, device), device.family, 292, 19, size,
               Anchor::Centre, BadgeColour(COSMETIC_ID("Buttons.CRight"), interfaceCtx->cRightAlpha));
     DrawBadge(HUD_EDITOR_ELEMENT_C_DOWN, SymbolFor(BTN_CDOWN, device), device.family, 270, 60, size,
               Anchor::Centre, BadgeColour(COSMETIC_ID("Buttons.CDown"), interfaceCtx->cDownAlpha));
+
 
     if (DpadItems()) {
         const auto& dpad = interfaceCtx->shipInterface.dpad;
@@ -1643,7 +1812,7 @@ extern "C" void ArtistHubHud_DrawBadges(PlayState* play) {
             symbols[i] = SymbolFor(kButtons[i], device);
             allDpad = allDpad && symbols[i].kind == Kind::DPad;
         }
-        if (allDpad) {
+        if (allDpad || ModernControls_On()) { // Modern Controls: one symbol in the middle, as in the remake
             const int alpha = std::max({ alphas[0], alphas[1], alphas[2], alphas[3] });
             DrawBadge(HUD_EDITOR_ELEMENT_D_PAD, Shape(Kind::DPad, "D-Pad"), device.family, 287, 71, size,
                       Anchor::Centre, BadgeColour(COSMETIC_ID("Buttons.DPad"), alpha));
@@ -1655,22 +1824,43 @@ extern "C" void ArtistHubHud_DrawBadges(PlayState* play) {
         }
     }
 
-    // The A button, with what it does now beneath. The word fades as the game's button would flip.
+    // The A button, with what it does now beneath. The word fades as the game's button would flip. In the pause screen
+    // it is in the row of prompts instead (DrawPausePrompts).
     const bool idle = interfaceCtx->aButtonDoAction == DO_ACTION_NONE;
     const int aAlpha = interfaceCtx->aAlpha;
     const float face = 17 * scale, word = face * 0.5f + 2.5f;
-    const float y = IS_PAUSED(&play->pauseCtx) ? 21 : 31; // above the pause screen's headings
-    if (!idle) {
+    const float y = 31;
+    const bool inPrompts = ArtistHubHud_DrawsPausePrompts(play);
+    if (!idle && !inPrompts) {
         const bool main = interfaceCtx->aButtonState <= A_BTN_STATE_CHANGE_1_UNPAUSED ||
                           interfaceCtx->aButtonState == A_BTN_STATE_CHANGE_1_PAUSED;
         const auto& words = interfaceCtx->doActionSegment[DO_ACTION_SEG_A];
         const int wordAlpha = (int)(aAlpha * std::fabs(std::cos(interfaceCtx->aButtonRoll / 10000.0f)));
+        const void* gameWord = main ? words.mainTex : words.subTex;
+        // Beside "Dash" the word is written in the same font, so the two match.
+        const bool besideDash = ModernControls::JumpSwimsFast() && !IS_PAUSED(&play->pauseCtx);
         DrawBand(HUD_EDITOR_ELEMENT_A, { 184, y + word, 56, 14 }, wordAlpha);
-        DrawWord(HUD_EDITOR_ELEMENT_A, { 191, y + word, 42, 14 }, main ? words.mainTex : words.subTex,
-                 DO_ACTION_TEX_WIDTH, DO_ACTION_TEX_HEIGHT, wordAlpha);
+        DrawWord(HUD_EDITOR_ELEMENT_A, { 191, y + word, 42, 14 },
+                 (TexturePtr)(besideDash ? PauseTitles_RedrawnActionWord(gameWord) : gameWord), DO_ACTION_TEX_WIDTH,
+                 DO_ACTION_TEX_HEIGHT, wordAlpha);
     }
-    DrawBadge(HUD_EDITOR_ELEMENT_A, SymbolFor(BTN_A, device), device.family, 212, y, face, Anchor::Centre,
-              BadgeColour(COSMETIC_ID("Buttons.A"), aAlpha));
+    // With Modern Controls the button shows only while it has something to do.
+    if (!inPrompts && (!idle || !ModernControls_On() || IS_PAUSED(&play->pauseCtx))) {
+        DrawBadge(HUD_EDITOR_ELEMENT_A, SymbolFor(BTN_A, device), device.family, 212, y, face, Anchor::Centre,
+                  BadgeColour(COSMETIC_ID("Buttons.A"), aAlpha));
+    }
+
+    // The jump button, left of A, while it swims fast: "Dash" beneath it, like A's words.
+    if (ModernControls::JumpSwimsFast() && !IS_PAUSED(&play->pauseCtx)) {
+        constexpr float kDashX = 174; // close beside A, so the two words read as a pair
+        constexpr const char* kLikeWord = "__OTR__do_action_static/gDoActionDiveENGTex"; // sizes an HD texture pack's word
+        DrawBand(HUD_EDITOR_ELEMENT_A, { kDashX - 22, y + word, 44, 14 }, aAlpha); // its faded end overlaps A's
+        DrawWord(HUD_EDITOR_ELEMENT_A, { kDashX - 21, y + word, 42, 14 },
+                 (TexturePtr)PauseTitles_ActionWord("Dash", kLikeWord),
+                 DO_ACTION_TEX_WIDTH, DO_ACTION_TEX_HEIGHT, aAlpha);
+        DrawBadge(HUD_EDITOR_ELEMENT_A, SymbolFor(BTN_CUSTOM_JUMP, device), device.family, kDashX, y, face,
+                  Anchor::Centre, BadgeColour(COSMETIC_ID("Buttons.A"), aAlpha));
+    }
 
     Gfx_SetupDL42_Overlay(play->state.gfxCtx);
     RestoreState();
@@ -1750,6 +1940,103 @@ extern "C" int ArtistHubHud_DrawPauseTab(PlayState* play, int right, const Vtx* 
     return 1;
 }
 
+// ---- Ocarina notes ------------------------------------------------------------------------------------------------
+
+// The N64 button of each note, in the game's order (OCARINA_BTN_A, C-Down, C-Right, C-Left, C-Up).
+constexpr uint32_t kOcarinaNoteButtons[] = { BTN_A, BTN_CDOWN, BTN_CRIGHT, BTN_CLEFT, BTN_CUP };
+constexpr float kOcarinaBadgeSize = 11.0f; // the game's note icons are 16 across; the badge sits inside one
+constexpr uint8_t kOcarinaGreyedOut = 150; // the game's grey for notes still to play
+
+// The button that plays a note: Modern Controls' own with a controller, else whatever the note's N64 button is mapped
+// to when the HUD's badges are on. Kind::None for the game's own icon.
+static Symbol OcarinaNoteSymbol(int note, const Device& device) {
+    if (note < 0 || note >= (int)std::size(kOcarinaNoteButtons)) {
+        return {};
+    }
+    const std::string modern = ModernControls::OcarinaInputFor(kOcarinaNoteButtons[note]);
+    if (!modern.empty() && device.family != Family::Keyboard) {
+        return PadSymbol(modern, device);
+    }
+    return ArtistHubHud_On() ? SymbolFor(kOcarinaNoteButtons[note], device) : Symbol{};
+}
+
+static Color_RGBA8 OcarinaNoteTint(int greyedOut, int alpha) {
+    const uint8_t shade = greyedOut ? kOcarinaGreyedOut : 255;
+    return { shade, shade, shade, (uint8_t)alpha };
+}
+
+// A badge `size` units tall centred on (cx, cy), in the space of the vertices being drawn.
+static void DrawBadgeQuad(PlayState* play, const Picture& badge, int face, float cx, float cy, float size, Color_RGBA8 tint) {
+    Gfx*& out = *sOut;
+    const float w = badge.w * size / face, h = badge.h * size / face;
+    Vtx* v = (Vtx*)GRAPH_ALLOC(play->state.gfxCtx, 4 * sizeof(Vtx));
+    for (int i = 0; i < 4; i++) {
+        v[i].v.ob[0] = (s16)std::lround(cx + (i % 2 ? w : -w) * 0.5f);
+        v[i].v.ob[1] = (s16)std::lround(cy + (i / 2 ? -h : h) * 0.5f);
+        v[i].v.ob[2] = 0;
+        v[i].v.flag = 0;
+        v[i].v.tc[0] = (s16)(i % 2 ? badge.w << 5 : 0);
+        v[i].v.tc[1] = (s16)(i / 2 ? badge.h << 5 : 0);
+        v[i].v.cn[0] = v[i].v.cn[1] = v[i].v.cn[2] = v[i].v.cn[3] = 255;
+    }
+    LoadPictureTexture(badge, tint);
+    gSPTexture(out++, 0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_ON);
+    gSPVertex(out++, (uintptr_t)v, 4, 28); // past every corner the pause screen's panels use
+    gSP1Quadrangle(out++, 28, 30, 31, 29, 0);
+    gDPPipeSync(out++);
+}
+
+extern "C" int ArtistHubHud_DrawOcarinaNote(PlayState* play, int note, const Vtx* corners, int greyedOut, int alpha) {
+    const Device device = CurrentDevice();
+    const Symbol symbol = OcarinaNoteSymbol(note, device);
+    if (symbol.kind == Kind::None) {
+        return 0;
+    }
+    const float size = kOcarinaBadgeSize * ButtonScale();
+    const int face = Pixels(size, HUD_EDITOR_ELEMENT_NONE);
+    const float cx = (corners[0].v.ob[0] + corners[1].v.ob[0]) * 0.5f;
+    const float cy = (corners[0].v.ob[1] + corners[2].v.ob[1]) * 0.5f;
+    sOut = &play->state.gfxCtx->polyOpa.p;
+    DrawBadgeQuad(play, BadgePicture(symbol, device.family, face), face, cx, cy, size,
+                  OcarinaNoteTint(greyedOut, alpha));
+    return 1;
+}
+
+extern "C" int ArtistHubHud_DrawOcarinaNoteOnScreen(Gfx** gfxP, int note, f32 x, f32 y, f32 cell, int greyedOut,
+                                                    int alpha) {
+    const Device device = CurrentDevice();
+    const Symbol symbol = OcarinaNoteSymbol(note, device);
+    if (symbol.kind == Kind::None) {
+        return 0;
+    }
+    sOut = gfxP;
+    DrawBadge(HUD_EDITOR_ELEMENT_NONE, symbol, device.family, x + cell * 0.5f, y + cell * 0.5f,
+              kOcarinaBadgeSize * cell / 16.0f * ButtonScale(), Anchor::Centre, OcarinaNoteTint(greyedOut, alpha));
+    gDPPipeSync((*gfxP)++);
+    return 1;
+}
+
+extern "C" int ArtistHubHud_DrawEquipPrompt(PlayState* play, const Vtx* corners) {
+    // Only while a controller plays (the keyboard keeps its C buttons), with or without the other badges. Items go on
+    // the item button, masks on D-pad up.
+    const Device device = CurrentDevice();
+    const std::string input = ModernControls::PauseEquipInput();
+    if (device.family == Family::Keyboard || input.empty()) {
+        return 0;
+    }
+    const Symbol symbol = PadSymbol(input, device);
+    const float size = 13.0f * ButtonScale();
+    const int face = Pixels(size, HUD_EDITOR_ELEMENT_NONE);
+    const Picture& badge = BadgePicture(symbol, device.family, face);
+    sOut = &play->state.gfxCtx->polyOpa.p;
+    // At the right of where the three C icons were, next to the words.
+    const float w = badge.w * size / face;
+    const float cx = corners[1].v.ob[0] - w * 0.5f - 2.0f;
+    const float cy = (corners[0].v.ob[1] + corners[2].v.ob[1]) * 0.5f;
+    DrawBadgeQuad(play, badge, face, cx, cy, size, White(play->pauseCtx.alpha));
+    return 1;
+}
+
 extern "C" int ArtistHubHud_DrawHearts(PlayState* play) {
     if (!CVarGetInteger(kHearts, 0)) {
         return 0;
@@ -1809,6 +2096,20 @@ extern "C" void ArtistHubHud_DimForQuickItems(PlayState* play) {
     gDPPipeSync(out++);
 }
 
+// How far, in tiles, the row has moved since the last game frame drew it (tiles sit at their index + `position`), so the
+// frames drawn in between (frame interpolation) can slide it there instead of it jumping 20 times a second. 0 when the
+// row has just opened, wrapped round to the other end, or motion is reduced.
+static float RowMovedSinceLastFrame(const PlayState* play, float position) {
+    static u32 sLastFrame = 0;
+    static float sLastPosition = 0.0f;
+    const bool continues = play->state.frames == sLastFrame + 1;
+    const float moved = position - sLastPosition;
+    sLastFrame = play->state.frames;
+    sLastPosition = position;
+    const bool smooth = continues && std::fabs(moved) < 1.5f && !CVarGetInteger("gSettings.Menu.ReduceMotion", 0);
+    return smooth ? moved : 0.0f;
+}
+
 extern "C" void ArtistHubHud_DrawQuickItems(PlayState* play) {
     const QuickItemsView* view = QuickItems_View();
     if (view == nullptr || view->count == 0) {
@@ -1850,9 +2151,14 @@ extern "C" void ArtistHubHud_DrawQuickItems(PlayState* play) {
                       kRowY - kTile * 0.5f + 1, 11 * scale, Anchor::Centre, White(alpha));
         }
     };
+    // How many tiles show either side: Quick Items a few, the carousel (Modern Controls) out to the window's edges.
+    const float reach = ModernControls_On() ? (kCentre - OTRGetRectDimensionFromLeftEdge(0)) / kPitch - 0.4f : 4.6f;
+    const float moved = RowMovedSinceLastFrame(play, view->slide - view->selected);
+    gDPSetRectShiftLerp(out, -moved * kPitch, 0.0f); // the tiles, from where they were towards where they are now
+    out += 2;
     for (int i = 0; i < view->count; i++) {
         const float away = i - view->selected + view->slide;
-        const int alpha = (int)(255.0f * std::clamp(4.6f - std::fabs(away), 0.0f, 1.0f));
+        const int alpha = (int)(255.0f * std::clamp(reach - std::fabs(away), 0.0f, 1.0f));
         if (alpha == 0) {
             continue;
         }
@@ -1872,6 +2178,8 @@ extern "C" void ArtistHubHud_DrawQuickItems(PlayState* play) {
             equipped(i, x, alpha);
         }
     }
+    gDPSetRectShiftLerp(out, 0.0f, 0.0f);
+    out += 2;
     constexpr float kFrame = kTile + 6;
     DrawPicture(kNowhere, { kCentre - kFrame * 0.5f, kRowY - kFrame * 0.5f, kFrame, kFrame }, frame, White(255));
     equipped(view->selected, kCentre, 255);
@@ -1904,7 +2212,9 @@ extern "C" void ArtistHubHud_DrawQuickItems(PlayState* play) {
         const char* word;
     };
     std::vector<Hint> hints = { { BrowseSymbols(device), "Choose" } };
-    hints.push_back({ { SymbolFor(BTN_CLEFT, device), SymbolFor(BTN_CDOWN, device), SymbolFor(BTN_CRIGHT, device) }, "Equip" });
+    if (!ModernControls_On()) { // the carousel takes the item when its button is let go
+        hints.push_back({ { SymbolFor(BTN_CLEFT, device), SymbolFor(BTN_CDOWN, device), SymbolFor(BTN_CRIGHT, device) }, "Equip" });
+    }
     if (CVarGetInteger("gArtistHub.Hud.QuickItemsStayOpen", 0)) {
         hints.push_back({ { SymbolFor(BTN_B, device) }, "Close" });
     }
