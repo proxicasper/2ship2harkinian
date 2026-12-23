@@ -116,6 +116,12 @@ const void* MakePicture(int index, const SaveSlots::Slot& slot) {
                                   SAVE_LIST_PICTURE_HEIGHT * kPictureDetail));
 }
 
+// Autosaves say so in place of the year ("2026-"), as the line has room for no more.
+std::string When(const SaveSlots::Slot& slot) {
+    constexpr size_t kYear = 5;
+    return slot.autosave && slot.savedAt.size() > kYear ? "Autosave  " + slot.savedAt.substr(kYear) : slot.savedAt;
+}
+
 const Entry* EntryAt(int index) {
     return index >= 0 && index < (int)sEntries.size() ? &sEntries[index] : nullptr;
 }
@@ -126,7 +132,7 @@ extern "C" int SaveList_Refresh(void) {
     sEntries.clear();
     const std::vector<SaveSlots::Slot> slots = SaveSlots::List();
     for (int i = 0; i < (int)slots.size() && i < SAVE_LIST_MOST; i++) {
-        sEntries.push_back({ slots[i].location.empty() ? "Somewhere" : slots[i].location, slots[i].savedAt,
+        sEntries.push_back({ slots[i].location.empty() ? "Somewhere" : slots[i].location, When(slots[i]),
                              MakePicture(i, slots[i]) });
     }
     return (int)sEntries.size();

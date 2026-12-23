@@ -11,6 +11,8 @@
 #include "CosmeticEditor.h"
 #include "Notification.h"
 #include "2s2h/ArtistHub/PhotoMode.h"
+#include "2s2h/ArtistHub/AutosaveSign.h"
+#include "2s2h/ArtistHub/TatlSign.h"
 #include "2s2h/Rando/CheckTracker/CheckTracker.h"
 
 #ifdef __APPLE__
@@ -62,6 +64,8 @@ std::shared_ptr<ModMenuWindow> mModMenuWindow;
 std::shared_ptr<BenMenu> mBenMenu;
 std::shared_ptr<Notification::Window> mNotificationWindow;
 std::shared_ptr<PhotoMode::Window> mPhotoModeWindow;
+std::shared_ptr<AutosaveSign::Window> mAutosaveSignWindow;
+std::shared_ptr<TatlSign::Window> mTatlSignWindow;
 std::shared_ptr<Rando::CheckTracker::CheckTrackerWindow> mRandoCheckTrackerWindow;
 std::shared_ptr<Rando::CheckTracker::SettingsWindow> mRandoCheckTrackerSettingsWindow;
 std::shared_ptr<ItemTrackerWindow> mItemTrackerWindow;
@@ -180,6 +184,14 @@ void SetupGuiElements() {
     gui->AddGuiWindow(mPhotoModeWindow);
     mPhotoModeWindow->Show();
 
+    mAutosaveSignWindow = std::make_shared<AutosaveSign::Window>("gWindows.AutosaveSign", "Autosave Sign");
+    gui->AddGuiWindow(mAutosaveSignWindow);
+    mAutosaveSignWindow->Show();
+
+    mTatlSignWindow = std::make_shared<TatlSign::Window>("gWindows.TatlSign", "Tatl Sign");
+    gui->AddGuiWindow(mTatlSignWindow);
+    mTatlSignWindow->Show();
+
     mRandoCheckTrackerWindow = std::make_shared<Rando::CheckTracker::CheckTrackerWindow>(
         "gWindows.CheckTracker", "Check Tracker", ImVec2(375, 460));
     gui->AddGuiWindow(mRandoCheckTrackerWindow);
@@ -210,6 +222,8 @@ void Destroy() {
     mEventLogWindow = nullptr;
     mNotificationWindow = nullptr;
     mPhotoModeWindow = nullptr;
+    mAutosaveSignWindow = nullptr;
+    mTatlSignWindow = nullptr;
     mRandoCheckTrackerWindow = nullptr;
     mRandoCheckTrackerSettingsWindow = nullptr;
 

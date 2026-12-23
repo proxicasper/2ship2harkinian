@@ -339,7 +339,6 @@ s32 Inventory_HasItemInBottle(u8 item);
 // [Dpad]
 void Inventory_Dpad_UpdateBottleItem(struct PlayState* play, u8 item, u8 btn);
 // [Autosave]
-void Interface_DrawAutosaveIcon(struct PlayState* play, uint16_t opacity);
 // #endregion
 void Inventory_UpdateBottleItem(struct PlayState* play, u8 item, u8 btn);
 s32 Inventory_ConsumeFairy(struct PlayState* play);

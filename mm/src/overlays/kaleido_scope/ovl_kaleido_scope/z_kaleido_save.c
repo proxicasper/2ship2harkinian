@@ -7,6 +7,7 @@
 #include "2s2h/ArtistHub/SaveList.h"
 #include "2s2h/ArtistHub/SavePagePictures.h"
 #include "2s2h/ArtistHub/SaveSlots.h"
+#include "2s2h/ArtistHub/SaveSpinner.h"
 #include "2s2h/Enhancements/FrameInterpolation/FrameInterpolation.h"
 
 // ---- Layout, in the page's own units (the page is 240 x 160, centred; y goes up) ----------------------------------
@@ -42,7 +43,7 @@ static const SavePagePoint sSpinnerAt = { 34, 20 };
 #define SAVE_LIST_ROW_STEP 22
 #define SAVE_LIST_PICTURE_X -21   // the picture's centre
 #define SAVE_LIST_TEXT_LEFT -2    // where the lines start
-#define SAVE_LIST_TEXT_WIDTH 128  // a line's picture, IA4; drawn smaller
+#define SAVE_LIST_TEXT_WIDTH 144  // a line's picture, IA4; drawn smaller
 #define SAVE_LIST_TEXT_SCALE 0.62f
 #define SAVE_LIST_PLACE_RISE 4    // the lines, above and below the row's middle
 #define SAVE_LIST_WHEN_DROP 5
@@ -61,15 +62,10 @@ static const SavePageButtonLook sAnswers[] = {
 
 #define SAVE_PAGE_SAVING_TIME 30      // the spinner shows at least this long, so saving is seen
 #define SAVE_PAGE_RESULT_TIME 50      // then whether it worked
-// The "Saving" spinner: dots in a ring that stay put, each fading out and back in turn, so the brightest one goes
-// round clockwise.
-#define SAVE_PAGE_SPINNER_DOTS 8
+// The "Saving" spinner; how it looks is in SaveSpinner.h.
 #define SAVE_PAGE_SPINNER_RING 10.0f // the ring's radius, in page units
-#define SAVE_PAGE_SPINNER_DOT 4.5f   // a dot's width at its normal size
-#define SAVE_PAGE_SPINNER_PULSE 20   // updates for one dot to fade in and out (1 second)
-#define SAVE_PAGE_DOT_FAINTEST 0.15f // a dot's least opacity
-#define SAVE_PAGE_DOT_SMALLEST 1.0f  // its size when faintest and when brightest (the same: only its opacity changes)
-#define SAVE_PAGE_DOT_LARGEST 1.0f
+#define SAVE_PAGE_SPINNER_DOT (SAVE_PAGE_SPINNER_RING * SAVE_SPINNER_DOT)
+#define SAVE_PAGE_SPINNER_PULSE ((s32)(SAVE_SPINNER_PULSE * 20)) // updates for one dot to fade out and back
 #define SAVE_PAGE_BREATH_STEP (0x10000 / 50) // the box breathes in and out once every 50 updates (2.5 seconds)
 #define SAVE_PAGE_BREATH_LOWEST 0.45f       // how faint it gets, of fully opaque
 
@@ -316,21 +312,20 @@ static void KaleidoScope_DrawSaveSpinner(PlayState* play) {
     s32 i;
 
     OPEN_DISPS(gfxCtx);
-    FrameInterpolation_RecordOpenChild("Save page spinner", 0); // sizes change smoothly between the game's updates
-    for (i = 0; i < SAVE_PAGE_SPINNER_DOTS; i++) {
-        const s32 lag = i * SAVE_PAGE_SPINNER_PULSE / SAVE_PAGE_SPINNER_DOTS;
-        const s32 time = (sSpinnerTime - lag + SAVE_PAGE_SPINNER_PULSE * SAVE_PAGE_SPINNER_DOTS) % SAVE_PAGE_SPINNER_PULSE;
+    FrameInterpolation_RecordOpenChild("Save page spinner", 0); // it moves smoothly between the game's updates
+    for (i = 0; i < SAVE_SPINNER_DOTS; i++) {
+        const s32 lag = i * SAVE_PAGE_SPINNER_PULSE / SAVE_SPINNER_DOTS;
+        const s32 time = (sSpinnerTime - lag + SAVE_PAGE_SPINNER_PULSE * SAVE_SPINNER_DOTS) % SAVE_PAGE_SPINNER_PULSE;
         const f32 fade = (1.0f - Math_CosS((s16)(time * 0x10000 / SAVE_PAGE_SPINNER_PULSE))) * 0.5f; // 0, 1, 0
-        const f32 size = SAVE_PAGE_DOT_LARGEST + (SAVE_PAGE_DOT_SMALLEST - SAVE_PAGE_DOT_LARGEST) * fade;
-        const f32 opacity = 1.0f - (1.0f - SAVE_PAGE_DOT_FAINTEST) * fade;
-        const s16 around = (s16)(i * 0x10000 / SAVE_PAGE_SPINNER_DOTS);
+        const f32 opacity = 1.0f - (1.0f - SAVE_SPINNER_FAINTEST) * fade;
+        const s16 around = (s16)(i * 0x10000 / SAVE_SPINNER_DOTS);
 
         Matrix_Push();
         Matrix_Translate(sSpinnerAt.x + Math_SinS(around) * SAVE_PAGE_SPINNER_RING,
                          sSpinnerAt.y + pauseCtx->offsetY + Math_CosS(around) * SAVE_PAGE_SPINNER_RING, 0.0f,
                          MTXMODE_APPLY);
-        Matrix_Scale(size * SAVE_PAGE_SPINNER_DOT / SAVE_PAGE_DOT_SIZE, size * SAVE_PAGE_SPINNER_DOT / SAVE_PAGE_DOT_SIZE,
-                     1.0f, MTXMODE_APPLY);
+        Matrix_Scale(SAVE_PAGE_SPINNER_DOT / SAVE_PAGE_DOT_SIZE, SAVE_PAGE_SPINNER_DOT / SAVE_PAGE_DOT_SIZE, 1.0f,
+                     MTXMODE_APPLY);
         MATRIX_FINALIZE_AND_LOAD(POLY_OPA_DISP++, gfxCtx);
         gDPPipeSync(POLY_OPA_DISP++);
         gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, (u8)(pauseCtx->alpha * opacity));
@@ -513,6 +508,7 @@ void KaleidoScope_UpdateSaveCursor(PlayState* play) {
     const SavePagePlace oldPlace = sPlace;
     const s32 oldListChosen = sListChosen, oldAnswer = sAnswer;
 
+    pauseCtx->cursorItem[PAUSE_SAVE] = PAUSE_ITEM_NONE; // nothing here has a name for the panel below the page
     KaleidoScope_UpdateSaveActivity();
     if ((pauseCtx->state != PAUSE_STATE_MAIN) || (pauseCtx->mainState != PAUSE_MAIN_STATE_IDLE)) {
         return;

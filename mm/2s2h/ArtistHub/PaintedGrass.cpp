@@ -150,6 +150,8 @@ extern "C" void PaintedGrass_Draw(PlayState* play) {
     field.windLoose = std::clamp(CVarGetFloat(CVAR_GRASS_LOOSE, GRASS_LOOSE_DEFAULT), 0.0f, 1.5f);
     field.contrast = std::clamp(CVarGetFloat(CVAR_GRASS_CONTRAST, GRASS_CONTRAST_DEFAULT), GRASS_CONTRAST_LOWEST,
                                 GRASS_CONTRAST_HIGHEST);
+    field.saturation =
+        std::clamp(CVarGetFloat(CVAR_GRASS_SATURATION, GRASS_SATURATION_DEFAULT), 0.0f, GRASS_SATURATION_HIGHEST);
     field.wind[3] = std::max(CVarGetFloat(CVAR_GRASS_GUST_SIZE, GRASS_GUST_SIZE_DEFAULT), 50.0f);
     // Grass leans out of Link's way, and of Epona's when he rides her.
     const Player* player = GET_PLAYER(play);

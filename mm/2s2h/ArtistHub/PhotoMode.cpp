@@ -515,9 +515,13 @@ void FocusWithMouse(const ImGuiIO& io) {
 }
 
 void SetDepthOfField() {
+    static bool sWasOpen = false;
     Fast::PostFxSettings& fx = Fast::GetPostFxSettings();
-    fx.depthOfField = sOpen && CVarGetInteger(CVAR_PHOTO_DOF, 0) != 0;
-    if (!fx.depthOfField) {
+    if (sOpen || sWasOpen) { // otherwise the blur is someone else's (OcarinaCamera.cpp)
+        fx.depthOfField = sOpen && CVarGetInteger(CVAR_PHOTO_DOF, 0) != 0;
+    }
+    sWasOpen = sOpen;
+    if (!sOpen || !fx.depthOfField) {
         return;
     }
     fx.dofFocus = std::max((sFocus - sPose.Eye()).Dot(sPose.Back()) * -1.0f, 1.0f);
@@ -527,6 +531,7 @@ void SetDepthOfField() {
     fx.dofBlur = std::min(fx.dofBlur * Reach(), std::max(fx.dofBlur, 0.08f));
     fx.dofNear = sPlay->view.zNear;
     fx.dofFar = sPlay->view.zFar;
+    fx.dofBars = 0.0f;
 }
 
 void PressShutter() {

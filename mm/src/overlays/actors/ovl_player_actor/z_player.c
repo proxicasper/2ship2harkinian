@@ -54,6 +54,7 @@
 #include <libultraship/bridge/consolevariablebridge.h>
 #include "2s2h/ArtistHub/Water.h"
 #include "2s2h/ArtistHub/SwimDash.h"
+#include "2s2h/ArtistHub/TatlSign.h"
 
 void Player_Init(Actor* thisx, PlayState* play);
 void Player_Destroy(Actor* thisx, PlayState* play);
@@ -8148,7 +8149,24 @@ s32 Player_ActionHandler_13(Player* this, PlayState* play) {
     return false;
 }
 
+// 2S2H [Artist Hub] With Modern Controls C-Up is only Tatl's button; first person has its own (BTN_CUSTOM_LOOK).
+static s32 Player_PressedTatlButton(void) {
+    return ModernControls_On() && CHECK_BTN_ALL(sPlayerControlInput->press.button, BTN_CUP);
+}
+
 s32 Player_ActionHandler_Talk(Player* this, PlayState* play) {
+    // 2S2H [Artist Hub] Asked, she says where to go next right away, instead of only when she calls. A conversation has
+    // to wait its turn (CS_ID_GLOBAL_TALK), so the question is kept for a few updates.
+    static s32 sTatlAsked = 0;
+    if (Player_PressedTatlButton()) {
+        sTatlAsked = 5;
+    } else {
+        DECR(sTatlAsked);
+    }
+    if ((sTatlAsked != 0) && (this->tatlTextId == 0) && (this->focusActor == NULL)) {
+        this->tatlTextId = QuestHint_GetTatlTextId(play);
+    }
+
     if (gSaveContext.save.saveInfo.playerData.health != 0) {
         Actor* talkOfferActor = this->talkActor;
         Actor* lockOnActor = this->focusActor;
@@ -8235,7 +8253,7 @@ s32 Player_ActionHandler_Talk(Player* this, PlayState* play) {
                     // working
                     bool vanillaCondition = !CutsceneManager_IsNext(CS_ID_GLOBAL_TALK);
                     if (GameInteractor_Should(VB_TATL_CONVERSATION_AVAILABLE, vanillaCondition) ||
-                        !CHECK_BTN_ALL(sPlayerControlInput->press.button, BTN_CUP)) {
+                        !(CHECK_BTN_ALL(sPlayerControlInput->press.button, BTN_CUP) || (sTatlAsked != 0))) {
                         return false;
                     }
                 }
@@ -8259,6 +8277,7 @@ s32 Player_ActionHandler_Talk(Player* this, PlayState* play) {
             this->currentMask = sSavedCurrentMask;
             gSaveContext.save.equippedMask = this->currentMask;
 
+            sTatlAsked = 0;
             Player_StartTalking(play, talkOfferActor);
 
             return true;
@@ -8282,6 +8301,13 @@ s32 Player_ActionHandler_0(Player* this, PlayState* play) {
                (CHECK_FLAG_ALL(this->focusActor->flags, ACTOR_FLAG_ATTENTION_ENABLED | ACTOR_FLAG_TALK_WITH_C_UP) ||
                 (this->focusActor->hintId != TATL_HINT_ID_NONE))) {
         this->stateFlags2 |= PLAYER_STATE2_200000;
+    } else if (Player_PressedTatlButton()) {
+        if (this->tatlTextId == 0) { // she has nothing to say
+            Audio_PlaySfx(NA_SE_SY_ERROR);
+            if (this->focusActor == NULL) {
+                TatlSign_Show();
+            }
+        }
     } else if (GameInteractor_Should(VB_FIRST_PERSON_CAMERA,
                                      (this->tatlTextId == 0) && !Player_CheckHostileLockOn(this) &&
                                          CHECK_BTN_ALL(sPlayerControlInput->press.button, BTN_CUP) &&

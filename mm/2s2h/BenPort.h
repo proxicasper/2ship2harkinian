@@ -67,6 +67,7 @@ class OTRGlobals {
     // Menu header and sidebar titles (24 px, and 48 px for big text).
     ImFont* fontStandardBold = nullptr;
     ImFont* fontStandardBoldBig = nullptr;
+    ImFont* fontGame = nullptr; // like the game's own lettering, for words over the game
     // 2S2H [Artist Hub] The menus' own text (settings, pop-ups) and section headings, 20 px and double size.
     ImFont* fontMenuText = nullptr;
     ImFont* fontMenuTextBig = nullptr;

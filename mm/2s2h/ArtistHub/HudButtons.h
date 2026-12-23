@@ -32,6 +32,8 @@ std::string SymbolCVar(const std::string& place);
 std::string TextCVar(const std::string& place);
 // Badges for the menu, `face` pixels tall. 0 when there's none.
 ImTextureID SymbolPicture(const std::string& name, int face, ImVec2& size);
+// The button that does what this N64 button does, on whichever controller or keyboard is being used.
+ImTextureID ButtonPicture(uint32_t n64Button, int face, ImVec2& size);
 ImTextureID PlacePicture(const std::string& place, int face, ImVec2& size);
 // Whether that button is being pressed right now.
 bool IsHeld(const std::string& place, int port = 0);

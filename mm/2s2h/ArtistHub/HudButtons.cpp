@@ -555,6 +555,15 @@ struct Canvas {
         }
     }
 
+    // Stamps another canvas's shape in one colour, shifted by whole pixels.
+    void Stamp(const Canvas& shape, int dx, int dy, Rgb c) {
+        for (int y = 0; y < shape.h; y++) {
+            for (int x = 0; x < shape.w; x++) {
+                Blend(x + dx, y + dy, c, shape.px[((size_t)y * shape.w + x) * 4 + 3]);
+            }
+        }
+    }
+
     std::vector<uint8_t> Bytes() const {
         std::vector<uint8_t> out(px.size());
         for (size_t i = 0; i < px.size(); i += 4) {
@@ -1006,13 +1015,17 @@ const Picture& EdgedText(const std::string& text, float size, HudEditorElementID
     const int px = Pixels(size, element);
     return Cached("text:" + text + ":" + std::to_string(px), [&] {
         const stbtt_fontinfo* font = LetterFont();
-        Canvas c((int)std::ceil(TextWidth(font, text, (float)px)) + 6, px + 6);
-        for (int dy = -2; dy <= 2; dy++) {
-            for (int dx = -2; dx <= 2; dx++) {
-                Text(c, font, text, c.w * 0.5f + dx, c.h * 0.5f + dy, (float)px, kDark);
+        constexpr int kEdge = 2; // pixels
+        // Working out letters is slow, so it's done once and stamped all round: a new number mustn't hold the game up.
+        Canvas letters((int)std::ceil(TextWidth(font, text, (float)px)) + 6, px + 6);
+        Text(letters, font, text, letters.w * 0.5f, letters.h * 0.5f, (float)px, kFace);
+        Canvas c(letters.w, letters.h);
+        for (int dy = -kEdge; dy <= kEdge; dy++) {
+            for (int dx = -kEdge; dx <= kEdge; dx++) {
+                c.Stamp(letters, dx, dy, kDark);
             }
         }
-        Text(c, font, text, c.w * 0.5f, c.h * 0.5f, (float)px, kFace);
+        c.Stamp(letters, 0, 0, kFace);
         return ToPicture(c, 0.0f);
     });
 }
@@ -1270,6 +1283,12 @@ static ImTextureID MenuBadge(const Symbol& symbol, Family family, int face, ImVe
     const Picture& picture = BadgePicture(symbol, family, std::max(face, 6));
     size = ImVec2((float)picture.w, (float)picture.h);
     return GuiPicture(picture);
+}
+
+ImTextureID ButtonPicture(uint32_t n64Button, int face, ImVec2& size) {
+    const Device device = CurrentDevice();
+    const Symbol symbol = SymbolFor(n64Button, device);
+    return symbol.kind == Kind::None ? 0 : MenuBadge(symbol, device.family, face, size);
 }
 
 ImTextureID SymbolPicture(const std::string& name, int face, ImVec2& size) {
@@ -1998,11 +2017,14 @@ extern "C" void ArtistHubHud_DrawQuickItems(PlayState* play) {
         return ToPicture(c, 0.0f);
     });
 
-    // The item button it's on, at the tile's corner.
+    // The item button it's on, at the tile's corner. Modern Controls leaves some of the game's item buttons without a
+    // job, so what's on those isn't marked.
     constexpr uint16_t kButtons[] = { BTN_B, BTN_CLEFT, BTN_CDOWN, BTN_CRIGHT };
     auto equipped = [&](int i, float x, int alpha) {
-        if (view->on[i] != 0) {
-            DrawBadge(kNowhere, SymbolFor(kButtons[view->on[i]], device), device.family, x - kTile * 0.5f + 1,
+        const uint16_t button = kButtons[view->on[i]];
+        const bool works = !ModernControls_On() || !ModernControls::InputFor(button).empty();
+        if (view->on[i] != 0 && works) {
+            DrawBadge(kNowhere, SymbolFor(button, device), device.family, x - kTile * 0.5f + 1,
                       kRowY - kTile * 0.5f + 1, 11 * scale, Anchor::Centre, White(alpha));
         }
     };

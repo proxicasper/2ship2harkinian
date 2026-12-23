@@ -159,6 +159,7 @@ struct FontFamily {
     const char* bold;
 };
 static const FontFamily kTextFamily = { "fonts/MonaSans-Regular.ttf", "fonts/MonaSans-Bold.ttf" };
+static const FontFamily kGameFamily = { "fonts/LinBiolinum_Bd.otf", "fonts/LinBiolinum_Bd.otf" };
 static const FontFamily kCodeFamily = { "fonts/LiberationMono-Regular.ttf", "fonts/LiberationMono-Bold.ttf" };
 
 struct MenuFont {
@@ -179,6 +180,8 @@ static const MenuFont kMenuFonts[] = {
     { &OTRGlobals::fontMenuTextBig, 40.0f, &kTextFamily, false },
     { &OTRGlobals::fontMenuHeading, 20.0f, &kTextFamily, true },
     { &OTRGlobals::fontMenuHeadingBig, 40.0f, &kTextFamily, true },
+    // Words over the game, such as "Autosave".
+    { &OTRGlobals::fontGame, 48.0f, &kGameFamily, true },
     // Code: where letters must line up (the display list viewer, the item tracker's counts).
     { &OTRGlobals::fontMono, 16.0f, &kCodeFamily, false },
     { &OTRGlobals::fontMonoLarger, 20.0f, &kCodeFamily, false },

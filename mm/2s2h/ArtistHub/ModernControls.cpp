@@ -393,7 +393,7 @@ struct Edges {
 
 constexpr int kShieldDelayPolls = 3;
 constexpr uint32_t kAttackButtons = BTN_A | BTN_B | BTN_CUSTOM_JUMP | kItemButton;    // game frames between the target button and the shield
-constexpr uint32_t kHoldForRow = 300; // milliseconds a shoulder button is held before the Quick Items row opens
+constexpr uint32_t kHoldForRow = 200; // milliseconds a shoulder button is held before the item carousel opens; shorter is a tap
 
 // The left stick, pushed sideways, goes along the open item carousel: one step, then repeating while held.
 constexpr float kBrowsePush = 0.5f;          // of the stick's reach

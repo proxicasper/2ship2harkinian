@@ -7,6 +7,7 @@
 #define CVAR_GRASS_GUST_SIZE "gArtistHub.GrassGustSize"
 #define CVAR_GRASS_WIND_SHINE "gArtistHub.GrassWindShine"
 #define CVAR_GRASS_CONTRAST "gArtistHub.GrassContrast"
+#define CVAR_GRASS_SATURATION "gArtistHub.GrassSaturation"
 #define GRASS_WIND_DEFAULT 0.51f
 #define CVAR_GRASS_WIND_SPEED "gArtistHub.GrassWindSpeed"
 #define GRASS_WIND_SPEED_DEFAULT 0.77f
@@ -16,6 +17,8 @@
 #define GRASS_CONTRAST_DEFAULT 1.0f
 #define GRASS_CONTRAST_LOWEST 0.5f
 #define GRASS_CONTRAST_HIGHEST 2.0f
+#define GRASS_SATURATION_DEFAULT 1.0f
+#define GRASS_SATURATION_HIGHEST 2.0f
 #define CVAR_GRASS_LOOSE "gArtistHub.GrassLooseness"
 #define GRASS_LOOSE_DEFAULT 1.5f
 

@@ -4,6 +4,7 @@
 #include "GrassSounds.h"
 #include "PaintedGrass.h"
 #include "Water.h"
+#include "OcarinaCamera.h"
 #include "PhotoMode.h"
 #include "PhotoAlbum.h"
 #include "VideoRecorder.h"
@@ -1790,7 +1791,12 @@ void RegisterEffectsMenu() {
            "How much the grass catches the light where a gust bends it. 0: not at all.", CVAR_PAINTED_GRASS,
            "Turn on Painted Grass to change this.");
     Slider(path, "Contrast", CVAR_GRASS_CONTRAST, GRASS_CONTRAST_LOWEST, GRASS_CONTRAST_HIGHEST,
-           GRASS_CONTRAST_DEFAULT, "How strong the light and dark parts of the grass are. The ground under it matches. 1: unchanged.",
+           GRASS_CONTRAST_DEFAULT,
+           "Pushes the light and dark parts of the grass apart, or pulls them together. The colours keep their "
+           "saturation, and the ground under it matches. 1: unchanged.",
+           CVAR_PAINTED_GRASS, "Turn on Painted Grass to change this.");
+    Slider(path, "Saturation", CVAR_GRASS_SATURATION, 0.0f, GRASS_SATURATION_HIGHEST, GRASS_SATURATION_DEFAULT,
+           "How strong the colours of the grass are. The ground under it matches. 0: grey. 1: unchanged.",
            CVAR_PAINTED_GRASS, "Turn on Painted Grass to change this.");
     Slider(path, "Tall Grass Volume", CVAR_GRASS_BRUSH_VOLUME, 0.0f, 2.0f, GRASS_BRUSH_VOLUME_DEFAULT,
            "How loud tall grass brushes against Link. Only for mods that bring their own sounds for it.",
@@ -2316,6 +2322,11 @@ void RegisterEffectsMenu() {
     Checkbox(path, "Realistic Footsteps", "gArtistHub.VariedFootsteps",
              "Each of Link's footsteps sounds slightly higher or lower than the last, so they don't sound the same "
              "over and over.");
+
+    SectionTitle(path, "Ocarina");
+    Checkbox(path, "Ocarina Camera", CVAR_OCARINA_CAMERA,
+             "While Link plays the ocarina, the camera looks at him from above, clear of tall grass, and goes round "
+             "him very slowly.", true);
 
     SectionTitle(path, "Pause Menu");
     Checkbox(path, "Blur Behind the Pause Menu", CVAR_FX("PauseBlur"),
