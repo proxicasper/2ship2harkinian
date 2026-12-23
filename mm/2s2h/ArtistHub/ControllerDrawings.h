@@ -1,5 +1,5 @@
 // The controller drawings, made from SVG files by a script. Only lines and curves are left, on a grid of 9600 by 9600,
-// and every path is filled white. Generic: OpenClipart (public domain). Xbox and Nintendo 64: SVG Repo. The rest: SVG Find.
+// and every path is filled white. Who made them, and their licences: ControllerDrawings-NOTICE.txt.
 #pragma once
 
 #include <vector>

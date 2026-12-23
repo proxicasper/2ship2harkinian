@@ -1,0 +1,34 @@
+The controller drawings in ControllerDrawings.h
+
+All of them were changed: only the outlines are left, filled white, on a grid of their own. The controllers' names and
+designs belong to their makers; the drawings are only there to show which button is which.
+
+PlayStation 5 and PlayStation 4
+    "Duality" and "Dualshock 4" by Simone Sciacovelli, Creative Commons, from SVG Find
+    https://www.svgfind.com/svg/10550507/duality
+    https://www.svgfind.com/svg/10550504/dualshock-4
+    Licence: https://www.svgfind.com/page/licensing#CREATIVECOMMONS
+    The changed drawings stay under the same licence as the originals.
+
+PlayStation 3
+    "Playstation 4" from SVG Find, https://www.svgfind.com
+    Licence: https://www.svgfind.com/page/licensing
+
+Switch Pro Controller and Joy-Cons
+    From SVG Find
+    https://www.svgfind.com/svg/6905943/nintendo-switch-pro-controller
+    https://www.svgfind.com/svg/6905939/nintendo-switch
+    https://www.svgfind.com/svg/6905945/switch-detachable-controller-for-pc
+    https://www.svgfind.com/svg/6905942/switch-charging
+    https://www.svgfind.com/svg/6905944/switch-controllers
+    Licence: https://www.svgfind.com/page/licensing
+
+Xbox and Nintendo 64
+    From SVG Repo, SVG Repo License
+    https://www.svgrepo.com/svg/112569/xbox-control-for-one
+    https://www.svgrepo.com/svg/84805/n64-game-control
+    Licence: https://www.svgrepo.com/page/licensing/
+
+Generic
+    By OpenClipart-Vectors, from Pixabay, Pixabay Content License
+    https://pixabay.com/vectors/controller-pad-video-game-1294077/
