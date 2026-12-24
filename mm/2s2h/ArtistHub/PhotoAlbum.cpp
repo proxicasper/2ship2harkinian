@@ -318,7 +318,7 @@ void PhotoAlbum::OpenFolder() {
 
 void PhotoAlbum::Save(std::vector<uint8_t>&& rgba, uint32_t width, uint32_t height) {
     if (rgba.empty()) {
-        sNews = "Photos can't be saved with this graphics system yet. OpenGL can.";
+        sNews = "The graphics card couldn't hand over the picture. Try again.";
         sNewsSince = Clock::now();
         return;
     }

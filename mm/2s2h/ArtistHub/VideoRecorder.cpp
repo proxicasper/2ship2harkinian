@@ -591,7 +591,7 @@ void VideoRecorder::Start(uint32_t width, uint32_t height) {
             film->Add(rgba, number);
         } else if (film == sFilm) {
             Stop();
-            sNews = "Videos can't be recorded with this graphics system yet. OpenGL can.";
+            sNews = "The graphics card couldn't hand over the picture, so the video was stopped.";
         }
     };
     request.ended = [film = sFilm] { film->Close(); };

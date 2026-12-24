@@ -1103,6 +1103,15 @@ bool DpadItems() {
 // ---------------------------------------------------------------------------------------------
 // Button icons inside dialogue.
 
+Symbol SymbolInWords(uint32_t n64Button, const Device& device) {
+    if (device.family != Family::Keyboard) {
+        if (const std::string input = ModernControls::InputInWords(n64Button); !input.empty()) {
+            return PadSymbol(input, device);
+        }
+    }
+    return SymbolFor(n64Button, device);
+}
+
 // The symbol for a text box's button character (0xB0 A, B, C, L, R, Z, C-Up, C-Down, C-Left, C-Right;
 // 0xBB the control stick).
 Symbol TextSymbol(u8 character, const Device& device) {
@@ -1114,7 +1123,7 @@ Symbol TextSymbol(u8 character, const Device& device) {
         return {};
     }
     if (character != 0xB2) {
-        return SymbolFor(kButtons[character - 0xB0], device);
+        return SymbolInWords(kButtons[character - 0xB0], device);
     }
     // "C" means any of the three item buttons: one stick or D-pad can stand for them all.
     const Symbol left = SymbolFor(BTN_CLEFT, device);

@@ -12,7 +12,7 @@ namespace VideoRecorder {
 
 /// Creates the folder if it isn't there.
 std::filesystem::path Folder();
-/// Films at this size until Stop. Only OpenGL can.
+/// Films at this size until Stop.
 void Start(uint32_t width, uint32_t height);
 void Stop();
 /// Before the game closes: waits until the videos are whole.

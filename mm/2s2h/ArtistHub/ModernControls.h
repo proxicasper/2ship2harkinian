@@ -30,6 +30,8 @@ bool TakesOver(const char* cvar);
 /// The controller input (the engine's own name, such as "RT" or "D-Pad Left") that does what this N64 button does,
 /// for the HUD. Empty when Modern Controls is off or nothing does.
 std::string InputFor(uint32_t n64Button);
+/// The same for buttons named in dialogue: what does it while playing, not in the text box that names it.
+std::string InputInWords(uint32_t n64Button);
 /// The input that plays the ocarina note of this N64 button (BTN_A, BTN_CDOWN…) while playing; empty when off.
 std::string OcarinaInputFor(uint32_t n64Button);
 /// True while the jump button dashes in water (Zora Link, or human Link with SwimDash.h), for the HUD's "Dash".

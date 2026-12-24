@@ -618,6 +618,13 @@ std::string ModernControls::InputFor(uint32_t n64Button) {
     return On() ? InputIn(CurrentLayout(), n64Button) : "";
 }
 
+std::string ModernControls::InputInWords(uint32_t n64Button) {
+    if (!On()) {
+        return "";
+    }
+    return InputIn(gPlayState != nullptr && PlayingOcarina() ? LayoutOf(kOcarina) : LayoutOf(kPlaying), n64Button);
+}
+
 std::string ModernControls::OcarinaInputFor(uint32_t n64Button) {
     return On() ? InputIn(LayoutOf(kOcarina), n64Button) : "";
 }
