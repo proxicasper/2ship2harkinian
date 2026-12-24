@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <numbers>
 #include <map>
 #include <string>
 
@@ -171,7 +172,7 @@ std::array<float, 3> Tucked(const CollisionHeader* scene, const std::array<float
     }
     for (int step = 1; step <= 28; step++) {
         for (int turn = 0; turn < 32; turn++) {
-            const float angle = turn * (float)M_PI / 16.0f, moved = step * 0.5f;
+            const float angle = turn * std::numbers::pi_v<float> / 16.0f, moved = step * 0.5f;
             const float x = was[0] + cosf(angle) * moved, z = was[2] + sinf(angle) * moved;
             if (GroundAt(scene, floors, x, z, was[1] + 60.0f) > was[1]) {
                 SPDLOG_INFO("Water: the corner at {}, {}, {} goes {} into the rock", was[0], was[1], was[2], moved);
@@ -425,7 +426,7 @@ extern "C" void ArtistHubWater_Begin(PlayState* play) {
         field.reflections = field.glints = field.mist = field.foam = field.painted = 0.0f;
         field.waves = false;
     }
-    const float toward = CVarGetFloat(CVAR_GRASS_WIND_DIRECTION, GRASS_WIND_DIRECTION_DEFAULT) * (float)M_PI / 180.0f;
+    const float toward = CVarGetFloat(CVAR_GRASS_WIND_DIRECTION, GRASS_WIND_DIRECTION_DEFAULT) * std::numbers::pi_v<float> / 180.0f;
     field.wind[0] = sinf(toward);
     field.wind[1] = cosf(toward);
 

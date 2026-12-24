@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <memory>
 #include <string>
 
@@ -140,7 +141,7 @@ extern "C" void PaintedGrass_Draw(PlayState* play) {
         field.light[c] = std::min(light, 1.0f);
     }
     LightLikeScenery(field);
-    const float toward = CVarGetFloat(CVAR_GRASS_WIND_DIRECTION, GRASS_WIND_DIRECTION_DEFAULT) * (float)M_PI / 180.0f;
+    const float toward = CVarGetFloat(CVAR_GRASS_WIND_DIRECTION, GRASS_WIND_DIRECTION_DEFAULT) * std::numbers::pi_v<float> / 180.0f;
     field.lensReach = PhotoMode_LensReach();
     field.wind[0] = sinf(toward);
     field.wind[1] = cosf(toward);

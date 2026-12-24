@@ -7,6 +7,7 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <numbers>
 #include <span>
 #include <unordered_set>
 #include <SDL2/SDL.h>
@@ -28,7 +29,7 @@ extern "C" {
 
 namespace {
 
-constexpr float kDegrees = (float)M_PI / 180.0f;
+constexpr float kDegrees = std::numbers::pi_v<float> / 180.0f;
 constexpr float kOrbitPerPixel = 0.4f; // degrees, Blender's default
 constexpr float kOrbitStep = 15.0f;    // degrees for one press of numpad 2, 4, 6 or 8
 constexpr float kZoomStep = 1.2f;
