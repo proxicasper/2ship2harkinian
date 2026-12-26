@@ -1,3 +1,4 @@
+#include "2s2h/ArtistHub/UpdateCheck.h"
 #include "BenMenu.h"
 #include "BenGui.hpp"
 #include "UIWidgets.hpp"
@@ -461,6 +462,17 @@ void BenMenu::AddSettings() {
         .Callback([](WidgetInfo& info) { OTRGlobals::Instance->ScaleImGui(); });
 
     path.column = SECTION_COLUMN_2;
+    AddWidget(path, "Updates", WIDGET_SEPARATOR_TEXT);
+    AddWidget(path, "Check for updates when the game opens", WIDGET_CVAR_CHECKBOX)
+        .CVar(UpdateCheck::kCheckAtStart)
+        .Options(CheckboxOptions()
+                     .Tooltip("Asks GitHub for the newest version of the Artist Hub each time the game opens, and tells "
+                              "you if it's newer than yours. Nothing about you or your game is sent, but GitHub sees "
+                              "your internet address, as any website does.")
+                     .DefaultValue(UpdateCheck::kCheckAtStartDefault));
+    AddWidget(path, "Update Check", WIDGET_CUSTOM).CustomFunction([](WidgetInfo& info) {
+        UpdateCheck::DrawSettings();
+    });
     AddWidget(path, "about", WIDGET_CUSTOM).CustomFunction([](WidgetInfo& info) {
         UIWidgets::BeginChild("about");
         ImGui::PushStyleColor(ImGuiCol_Text, ColorValues.at(Colors::Gray));

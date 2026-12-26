@@ -76,6 +76,7 @@ CrowdControl* CrowdControl::Instance;
 #include "2s2h/ArtistHub/VideoRecorder.h"
 #include "2s2h/ArtistHub/LiveReload.h"
 #include "2s2h/ArtistHub/PhotoMode.h"
+#include "2s2h/ArtistHub/UpdateCheck.h"
 #include <fast/Picture.h>
 #include "2s2h/config/ConfigUpdaters.h"
 
@@ -1031,6 +1032,7 @@ extern "C" void InitOTR(int argc, char* argv[]) {
     LoadGuiTextures();
     ModMenu_LoadArchives();
     BenGui::SetupGuiElements();
+    UpdateCheck::AtStart();
     ShipInit::InitAll();
     Rando::Init();
     GfxPatcher_ApplyNecessaryAuthenticPatches();
@@ -1087,6 +1089,7 @@ extern "C" void DeinitOTR() {
 
     // Destroying gui here because we have shared ptrs to LUS objects which output to SPDLOG which is destroyed before
     // these shared ptrs.
+    UpdateCheck::Stop();
     BenGui::Destroy();
     benFast3dWindow = nullptr;
 

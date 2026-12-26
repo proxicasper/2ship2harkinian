@@ -32,15 +32,28 @@ static bool PushModalFont() {
 struct BenModal {
     std::string title_;
     std::string message_;
-    std::string button1_;
-    std::string button2_;
-    std::function<void()> button1callback_;
-    std::function<void()> button2callback_;
+    std::vector<PopupButton> buttons_;
     bool destructive_ = false; // first button deletes or overwrites something: shown in red
 };
 std::vector<BenModal> modals;
 
 bool closePopup = false;
+
+// The main button is filled in, the others are plain. Returns whether it was pressed.
+static bool DrawPopupButton(const PopupButton& button, bool main, bool destructive) {
+    if (main) {
+        UIWidgets::PushStyleSolidButton(destructive ? UIWidgets::Colors::Red : THEME_COLOR);
+    } else {
+        UIWidgets::PushStyleButton(THEME_COLOR);
+    }
+    const bool pressed = ImGui::Button(button.label.c_str());
+    if (main) {
+        UIWidgets::PopStyleSolidButton();
+    } else {
+        UIWidgets::PopStyleButton();
+    }
+    return pressed;
+}
 
 void BenModalWindow::Draw() {
     if (!IsVisible()) {
@@ -76,27 +89,22 @@ void BenModalWindow::DrawElement() {
                                        ImGuiWindowFlags_NoSavedSettings)) {
             ImGui::Text("%s", curModal.message_.c_str());
             ImGui::Dummy(ImVec2(0.0f, em * 0.25f));
-            UIWidgets::PushStyleSolidButton(curModal.destructive_ ? UIWidgets::Colors::Red : THEME_COLOR);
-            const bool chosen = ImGui::Button(curModal.button1_.c_str());
-            UIWidgets::PopStyleSolidButton();
-            if (chosen) {
-                if (curModal.button1callback_ != nullptr) {
-                    curModal.button1callback_();
+            const PopupButton* chosen = nullptr;
+            for (const PopupButton& button : curModal.buttons_) {
+                const bool main = &button == &curModal.buttons_.front();
+                if (!main) {
+                    ImGui::SameLine();
+                }
+                if (DrawPopupButton(button, main, curModal.destructive_)) {
+                    chosen = &button;
+                }
+            }
+            if (chosen != nullptr) {
+                if (chosen->callback != nullptr) {
+                    chosen->callback();
                 }
                 ImGui::CloseCurrentPopup();
                 modals.erase(modals.begin());
-            }
-            if (curModal.button2_ != "") {
-                ImGui::SameLine();
-                UIWidgets::PushStyleButton(THEME_COLOR);
-                if (ImGui::Button(curModal.button2_.c_str())) {
-                    if (curModal.button2callback_ != nullptr) {
-                        curModal.button2callback_();
-                    }
-                    ImGui::CloseCurrentPopup();
-                    modals.erase(modals.begin());
-                }
-                UIWidgets::PopStyleButton();
             }
             ImGui::EndPopup();
         }
@@ -110,7 +118,16 @@ void BenModalWindow::DrawElement() {
 void BenModalWindow::RegisterPopup(std::string title, std::string message, std::string button1, std::string button2,
                                    std::function<void()> button1callback, std::function<void()> button2callback,
                                    bool destructive) {
-    modals.push_back({ title, message, button1, button2, button1callback, button2callback, destructive });
+    std::vector<PopupButton> buttons = { { button1, button1callback } };
+    if (button2 != "") {
+        buttons.push_back({ button2, button2callback });
+    }
+    RegisterPopup(title, message, std::move(buttons), destructive);
+}
+
+void BenModalWindow::RegisterPopup(std::string title, std::string message, std::vector<PopupButton> buttons,
+                                   bool destructive) {
+    modals.push_back({ title, message, std::move(buttons), destructive });
 }
 
 size_t BenModalWindow::PopupsQueued() {

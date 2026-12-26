@@ -13,6 +13,7 @@
 #include "2s2h/ArtistHub/PhotoMode.h"
 #include "2s2h/ArtistHub/AutosaveSign.h"
 #include "2s2h/ArtistHub/TatlSign.h"
+#include "2s2h/ArtistHub/UpdateCheck.h"
 #include "2s2h/Rando/CheckTracker/CheckTracker.h"
 
 #ifdef __APPLE__
@@ -66,6 +67,7 @@ std::shared_ptr<Notification::Window> mNotificationWindow;
 std::shared_ptr<PhotoMode::Window> mPhotoModeWindow;
 std::shared_ptr<AutosaveSign::Window> mAutosaveSignWindow;
 std::shared_ptr<TatlSign::Window> mTatlSignWindow;
+std::shared_ptr<UpdateCheck::Window> mUpdateCheckWindow;
 std::shared_ptr<Rando::CheckTracker::CheckTrackerWindow> mRandoCheckTrackerWindow;
 std::shared_ptr<Rando::CheckTracker::SettingsWindow> mRandoCheckTrackerSettingsWindow;
 std::shared_ptr<ItemTrackerWindow> mItemTrackerWindow;
@@ -192,6 +194,10 @@ void SetupGuiElements() {
     gui->AddGuiWindow(mTatlSignWindow);
     mTatlSignWindow->Show();
 
+    mUpdateCheckWindow = std::make_shared<UpdateCheck::Window>("gWindows.UpdateCheck", "Update Check");
+    gui->AddGuiWindow(mUpdateCheckWindow);
+    mUpdateCheckWindow->Show();
+
     mRandoCheckTrackerWindow = std::make_shared<Rando::CheckTracker::CheckTrackerWindow>(
         "gWindows.CheckTracker", "Check Tracker", ImVec2(375, 460));
     gui->AddGuiWindow(mRandoCheckTrackerWindow);
@@ -224,6 +230,7 @@ void Destroy() {
     mPhotoModeWindow = nullptr;
     mAutosaveSignWindow = nullptr;
     mTatlSignWindow = nullptr;
+    mUpdateCheckWindow = nullptr;
     mRandoCheckTrackerWindow = nullptr;
     mRandoCheckTrackerSettingsWindow = nullptr;
 
@@ -245,6 +252,10 @@ void Destroy() {
 void RegisterPopup(std::string title, std::string message, std::string button1, std::string button2,
                    std::function<void()> button1callback, std::function<void()> button2callback, bool destructive) {
     mModalWindow->RegisterPopup(title, message, button1, button2, button1callback, button2callback, destructive);
+}
+
+void RegisterPopup(std::string title, std::string message, std::vector<PopupButton> buttons, bool destructive) {
+    mModalWindow->RegisterPopup(title, message, std::move(buttons), destructive);
 }
 
 size_t PopupsQueued() {

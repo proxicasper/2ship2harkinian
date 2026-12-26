@@ -16,6 +16,8 @@ namespace BenGui {
     void RegisterPopup(std::string title, std::string message, std::string button1 = "OK", std::string button2 = "",
                    std::function<void()> button1callback = nullptr, std::function<void()> button2callback = nullptr,
                    bool destructive = false);
+    void RegisterPopup(std::string title, std::string message, std::vector<PopupButton> buttons,
+                   bool destructive = false);
     bool DismissPopup(std::string title);
     UIWidgets::Colors GetMenuThemeColor();
     void SetDisplayOverlayVisibility(bool visible);

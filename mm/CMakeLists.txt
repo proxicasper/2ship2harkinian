@@ -574,6 +574,7 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Windows")
 		"imm32;"
 		"version;"
 		"setupapi;"
+		"winhttp;"
         "Ogg::ogg"
         "Opus::opus"
         "Vorbis::vorbis"
