@@ -232,6 +232,11 @@ void SaveChoices() {
     Ship::Context::GetRawInstance()->GetWindow()->GetGui()->SaveConsoleVariablesNextFrame();
 }
 
+// The controller in use, as the kind chosen under Button Symbols.
+const Drawing* InUse(int port) {
+    return Find(HudButtons::PadDrawing(port));
+}
+
 const Drawing* Chosen(int port) {
     const std::string choice = CVarGetString(kPicture, "");
     return choice == "None" ? nullptr : Find(choice.empty() ? HudButtons::PadDrawing(port) : choice);
@@ -240,7 +245,7 @@ const Drawing* Chosen(int port) {
 void PictureChoice(int port, float width) {
     const std::string choice = CVarGetString(kPicture, "");
     const Drawing* chosen = Find(choice);
-    const Drawing* sensed = Find(HudButtons::PadDrawing(port));
+    const Drawing* sensed = InUse(port);
     const std::string automatic = std::string("Automatic") + (sensed != nullptr ? std::string(" (") + sensed->title + ")" : "");
     UIWidgets::PushStyleCombobox(THEME_COLOR);
     ImGui::SetNextItemWidth(UIWidgets::WidthInWindow(width));
@@ -784,7 +789,7 @@ void ControllerView::DrawSymbols() {
     const float em = ImGui::GetFontSize(), gap = std::floor(em * 0.4f), room = ImGui::GetContentRegionAvail().x;
     const bool custom = symbols == kCustomSymbols;
     ImGui::PushID("ControllerView");
-    const Drawing* drawing = Chosen(0);
+    const Drawing* drawing = InUse(0);
     if (drawing == nullptr && custom) {
         drawing = Find("Generic"); // the choices need a picture
     }
@@ -824,10 +829,8 @@ void ControllerView::DrawSymbols() {
         ImGui::Dummy(ImVec2(room, height + gap));
         UIWidgets::PopStyleCombobox();
     }
-    PictureChoice(0, em * 17.0f);
     if (custom) {
         const char* const reset = "Set All to Automatic";
-        UIWidgets::SameLineIfRoom(UIWidgets::ButtonWidth(reset));
         if (UIWidgets::Button(reset, UIWidgets::ButtonOptions()
                                          .Color(Colors::Gray)
                                          .Size(UIWidgets::Sizes::Inline)
@@ -845,7 +848,7 @@ void ControllerView::DrawSymbols() {
 
 void ControllerView::DrawModernControls() {
     constexpr float kFadedWhenOff = 0.35f;
-    const Drawing* drawing = Chosen(0);
+    const Drawing* drawing = InUse(0);
     if (drawing == nullptr) {
         drawing = Find("Generic");
     }
